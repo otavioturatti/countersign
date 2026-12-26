@@ -8,6 +8,7 @@ import {
   ContractError,
   RpcTransferLookup,
   WarrantClient,
+  lastWrittenAt,
   errorMessage,
   rawRpc,
   readContractInstance,
@@ -144,6 +145,12 @@ export class LiveReader implements InstanceReader {
 
   registryKey(registry: string, auditorId: number): Promise<Uint8Array | null> {
     return registryKey(registry, auditorId);
+  }
+
+  async lastWrites(registry: string, auditorId: number): Promise<{ registryKey: number; firstReshare: number } | null> {
+    const key = (name: string, n: number) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(name), xdr.ScVal.scvU32(n)]);
+    const [written, closed] = await Promise.all([lastWrittenAt(this.ports.entries, registry, key("Key", auditorId)), lastWrittenAt(this.ports.entries, this.info.contract, key("Generation", 1))]);
+    return written !== null && closed !== null ? { registryKey: written, firstReshare: closed } : null;
   }
 
   async published(id: number, guardian: number): Promise<DeliveryItem[] | null> {

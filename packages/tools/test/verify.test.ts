@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync as mkdtempSyncFs, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync as mkdtempSyncFs, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -16,7 +16,7 @@ import { H, pointToBytes } from "@warrant/core";
 
 import { REPO_ROOT } from "../src/infra.js";
 import { LiveReader } from "../src/live.js";
-import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
+import { liveDeps, parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { toJsonText } from "../src/snapshot.js";
 import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario, type Scenario } from "./helpers.js";
 
@@ -264,6 +264,36 @@ test("verify --archive <file>: transfers the RPC no longer has are read from the
   assert.ok(lookupWithArchive(rpcOnly, archive, archive.file.token) instanceof FallbackTransferLookup);
   assert.equal(lookupWithArchive(rpcOnly, archive, "COTHERTOKEN"), rpcOnly, "an archive of another token is not used");
   assert.equal(lookupWithArchive(rpcOnly, null, archive.file.token), rpcOnly);
+});
+
+test("verify without --archive reads the committed archive of the instance's token, so the check outlives the RPC's 7 days", async () => {
+  const file = join(REPO_ROOT, "fixtures", "archive", "demo-token.json");
+  const token = (JSON.parse(readFileSync(file, "utf8")) as { token: string }).token;
+  const info = { contract: "C", registry: "", auditorId: 0, token };
+  const archiveOf = (d: VerifyDeps, i = info) => (d.reader(i).reader as LiveReader).archive?.file.token ?? null;
+  const root = tmp();
+  assert.equal(archiveOf(liveDeps(undefined, root, {})), null, "no committed archive: the RPC alone");
+  mkdirSync(join(root, "reference", "archive"), { recursive: true });
+  copyFileSync(file, join(root, "reference", "archive", `${token}.json`));
+  assert.equal(archiveOf(liveDeps(undefined, root, {})), token);
+  assert.equal(archiveOf(liveDeps(undefined, root, {}), { ...info, token: "COTHERTOKEN" }), null, "another token's archive is not used");
+  assert.equal(archiveOf(liveDeps(file, tmp(), {})), token, "--archive still wins");
+});
+
+test("the committed archive answers for every transfer the reference instance's orders name", async () => {
+  const { ArchiveTransferLookup, FallbackTransferLookup, archiveFor } = await import("../../guardian/src/archive.js");
+  const inst = JSON.parse(readFileSync(join(REPO_ROOT, "reference", "testnet.json"), "utf8")) as Record<string, unknown>;
+  const token = inst.token as string;
+  const archive = archiveFor(token, {}, REPO_ROOT);
+  assert.ok(archive instanceof ArchiveTransferLookup, `no reference/archive/${token}.json: run npm run archive and commit it`);
+  const named = [...new Set([...JSON.stringify(inst).matchAll(/\btransaction ([0-9a-f]{64})/g)].map((m) => m[1]!))];
+  assert.ok(named.length > 0, "the orders name no transaction");
+  const gone = { transferAt: async () => null, transfersOf: async () => [] };
+  for (const h of named) {
+    const event = archive.file.events.find((e) => e.txHash === h)!;
+    const lookup: { transfersOf(h: Uint8Array): Promise<unknown[]> } = new FallbackTransferLookup(gone, archive, null, async () => ({ successful: true, ledger: event.ledger, envelopeXdr: archive.file.envelopes[h]!, hash: h }));
+    assert.equal((await lookup.transfersOf(Buffer.from(h, "hex"))).length, 1, h);
+  }
 });
 
 // Audit of Dec 18, F3: a scope R_e that was never compared with the chain is not a success.

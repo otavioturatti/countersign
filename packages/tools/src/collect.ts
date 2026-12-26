@@ -38,6 +38,8 @@ export interface InstanceReader {
   /** Latest ledger and its close time (the contract's clock). */
   ledger(): Promise<{ sequence: number; closeTime: number }>;
   registryKey(registry: string, auditorId: number): Promise<Uint8Array | null>;
+  /** The ledgers the registry's key entry and the contract's generation 1 were last written at (Snapshot.lastWrites), or null. */
+  lastWrites?(registry: string, auditorId: number): Promise<{ registryKey: number; firstReshare: number } | null>;
   /** published(id, guardian): the items of a published bundle, or null. */
   published(id: number, guardian: number): Promise<DeliveryItem[] | null>;
   extensions(id: number): Promise<ExtensionJson[]>;
@@ -197,6 +199,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     }
   }
   const reshareFields = await collectGenerations(chain, (i, address) => labelOf(info, i, address));
+  const lastWrites = (reshareFields.generations?.length ?? 0) > 1 ? await reader.lastWrites?.(config.registry, config.auditorId) : undefined;
 
   const { events, gaps: eventGaps } = await reader.events(info.deployedLedger);
   gaps.push(...eventGaps);
@@ -297,6 +300,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     dkg,
     groupKey: gk ? groupKeyJson(gk) : null,
     ...reshareFields,
+    ...(lastWrites ? { lastWrites } : {}),
     registryKey: registryKey ? hex(registryKey) : null,
     authorities,
     warrants,

@@ -10,6 +10,7 @@
  *   npm run verify -- --watch [seconds]     keep reading and print what changes (Ctrl+C stops)
  *   npm run verify -- --snapshot <file>     verify a recorded snapshot, no network (fixtures/demo)
  *   npm run verify -- --archive <file>      transfers older than the RPC's 7 days from npm run archive's file
+ *                                           (default: reference/archive/<token>.json, when the repository has it)
  *
  * Instance: one of --instance <file>, --contract C... [--token C...], --reference or --snapshot. Exit code 0
  * when every fact was checked and the records are consistent (misbehaviour that
@@ -27,7 +28,7 @@ import { pathToFileURL } from "node:url";
 
 import { errorMessage, explorerContract, loadInstance, tokenPins, type Instance, type TokenPins } from "@warrant/chain";
 
-import { ArchiveTransferLookup, loadArchive } from "../../guardian/src/archive.js";
+import { ArchiveTransferLookup, archiveFor, loadArchive } from "../../guardian/src/archive.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence, type Pinned } from "./checks.js";
 import { collect, type CollectOptions, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
@@ -359,14 +360,19 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   return worst(code, summary(out, lines));
 }
 
-export function liveDeps(archivePath?: string): VerifyDeps {
+/**
+ * The network, read only. Without --archive, the transfers the RPC no longer has come from the archive committed for
+ * the instance's token (reference/archive/<token>.json), as in the guardian's review: the reference instance stays
+ * checkable after the RPC's 7 days.
+ */
+export function liveDeps(archivePath?: string, root = REPO_ROOT, env: VerifyDeps["env"] = process.env): VerifyDeps {
   const archive = archivePath ? new ArchiveTransferLookup(loadArchive(archivePath)) : null;
   return {
     out: (l) => process.stdout.write(`${l}\n`),
-    root: REPO_ROOT,
-    env: process.env,
+    root,
+    env,
     reader: (info) => {
-      const r = new LiveReader(info, archive);
+      const r = new LiveReader(info, archive ?? archiveFor(info.token, env, root));
       return { reader: r, info: r.info };
     },
     sleep: (ms) => new Promise((res) => setTimeout(res, ms)),

@@ -210,6 +210,14 @@ function generationChecks(s: Snapshot, epoch: number, K: Point): CheckLine[] {
       : fail(`group_key() does not report the K_i of the current generation ${last.generation}`),
   );
   const completed = s.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger);
+  const writes = s.lastWrites;
+  if (completed.length === 0 && writes) {
+    // The RPC no longer has the events (about 7 days); the ledger entries still say when they were last written.
+    if (hexOf(K) !== gk.key) out.push(fail(`the key changed across the generations of shares`));
+    else if (writes.registryKey >= writes.firstReshare) out.push(fail(`the registry's entry was written again at ledger ${writes.registryKey}, after the first redistribution (ledger ${writes.firstReshare})`));
+    else out.push(ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}, and the registry was not written again (its entry was last written at ledger ${writes.registryKey}, before the first redistribution, ledger ${writes.firstReshare})`));
+    return out;
+  }
   if (completed.length === 0) {
     // No event to date the redistributions (an RPC that left them out, or older than its window): Math.min() of
     // nothing is Infinity, which made "not written again" an ok with nothing behind it (audit of Dec 18, F15).

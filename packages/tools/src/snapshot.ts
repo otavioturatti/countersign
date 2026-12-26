@@ -256,6 +256,12 @@ export interface Snapshot {
   reshares?: ReshareJson[];
   /** When each departed guardian left (address to Unix seconds). */
   departed?: Record<string, number>;
+  /**
+   * After a redistribution: the ledgers two entries were last written at. `registryKey` is the registry's entry of
+   * auditorId; `firstReshare` is the contract's entry of generation 1, which the first redistribution closes and
+   * nothing writes again. Absent in older snapshots, and when either could not be read.
+   */
+  lastWrites?: { registryKey: number; firstReshare: number };
   /** registry.get_key(auditor_id), or null when the id has no key. */
   registryKey: string | null;
   authorities: AuthorityJson[];

@@ -90,6 +90,21 @@ async function readRoles(server: RawEntries, contractId: string): Promise<string
   }
 }
 
+/**
+ * The ledger the persistent entry `key` of `contractId` was last written at, or null when the network answers with no
+ * such entry. The entry keeps it for as long as it lives, where the RPC forgets the event of the write after about 7
+ * days; extending an entry's time to live is not a write.
+ */
+export async function lastWrittenAt(server: RawEntries, contractId: string, key: xdr.ScVal): Promise<number | null> {
+  const contract = new Contract(contractId).address().toScAddress();
+  const asked = xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({ contract, key, durability: xdr.ContractDataDurability.persistent() }));
+  const e = (await server._getLedgerEntries(asked)).entries?.[0];
+  if (!e || !Number.isSafeInteger(e.lastModifiedLedgerSeq)) return null;
+  const d = xdr.LedgerEntryData.fromXDR(e.xdr, "base64").contractData();
+  const same = d.contract().toXDR("hex") === contract.toXDR("hex") && d.key().toXDR("hex") === key.toXDR("hex") && d.durability().name === "persistent";
+  return same ? e.lastModifiedLedgerSeq! : null;
+}
+
 const VK_FILES: ReadonlyArray<[string, number]> = [
   ["register", CIRCUIT_TYPE.Register],
   ["withdraw", CIRCUIT_TYPE.Withdraw],

@@ -92,6 +92,20 @@ test("verify: without the events of the redistributions, that the registry was n
   assert.ok(has(lines, "unchecked", /registry was not written again after the redistributions is NOT checked: no reshare_completed event/));
 });
 
+// The RPC forgets the events after about 7 days; the ledger entries say when they were last written for as long as they live.
+test("verify: without those events, the ledgers the entries were last written at show whether the registry was written again", async () => {
+  const { sc } = await replaced();
+  const s = clone(await sc.snapshot());
+  s.events = [];
+  s.lastWrites = { registryKey: 100, firstReshare: 200 };
+  const lines = setupChecks(s);
+  assert.deepEqual(fails(lines), []);
+  assert.ok(has(lines, "ok", /^guardians replaced, same key: .*the registry was not written again \(its entry was last written at ledger 100, before the first redistribution, ledger 200\)/), lines.map((l) => l.text).join("\n"));
+  assert.ok(!has(lines, "unchecked", /registry was not written again/));
+  s.lastWrites = { registryKey: 201, firstReshare: 200 };
+  assert.ok(has(setupChecks(s), "fail", /the registry's entry was written again at ledger 201, after the first redistribution \(ledger 200\)/));
+});
+
 test("verify: a dealer whose b0 is not its K_j, or a K'_i the dealings do not give, fails", async () => {
   const { sc } = await replaced();
   const s = await sc.snapshot();

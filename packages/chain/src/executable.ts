@@ -62,7 +62,7 @@ export function executableOf(entry: Uint8Array, contractId: Uint8Array): Executa
 
 /** The part of the RPC client that returns ledger entries undecoded (rpc.Server has it). */
 export interface RawEntries {
-  _getLedgerEntries(...keys: xdr.LedgerKey[]): Promise<{ entries?: { xdr: string }[] | null }>;
+  _getLedgerEntries(...keys: xdr.LedgerKey[]): Promise<{ entries?: { xdr: string; lastModifiedLedgerSeq?: number }[] | null }>;
 }
 
 /** The executable of the instance under `instanceKey`, from the raw entry (no SDK decoding, which throws on types it does not know). */

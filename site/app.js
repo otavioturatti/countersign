@@ -3391,6 +3391,13 @@
       last.verification.every((v, k) => v === gk.verification[k]) ? ok(`group_key() reports the K_i of generation ${last.generation}, the current one`) : fail(`group_key() does not report the K_i of the current generation ${last.generation}`)
     );
     const completed = s2.events.filter((e) => e.name === "reshare_completed").map((e) => e.ledger);
+    const writes = s2.lastWrites;
+    if (completed.length === 0 && writes) {
+      if (hexOf(K) !== gk.key) out.push(fail(`the key changed across the generations of shares`));
+      else if (writes.registryKey >= writes.firstReshare) out.push(fail(`the registry's entry was written again at ledger ${writes.registryKey}, after the first redistribution (ledger ${writes.firstReshare})`));
+      else out.push(ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}, and the registry was not written again (its entry was last written at ledger ${writes.registryKey}, before the first redistribution, ledger ${writes.firstReshare})`));
+      return out;
+    }
     if (completed.length === 0) {
       out.push(hexOf(K) === gk.key ? ok(`guardians replaced, same key: ${gens.length - 1} redistribution(s) kept K = ${short(gk.key)}`) : fail(`the key changed across the generations of shares`));
       out.push(unchecked("that the registry was not written again after the redistributions is NOT checked: no reshare_completed event in this snapshot to date them"));
@@ -4185,6 +4192,7 @@
       }
     }
     const reshareFields = await collectGenerations(chain, (i, address) => labelOf(info2, i, address));
+    const lastWrites = (reshareFields.generations?.length ?? 0) > 1 ? await reader.lastWrites?.(config.registry, config.auditorId) : void 0;
     const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
     gaps.push(...eventGaps);
     const count = await chain.warrantCount();
@@ -4278,6 +4286,7 @@
       dkg,
       groupKey: gk ? groupKeyJson(gk) : null,
       ...reshareFields,
+      ...lastWrites ? { lastWrites } : {},
       registryKey: registryKey ? hex(registryKey) : null,
       authorities,
       warrants,

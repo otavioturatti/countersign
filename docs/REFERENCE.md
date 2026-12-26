@@ -45,7 +45,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 24, 2026, `npm test` runs 740 tests (772 in the runner's count, with subtests) and `npm run test:repo` runs 68
+On Dec 26, 2026, `npm test` runs 747 tests (779 in the runner's count, with subtests) and `npm run test:repo` runs 68
 repository checks; a few skip where they need another system's keystore or Unix file modes (4 on Linux, 9 on Windows).
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -214,7 +214,9 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    reading, only part of the confidential code; proofs use the non-ZK
    UltraHonk flavour (stellar-contracts#996); the SDK needs `@stellar/stellar-sdk` 14.6.1.
 11. **The testnet RPC keeps events for about 7 days**: the issuer runs
-    `npm run archive` daily, and a missed day older than a week is a gap.
+    `npm run archive` daily, and a missed day older than a week is a gap. The reference token's archive is committed
+    (`reference/archive/`): `npm run verify -- --reference` reads it, each transfer confirmed by Horizon, once the RPC
+    has forgotten those ledgers.
 12. **Publication depends on one honest guardian or the authority**; there is
     no time lock, and `LATE` makes silence visible.
 13. **Fees are mostly rent** ([docs/COSTS.md](COSTS.md)), whose rates move

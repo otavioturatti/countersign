@@ -9,9 +9,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { Address, xdr } from "@stellar/stellar-sdk";
+import { Address, Contract, StrKey, xdr } from "@stellar/stellar-sdk";
 
-import { pinnedVerifierRecords, readContractInstance, tokenPins, tokenProblem, tokenProblemText, type PinnedVerifier, type TokenWiring } from "../src/index.js";
+import { lastWrittenAt, pinnedVerifierRecords, readContractInstance, tokenPins, tokenProblem, tokenProblemText, type PinnedVerifier, type TokenWiring } from "../src/index.js";
 
 const MINE = "CAX5XZXMSXRMJ4DKCVSDPFUQ246WFS2UZKYGKOWTOBGVAYSZGMUHMX7Y";
 const OTHER = "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO";
@@ -116,4 +116,18 @@ test("every pinned verifier's record shows a history in which only the SDK's key
     assert.deepEqual(Object.fromEntries(v.keys.map((k) => [String(k.circuit), k.sha256])), PINS.verificationKeys, `${at}: the keys it registered are the SDK bundle's`);
     assert.deepEqual(v.keys.map((k) => k.tx), registered(v).map((e) => e.tx), `${at}: one registration per key, the ones in its events`);
   }
+});
+
+test("lastWrittenAt: the ledger the asked entry was last written at; another entry, or no ledger, is null", async () => {
+  const id = StrKey.encodeContract(Buffer.alloc(32, 7));
+  const key = (n: number) => xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Key"), xdr.ScVal.scvU32(n)]);
+  const entry = (n: number) =>
+    xdr.LedgerEntryData.contractData(
+      new xdr.ContractDataEntry({ ext: new xdr.ExtensionPoint(0), contract: new Contract(id).address().toScAddress(), key: key(n), durability: xdr.ContractDataDurability.persistent(), val: xdr.ScVal.scvU32(1) }),
+    ).toXDR("base64");
+  const server = (e: { xdr: string; lastModifiedLedgerSeq?: number }[]) => ({ _getLedgerEntries: async () => ({ entries: e }) });
+  assert.equal(await lastWrittenAt(server([{ xdr: entry(21), lastModifiedLedgerSeq: 6384094 }]), id, key(21)), 6384094);
+  assert.equal(await lastWrittenAt(server([{ xdr: entry(22), lastModifiedLedgerSeq: 6384094 }]), id, key(21)), null, "an answer with another entry");
+  assert.equal(await lastWrittenAt(server([{ xdr: entry(21) }]), id, key(21)), null);
+  assert.equal(await lastWrittenAt(server([]), id, key(21)), null);
 });

@@ -23,7 +23,7 @@ npm run demo              # 6 to 8 minutes: the whole story on testnet, a cheati
 npm run verify -- --reference   # read-only: rechecks the instance held by three people
 ```
 
-`npm test` runs 743 tests, `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Every command, and how to check each claim: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 747 tests (779 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Every command, and how to check each claim: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
