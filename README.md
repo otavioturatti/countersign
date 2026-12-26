@@ -11,7 +11,7 @@ For example (illustrative), a fund's shares are a confidential token on Stellar.
 
 ## Try it
 
-**In your browser, nothing to install:** [open one transfer yourself](https://otavioturatti.github.io/warrant/#try), as the court and two guardians (real cryptography, no chain). The [same page](https://otavioturatti.github.io/warrant/) shows the recorded warrants. [The video](https://youtu.be/2mzx0N8ev48) takes 2 min 37 s.
+**In your browser, nothing to install:** [open one transfer yourself](https://otavioturatti.github.io/warrant/#try), as the court and two guardians (real cryptography, no chain). The [same page](https://otavioturatti.github.io/warrant/) shows the recorded warrants. [Video](https://youtu.be/2mzx0N8ev48) (2:37).
 
 **From a clone:** Node 22.12 or newer, npm and git; no Rust, Docker, secret or wallet.
 
@@ -23,13 +23,13 @@ npm run demo              # 6 to 8 minutes: the whole story on testnet, a cheati
 npm run verify -- --reference   # read-only: rechecks the instance held by three people
 ```
 
-`npm test` runs 747 tests (779 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Every command, and how to check each claim: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 747 tests (779 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Every command and claim check: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
 ## Who it is for
 
-**The issuer of a tokenized real-world asset whose holders are served by regulated intermediaries.** The bank, exchange or custodian already knows its customers' transfers. The issuer needs an amount only when a court, a supervisor or an auditor asks. An issuer that must see every balance should use OpenZeppelin's permissioned profile instead ([docs/MARKET.md](docs/MARKET.md#where-openzeppelin-points-the-other-way)).
+**The issuer of a tokenized real-world asset whose holders are served by regulated intermediaries.** The bank or broker knows its customers' transfers, so courts usually ask it. The token still has a key that reads everyone: Warrant decides who holds it, and answers when the intermediary cannot ([why](docs/MARKET.md#why-not-ask-the-intermediary)). An issuer that must see every balance should use OpenZeppelin's permissioned profile instead ([docs/MARKET.md](docs/MARKET.md#where-openzeppelin-points-the-other-way)).
 
 - **To adopt it:** one role grant on the auditor registry, no change to the token's contracts, and three guardians from outside the issuer's team, such as a law firm, an audit firm and a university lab ([docs/ADOPTION.md](docs/ADOPTION.md), [proposed terms](docs/GUARDIAN-TERMS.md), signed by nobody yet). Accounts are assigned by auditor id: an account cannot change id later, and a rule on who may pick which id needs a hook in the token that Warrant does not ship.
 - **What it costs:** by the ranges we propose, US$18,000 to 72,000 a year for three seats, plus US$600 to 3,000 per court order. The network adds an estimated 1.85 to 1.98 XLM per warrant on mainnet; rent varies: one testnet setup transaction paid 707.25 XLM ([a year, itemized](docs/MARKET.md#what-a-year-costs), [docs/COSTS.md](docs/COSTS.md)).
@@ -38,7 +38,7 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
 **No issuer has adopted it.** On Dec 26, 2026 we asked four companies that tokenize assets; none has answered yet.
 
-**A security firm offers to be a guardian.** Leonardo Grilo, owner of the information security consultancy [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian. It is an offer, not a contract. He names three things to validate; [our answers](docs/MARKET.md#what-a-practitioner-told-us). For such a firm the seat would be a new paid service, at a [proposed US$500 to 2,000 a month](docs/GUARDIAN-TERMS.md#pay) plus a fee per order. What counts against us: [docs/MARKET.md](docs/MARKET.md).
+**A security firm offers to be a guardian.** Leonardo Grilo, owner of the security consultancy [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian. It is an offer, not a contract. He names three things to validate; [our answers](docs/MARKET.md#what-a-practitioner-told-us). For such a firm the seat would be a paid service, at a [proposed US$500 to 2,000 a month](docs/GUARDIAN-TERMS.md#pay) plus a fee per order. What counts against us: [docs/MARKET.md](docs/MARKET.md).
 
 ## What is new
 

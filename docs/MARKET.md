@@ -15,7 +15,29 @@ court, a supervisor or an auditor asks for one. That is the case Warrant fits. I
   practices, issuers being able "to freeze, burn or withdraw stablecoins in the secondary market"
   ([summary by A&O Shearman](https://finreg.aoshearman.com/fatf-targeted-report-on-stablecoins-and-unhosted-wallets); we
   read summaries, not the report). Freezing works under a Warrant key; burning from one account does not.
+- **An issuer served by intermediaries in the European Union, from July 10, 2027: an open question.** From that date,
+  [Regulation (EU) 2024/1624](https://eur-lex.europa.eu/eli/reg/2024/1624/oj), article 79, prohibits crypto-asset service
+  providers from keeping accounts that allow "the anonymisation or increased obfuscation of transactions, including through
+  anonymity-enhancing coins". Whether a token with hidden amounts, public addresses and an auditor key falls under it, we do
+  not know, and it is a question for the token itself before it is one for Warrant. A lawyer should answer it first.
 - **Self-custodied accounts**, which nobody but the issuer monitors: those stay under the issuer's own key.
+
+## Why not ask the intermediary
+
+If the bank, exchange or custodian already knows its customers' amounts, a court can simply order it to answer. Usually it
+should, and then nothing needs to be opened. Three reasons remain:
+
+- **The key exists either way.** Every transfer of the token is encrypted to an auditor key, whether or not anyone ever uses
+  it. An issuer that says "we never look" still holds, or pays someone to hold, a key that reads every holder. Warrant
+  decides who holds it; that matters most when it is almost never used.
+- **The intermediary may not be able to answer, or may be the one under investigation**: it is insolvent, it sits in a
+  country where the order does not bind it, or its own records are what is in doubt.
+- **An answer can be checked.** The intermediary's reply is its own statement. An opening gives the amount the transfer
+  itself carries on the ledger, so the authority can compare the two.
+
+What this does not solve: an opening gives an amount for an address, and who is behind the address is still the
+intermediary's to say. And since most orders can go to the intermediary, openings should be rare. We have no data on how
+many an issuer would receive in a year; the ten used below are an assumption.
 
 ## Where OpenZeppelin points the other way
 
