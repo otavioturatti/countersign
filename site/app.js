@@ -6346,11 +6346,11 @@
     return toid ? Number(BigInt(toid) >> 32n) : Number.MAX_SAFE_INTEGER;
   }
   async function scanEvents(rpc, contracts, fromLedger) {
-    for (let attempt = 0; ; attempt++) {
+    for (let attempt2 = 0; ; attempt2++) {
       try {
         return await scanOnce(rpc, contracts, fromLedger);
       } catch (err) {
-        if (attempt + 1 >= WINDOW_RETRIES || !OUT_OF_RANGE.test(err instanceof Error ? err.message : String(err))) throw err;
+        if (attempt2 + 1 >= WINDOW_RETRIES || !OUT_OF_RANGE.test(err instanceof Error ? err.message : String(err))) throw err;
       }
     }
   }
@@ -7465,6 +7465,113 @@
     return { lines, ok: count2("ok"), warn: count2("warn"), fail: count2("fail"), unchecked: count2("unchecked"), info: count2("info"), ms: Date.now() - t0 };
   }
 
+  // contracts/warrant/evidence/testnet-attacks.json
+  var testnet_attacks_default = { run: "2026-12-27T16:01:42Z", contract: "CAWHKSHJI42CXJVA2SDGBJ2CBIMEX7TXJKD7BPMZE2HW7E67MGSY3Q7Y", attacks: [{ id: "ceremony-repeat", what: "During the key ceremony, guardian 1 posts its part a second time.", expected: { name: "AlreadyPosted", code: 2 }, onChain: { code: 2 }, hash: "8127f37bb58c17c9fc39d72792943523242561ff227901c3f932f3288cc6a7f1" }, { id: "ceremony-copy", what: "During the key ceremony, guardian 3 posts a copy of guardian 1's part as its own, without knowing the secret behind it.", expected: { name: "BadProof", code: 11 }, onChain: { code: 11 }, hash: "dd00f77c97849c4edf2ad2ed6f881e3ad2005ae5999d1cf71cfcd24ebc57f43a" }, { id: "outsider-votes", what: "Someone who is not a guardian approves a warrant.", expected: { name: "NotGuardian", code: 1 }, onChain: { code: 1 }, hash: "b0df51043c17c82aca40276d31a8e859b2f4410b4a2ad7d3982d7c6a89f6e45d" }, { id: "deliver-unapproved", what: "A guardian delivers its part before the warrant has two approvals.", expected: { name: "NotApproved", code: 8 }, onChain: { code: 8 }, hash: "078a7feb100e439844fbb5fba70a90e66bb8e45fd49c4c2059aeba3c00df1485" }, { id: "vote-twice", what: "One guardian approves the same warrant twice, to stand in for the second vote.", expected: { name: "AlreadyVoted", code: 7 }, onChain: { code: 7 }, hash: "dfccc0b16e4c91654077c754fcc78e971154d9cc627a77d800f45dccbaf98943" }, { id: "deliver-without-vote", what: "A guardian that did not approve the warrant delivers its part.", expected: { name: "NotApprover", code: 9 }, onChain: { code: 9 }, hash: "a696ab69c3407898ef48a61a006debd1efd66db3b4ac7a1e50b5599c1265e17b" }, { id: "deliver-twice", what: "A guardian delivers a second time, to replace what it delivered.", expected: { name: "AlreadyDelivered", code: 10 }, onChain: { code: 10 }, hash: "86b9944c6cbd5ccbf6739a9296ef00bbd6664989976fe0433b7b2d1a898ce3f4" }, { id: "reveal-early", what: "A guardian reveals the sealed scope before the notice date, which would warn the target.", expected: { name: "NoticeNotReached", code: 26 }, onChain: { code: 26 }, hash: "18dda52a643726ecde5c4f8a27f5e4e41d782e6fe9d82b10d81d0513b146f290" }, { id: "publish-early", what: "A guardian publishes its delivery before the notice date, while the scope is still sealed.", expected: { name: "ScopeNotRevealed", code: 31 }, onChain: { code: 31 }, hash: "211e319eba464285b5b6975f4c8c4b56206627e00dc8b3df995e56b1f07be7b8" }, { id: "unknown-court", what: "Someone who never registered as an authority opens a warrant.", expected: { name: "UnknownAuthority", code: 19 }, onChain: { code: 19 }, hash: "0cf4c2d297025f668b156da5d77e7670ee61414004db7049d7e64173f90b9984" }, { id: "unendorsed-court", what: "A guardian approves a warrant of a court that registered itself and that no guardian endorsed.", expected: { name: "AuthorityNotApproved", code: 21 }, onChain: { code: 21 }, hash: "8748f257f1c7c93233d31ae65bfb5e00f198d57b9cb37ac2110027ee1149c558" }, { id: "scope-other-salt", what: "After the notice date, an outsider that guessed the right transfer reveals it without knowing the salt of the commitment.", expected: { name: "ScopeMismatch", code: 29 }, onChain: { code: 29 }, hash: "1d657ecf1fb721451f9a8fc4bc99ae19576ed53bab041aa3fc2f429aafac2802" }, { id: "scope-other-transfer", what: "After the notice date, the court reveals another transfer than the one its warrant committed to.", expected: { name: "ScopeMismatch", code: 29 }, onChain: { code: 29 }, hash: "080bf17d69148bfafd211092fff3077b4b350e742879048521a48de3a166150f" }, { id: "scope-too-large", what: "The court reveals a scope of 9 transfers; a warrant covers at most 8.", expected: { name: "TooManyItems", code: 30 }, onChain: { code: 30 }, hash: "fd2cfd71c4847f4484c58d37eece4027f608719466c86f34113929f232eef5cd" }, { id: "hide-smuggled-item", what: "Guardian 2, which slipped an extra transfer into its delivery, publishes a clean version without it.", expected: { name: "BundleMismatch", code: 34 }, onChain: { code: 34 }, hash: "781abda16eb76d366d97269d0bda43faaead753f55ae258f8932bc99df104a36" }, { id: "suspended-votes", what: "Guardian 2, suspended when that extra transfer was recorded, votes on the next warrant.", expected: { name: "Suspended", code: 22 }, onChain: { code: 22 }, hash: "558c3313ee830190c95b43bf2a88ba22debf9412333037bbd10dabbde0a4fd7a" }, { id: "seat-without-vote", what: "An outsider that one guardian proposed as a replacement takes the seat before a second guardian agrees.", expected: { name: "ReshareNotApproved", code: 73 }, onChain: { code: 73 }, hash: "4d594e273a6ed864d0b6782408f018787523afd67a9b10115963d0c5ee650e1d" }, { id: "deal-other-key", what: "In an approved replacement, a guardian deals shares of a key of its own choice instead of its part of the group key.", expected: { name: "BadDealing", code: 68 }, onChain: { code: 68 }, hash: "0880ec2abdeb93f5cd01b3174d185a0aac0b6cb5ebf4b1e367ecb20a4725bdc1" }], honest: [{ hash: "41a78d7c2a747497e86de04c112806f77fb45b70fcdbbcccbd9e09627b3f1b8a" }, { hash: "cbfe5eb434fb42f7b68468ebd905e58dfe198e94f6e09717cd0bd771daa528af" }, { hash: "13eb2083f1ff7bf006d3fba50ae9a67f173b29e76ee300f2789baddf280a3a01" }, { hash: "155345fa0b98490246714834c3f3f358eb27f59eb942711588dbf058902a0257" }, { hash: "f6b65f23c26d6a292a36bf2b1ffb15048af02814f2cb803a261eed555a8c4a36" }, { hash: "177c8d3f23d827c5e558d323db3c67ab5ce1d390e7c010bdc231f3617a831c23" }, { hash: "662e7f560d1fab6c90919a1ff12a927ccdf014dc016170e62adf920170c3cafd" }, { hash: "828773af13db52cd5c9ad76ff6672cd6889e72ed54b6bc0695a43114458e26c5" }, { hash: "40dd92c8ba6c019c4a621c62e5e44c488a7a98818cfc83f530172ff2d2935da1" }, { hash: "77cfb9c1ae950c9de5271ecf905ebf4d1e9ae831a893938f3e789601007570ef" }, { hash: "84e841bbd7ae26d8ca859872e235201b588b37c8f95e9ac126ca7beaee5266e3" }, { hash: "1917bec3f947015937858eee23e10431667db5e1fb8695b81e43237540f1664e" }, { hash: "1dda9075b5da754d151661eea17e575110b140adacf146d2651115c8b99b7563" }, { hash: "a6ae0c3e47cbb9ead66231e16429c7659d3764cb38270f2ccdef2857804eb408" }, { hash: "e34f1bec84ea6ba89fd4df2eabd006ee1e5eabb9b126a472e6401d2a063c8756" }, { hash: "88e148621b7db8696b0035ba4d9c6a9bdf651995d219fbeae6f667e0a33ab4af" }, { hash: "6530e97b7f400ffa63712261f56dfc26c121623987016f28af89aedc2936ca24" }, { hash: "286bc0d68be55458abc2a26a0642c221270062c503786c1fcf8a44e89c736666" }, { hash: "4b12f9f31c7896d8ddeb4550b269c976bc020259cc29da2020cf1cedb59e10d2" }, { hash: "6030096bc930dfa00542952f0727423a64a3e21e0d94154f21517843712d5a91" }, { hash: "a00960ca38ce67731629a346ed6a1c9646c34b3289da503708f5ce40ec4a5e88" }, { hash: "ae10dc2a585ddb0aa8261940e670d7058b42037e563f59e048e4a95ff1cadbe8" }, { hash: "e95e5057b79a1cf7bd9b725a719403a756228733d6787c91a227e390c50bf3d9" }, { hash: "3cdb31784d83620997eed749d5bfa13eb41f5c66b80c30dff2c823b4977a4c1b" }, { hash: "f6db949a7a858371247b30839c8e9247adbe638532dd2e2b8c58d9836b9d9f39" }, { hash: "c12b6dbc051bba01b3941a260a6739700dbdde916fdfa6d96b77f68e42c8cadd" }, { hash: "d4b66855d78871fbc4310c2bfd789338252de0b6f41709b481618ee96f2b5c9d" }, { hash: "5014f81cbc1cdd85e0db4278b8a143f025b5d9e6b73507c11065cb3fb591fbd6" }, { hash: "aeb614ead02128d4f47aa7b837a8c2efac4fd6fae3c9aca9d0de2e2ab17b72f5" }, { hash: "f4578049565b9d4a2093ddab6ac024ac48c8e53301e4bfdc339ad220cddcccec" }, { hash: "70df21a9ea25f0bdc766e3134ec0cb1f0349ba7958a49f59c0294a824e90fc16" }, { hash: "8500cf777ca431f88b00a8cdc08bc12ba0ebd57e2b885ec4115f4098f3d9be75" }, { hash: "f4c7c1f4c7e7aa97f3d1d2a48049ce735d4b804bb9d70995ed4287470c187768" }] };
+
+  // reference/joint-testnet.json
+  var joint_testnet_default = { recordedAt: "2026-12-27T16:00:23.524Z", contract: "CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO", authority: { account: "GCZ6FSG6C4RDGSZINWS4CCCPD5SNQ5GZPOL4QCEPYBSIZF7CL72PLVPV", masterWeight: 1, thresholds: { medium: 2 }, signers: [{ key: "GCVE4CY5GS4X647QLYFVQHRSNI2FIP3BQL6R3VB6YFLYDSVF5NL5ZTWC", weight: 1 }], names: { GCZ6FSG6C4RDGSZINWS4CCCPD5SNQ5GZPOL4QCEPYBSIZF7CL72PLVPV: "requester (the account's own key)", GCVE4CY5GS4X647QLYFVQHRSNI2FIP3BQL6R3VB6YFLYDSVF5NL5ZTWC: "court" }, setupTx: "8697d4840be03a259511dbc31164f6e09e90312dfcf8df20b5292c0274b05861" }, organisation: { account: "GDB3VBRIHWS3MOKX4THW7A3G636UNQARNJUCSS5USHZ6YLFEJASJ672A", masterWeight: 0, thresholds: { medium: 2 }, signers: [{ key: "GAWRZNQAI6BMKAXIFSVG4T4RFCWQNTAYQYX7NZTPAQ377V3ESOU5NB2U", weight: 1 }, { key: "GCSKCFNREBPYQKG2TH3TVPMPG44CL5MFHQRBZ3L4FROM55PLR5WL44HD", weight: 1 }, { key: "GDQPRA5HNZXGPCEUESSZZK73LZT4TLBHCCOVFCQI44V3VACED7SSFSKY", weight: 1 }], names: { GDB3VBRIHWS3MOKX4THW7A3G636UNQARNJUCSS5USHZ6YLFEJASJ672A: "the account's own key", GDQPRA5HNZXGPCEUESSZZK73LZT4TLBHCCOVFCQI44V3VACED7SSFSKY: "officer 1", GAWRZNQAI6BMKAXIFSVG4T4RFCWQNTAYQYX7NZTPAQ377V3ESOU5NB2U: "officer 2", GCSKCFNREBPYQKG2TH3TVPMPG44CL5MFHQRBZ3L4FROM55PLR5WL44HD: "officer 3" }, setupTx: "b9d016e6cf4e1843a13073308c68b8f48d391f81d4ae2f4496098cdb78391847", seat: 3 }, refused: [{ what: "open_warrant by the requester alone", account: "authority", code: "txBadAuth" }, { what: "approve by one officer alone", account: "organisation", code: "txBadAuth" }], warrant: { id: 1, openTx: "deb784b3a2f0be36f4c5b9237beac08de59dce0687b6cddaebf0b6182f56e8ed", organisationApproveTx: "00045bafbcbb879c88f2043ca33b47b36198caf515f6ecac593551fa746d56da" } };
+
+  // site/src/recorded-view.ts
+  var attacks = testnet_attacks_default;
+  var joint = joint_testnet_default;
+  var ATTACK_GROUPS = [
+    { title: "Making the key", ids: ["ceremony-repeat", "ceremony-copy"] },
+    { title: "Asking without standing", ids: ["unknown-court", "unendorsed-court"] },
+    { title: "Voting and delivering", ids: ["outsider-votes", "vote-twice", "deliver-unapproved", "deliver-without-vote", "deliver-twice"] },
+    { title: "Before the notice date", ids: ["reveal-early", "publish-early"] },
+    { title: "Revealing another scope", ids: ["scope-other-salt", "scope-other-transfer", "scope-too-large"] },
+    { title: "After a violation", ids: ["hide-smuggled-item", "suspended-votes"] },
+    { title: "Replacing a guardian", ids: ["seat-without-vote", "deal-other-key"] }
+  ];
+  var day = (iso) => h("time", { class: "nowrap", datetime: iso }, iso.slice(0, 10));
+  var contractLink2 = (id, label) => h("a", { href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, label);
+  function renderAttacks() {
+    return h(
+      "div",
+      { class: "register-box" },
+      h("div", { class: "attack-head", "aria-hidden": "true" }, h("span", null, "What was tried"), h("span", null, "The contract's answer"), h("span", null, "Transaction")),
+      ATTACK_GROUPS.map(
+        (g, i) => h(
+          "section",
+          { class: "attack-group", "aria-labelledby": `attack-group-${i}` },
+          h("h3", { id: `attack-group-${i}` }, g.title),
+          h(
+            "ul",
+            { class: "attack-list" },
+            attacks.attacks.filter((a) => g.ids.includes(a.id)).map(
+              (a) => h(
+                "li",
+                { class: "attack" },
+                h("span", { class: "attack-what" }, a.what),
+                h("span", { class: "attack-answer" }, h("span", { class: "mono" }, a.expected.name), ` (${a.onChain.code})`),
+                tx(a.hash, void 0, `failed. ${a.what}`)
+              )
+            )
+          )
+        )
+      ),
+      h("p", { class: "attack-foot" }, "All on ", day(attacks.run), ", against ", contractLink2(attacks.contract, "one instance made for the run"), `. In the same run ${attacks.honest.length} honest transactions succeeded, so it was not refusing everything.`)
+    );
+  }
+  var JOINT_SIGNERS = {
+    authority: { refused: ["requester"], accepted: ["requester", "court"] },
+    organisation: { refused: ["officer 1"], accepted: ["officer 1", "officer 2"] }
+  };
+  function signersOf(a) {
+    const names = a.names;
+    const keys = [...a.masterWeight > 0 ? [a.account] : [], ...a.signers.filter((s2) => s2.weight > 0).map((s2) => s2.key)];
+    const named = keys.map((k) => (names[k] ?? k).replace(/ \(.*\)$/, ""));
+    return a.masterWeight > 0 ? named : named.sort();
+  }
+  function attempt(who, signed, what, outcome) {
+    const a = joint[who];
+    return h(
+      "li",
+      { class: "attempt" },
+      h("span", { class: "dots", "aria-hidden": "true" }, signersOf(a).map((n2) => h("span", { class: `dot dot-${signed.includes(n2) ? "approved" : "none"}`, title: `${n2}: ${signed.includes(n2) ? "signed" : "did not sign"}` }))),
+      h("div", null, h("p", { class: "attempt-what" }, what), h("p", { class: "attempt-count" }, `${signed.length} of the ${a.thresholds.medium} signatures needed`), h("p", { class: "attempt-outcome" }, outcome))
+    );
+  }
+  function panel(who, title, rule, refusedWhat, accepted) {
+    const a = joint[who];
+    const no = joint.refused.find((x) => x.account === who);
+    return h(
+      "section",
+      { class: `joint-panel joint-${who}`, "aria-labelledby": `joint-${who}-title` },
+      h("h3", { id: `joint-${who}-title` }, title),
+      h("p", { class: "joint-rule" }, rule),
+      h("p", { class: "joint-account" }, "Read its signers and thresholds: ", account(a.account, "account"), ", set in ", tx(a.setupTx, void 0, `sets the signers of the ${who}'s account`)),
+      h(
+        "ul",
+        { class: "attempts" },
+        no ? attempt(who, JOINT_SIGNERS[who].refused, refusedWhat, [h("span", { class: "tag tag-bad" }, "Refused by the network"), ` with ${no.code}. It entered no ledger.`]) : null,
+        attempt(who, JOINT_SIGNERS[who].accepted, accepted.what, [h("span", { class: "tag tag-ok" }, "Accepted"), `: ${accepted.outcome} `, tx(accepted.hash, void 0, accepted.what)])
+      )
+    );
+  }
+  function renderJoint() {
+    const { warrant: w, organisation } = joint;
+    return h(
+      "div",
+      { class: "register-box" },
+      h(
+        "div",
+        { class: "joint-grid" },
+        panel("authority", "The authority: two keys to ask", "One account with two keys, a requester's and a court's. It needs both.", "The requester alone asks to open a warrant.", {
+          what: "The requester and the court both sign.",
+          outcome: `warrant ${w.id} was opened.`,
+          hash: w.openTx
+        }),
+        panel("organisation", `Guardian ${organisation.seat}: two officers to answer`, "An organisation's account with three officers' keys. It needs any two; its own key signs nothing.", "Officer 1 alone approves a warrant.", {
+          what: `Officers 1 and 2 approve warrant ${w.id}.`,
+          outcome: `guardian ${organisation.seat}'s vote was counted.`,
+          hash: w.organisationApproveTx
+        })
+      ),
+      h("p", { class: "attack-foot" }, "A filled dot is a key that signed. Recorded on ", day(joint.recordedAt), ", on ", contractLink2(joint.contract, "an instance made for the run"), ".")
+    );
+  }
+
   // vendor/confidential-sdk/dist/witness/common.js
   function fieldIn(x) {
     return toHex32(x);
@@ -7876,6 +7983,10 @@
     });
     const displayedRecords = /* @__PURE__ */ new Map();
     const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
+    const attacksBody = el("attacks-body");
+    if (attacksBody) replace(attacksBody, renderAttacks());
+    const jointBody = el("joint-body");
+    if (jointBody) replace(jointBody, renderJoint());
     renderAll();
     const holderBody = el("holder-body");
     if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });
