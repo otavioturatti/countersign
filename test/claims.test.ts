@@ -327,7 +327,7 @@ test("the threat model says only the guardian's files in a copy of ~/.warrant ne
   assert.match(tm, /The guardian's encrypted files in a copy of `~\/\.warrant` open only in that account on that computer/);
 });
 
-// The project was renamed on Dec 28, 2026; its reader must not take it for the other entry named Warrant.
+// The project was renamed on Dec 27, 2026; its reader must not take it for the other entry named Warrant.
 test("the README opens with the new name, the people and the customer, and says once what the project was called", () => {
   const readme = read("README.md");
   assert.match(readme, /^# Countersign\n/);
@@ -335,7 +335,7 @@ test("the README opens with the new name, the people and the customer, and says 
   const people = opening.indexOf("Three people hold the key");
   assert.ok(people > 0 && people < opening.indexOf("Who it is for"), "the people come before the customer");
   assert.doesNotMatch(readme, /OoJae/, "the comparison stays in docs/PRIOR_ART.md");
-  for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.match(flat(doc), /(The|This) project was named Warrant until Dec 28, 2026/, `${doc} must say the old name`);
+  for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.match(flat(doc), /(The|This) project was named Warrant until Dec 27, 2026/, `${doc} must say the old name`);
   assert.match(read("docs/PRIOR_ART.md"), /<a id="the-other-warrant"><\/a>/, "older links to the comparison must keep working");
   assert.match(section("README.md", "Guardians"), /still admin and manager of its auditor registry, and alone could replace the key for future transfers/);
 });

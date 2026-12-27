@@ -1,6 +1,6 @@
 # Countersign guardian command
 
-The project was named Warrant until Dec 28, 2026. The command, its folder `~/.warrant` and an older clone in a folder named `warrant` keep working as they are.
+The project was named Warrant until Dec 27, 2026. The command, its folder `~/.warrant` and an older clone in a folder named `warrant` keep working as they are.
 
 `npm run guardian` is what a guardian of the Countersign reference instance runs on their own computer. It holds one share of a 2-of-3 auditor key for OpenZeppelin Confidential Tokens on the Stellar **testnet**, and uses it only for warrants the guardian approves.
 

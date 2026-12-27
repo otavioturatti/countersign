@@ -218,7 +218,7 @@ npm ci
 npm run guardian
 ```
 
-The project was named Warrant until Dec 28, 2026. A clone made before that is in a folder named `warrant`: use `cd ~/warrant`
+The project was named Warrant until Dec 27, 2026. A clone made before that is in a folder named `warrant`: use `cd ~/warrant`
 there, and `git pull` keeps working.
 
 `npm run guardian` with no arguments shows what is pending and does your part

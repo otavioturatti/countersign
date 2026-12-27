@@ -22,7 +22,7 @@ npm run verify -- --reference   # read-only: rechecks the instance held by three
 
 `npm test` runs 916 tests (950 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 130 contract tests. Every command: [docs/REFERENCE.md](docs/REFERENCE.md).
 
-Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The project was named Warrant until Dec 28, 2026; commands and folders keep that name.
+Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The project was named Warrant until Dec 27, 2026; commands and folders keep that name.
 
 ## Who it is for
 

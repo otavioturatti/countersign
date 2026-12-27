@@ -3,7 +3,7 @@
 What Countersign builds on, what already exists, and what differs. The short version is in the
 [README](../README.md#what-is-new).
 
-This project was named Warrant until Dec 28, 2026.
+This project was named Warrant until Dec 27, 2026.
 
 ## Where the techniques come from
 
@@ -19,7 +19,7 @@ This project was named Warrant until Dec 28, 2026.
 
 Another entry to Stellar Hacks: Full Orbit has the same goal:
 [OoJae/warrant](https://github.com/OoJae/warrant), threshold custody of the auditor key of
-OpenZeppelin's Confidential Tokens. It is named Warrant, as this project was until Dec 28, 2026.
+OpenZeppelin's Confidential Tokens. It is named Warrant, as this project was until Dec 27, 2026.
 We read its repository on Dec 27, 2026, at commit `636ecac`, and did not run it. Our first commit
 is of Dec 15, 2026 and its first is of Dec 16; its repository on GitHub was created on Dec 16 and
 ours on Dec 17. Our first testnet runs are of Dec 15, which the ledger dates
