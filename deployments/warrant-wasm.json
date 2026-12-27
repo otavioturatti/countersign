@@ -177,7 +177,9 @@
       "bytes": 128786,
       "stellarCli": "30.0.1",
       "network": "testnet",
-      "contracts": [],
+      "contracts": [
+        "CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3"
+      ],
       "popBinding": "rfc9591",
       "note": "The contract of warrant-dec20 plus checked deliveries (contracts/warrant/src/checked.rs): open_checked_warrant, deliver_item, challenge_point and their reads. The contract verifies every guardian's part when it is posted, over blinded points that show neither the transfers nor how many. Every function of warrant-dec20 stays as it was, and warrant-dec20 stays a current build: it checks the parts once they are published. Built twice from git archive of this commit, in two folders, with rustc 1.100.1 and stellar-cli 30.0.1: the same hash."
     },

@@ -418,11 +418,12 @@ multi-scalar multiplication brought it down. Measured on testnet:
 `challenge_item` took 255.2M (valid) and 248.0M (`BadProof`) on the phase 2 build;
 `challenge_item` took 253.1M on a valid proof on the phase 3 build and 253.7M on `warrant-phase4`, 63% of the limit, in `npm run demo -- --full`, and 250.6M on the current build `warrant-dec20` in the run recorded in `fixtures/demo` (Dec 20).
 
-**Why not at delivery.** At `deliver` the items are sealed. Checking the proof
+**Why not at delivery, for a sealed bundle.** At `deliver` the items are sealed. Checking the proof
 there would put the event and its `R_e` on chain before the notice date and
 tell the target which transfer is under a warrant. So `deliver` stores a
 commitment (section 6) and the proof is checkable on chain only after
-publication.
+publication. Section 16 is the other way to deliver, which checks every part
+when it is posted.
 
 ## 6. Scopes, bundles and on-chain violations (implemented, run on testnet)
 
@@ -1348,3 +1349,84 @@ tells it that the new guardians wait for its dealing, and
 - **What the old guardians knew stays known.** A guardian that left saw every
   warrant of its generations; a redistribution changes who can act from now
   on, not the past.
+
+## 16. Checked deliveries (implemented, run on testnet)
+
+With the build `warrant-dec27` an authority can open a warrant whose parts the
+contract verifies when each guardian posts them, and refuses when they are
+wrong, while the transfers and their number stay sealed until the notice
+date. It is what `npm run authority -- open` does where the instance's build
+has it; `--ordinary` keeps the sealed bundles of section 5. The reference
+instance runs the earlier build, `warrant-dec20`: there parts are checked
+once they are published.
+
+**Blinded points.** A delivery proof speaks of a point, and `R_e` names its
+transfer. So the authority publishes eight other points, in the transaction
+that opens the warrant (`open_checked_warrant`):
+
+```
+b_s = hash_to_field(salt || be32(s))     RFC 9380, section 5.2, expand_message_xmd with SHA-256,
+                                         L = 48, mod q, DST = "WARRANT-BLIND-grumpkin-SHA256-v1"
+B_s = b_s·R_e,s   for transfer s of the scope
+B_s = b_s·H       for a slot past the transfers       always 8 points, s = 0..7
+```
+
+`salt` is the 32 random bytes under `scope_hash`, sealed to the guardians with
+the scope. Grumpkin has prime order, so with `b_s` unknown and
+indistinguishable from random each `B_s` is a uniform point, whether a
+transfer stands behind it or not. Multiplying a base point by a secret scalar
+to hide it is a standard tool, as is the proof below, a Chaum-Pedersen style
+proof ([Chaum and Pedersen, CRYPTO 1992](https://link.springer.com/chapter/10.1007/3-540-48071-4_7)).
+
+**A part.** For each slot guardian `i` posts `U = t·H`,
+`V = k_i·B_s + t·A` and the 80-byte proof of section 5 with `B_s` in the place
+of `R_e`, under the domain `WARRANT_CHECKED_DELIVERY_V1` and
+
+```
+ctx = instance || be32(warrant id) || be32(s) || B_s (64) || be32(i)
+```
+
+`deliver_item` checks it against `K_i`, `B_s` and `A` and fails with
+`BadProof` when it does not verify, so a part made for another slot, warrant
+or guardian, or with another share, is not stored. One check fits a
+transaction, so a guardian sends eight, always: fewer would show how many
+transfers there are. With the eighth it has delivered, and as its parts are
+already public it counts as published too.
+
+**Opening.** The authority computes `V - a·U = k_i·B_s`, multiplies by
+`b_s^-1`, and has the `k_i·R_e,s` of section 4. The amounts and the evidence
+package are those of an ordinary warrant.
+
+**Who checks the points.**
+
+- *Each guardian*, before it approves and again before it delivers: `review`
+  recomputes the eight points from the sealed scope and its salt, the ones
+  with no transfer behind them included, and fails on any difference. It then
+  makes its parts over the points it computed, never over bytes an RPC gave
+  it.
+- *Anyone*, after the notice date: `reveal_scope` makes the salt public,
+  `npm run verify` recomputes the eight points and every part, and
+  `challenge_point` has the contract recompute one. A false point is recorded
+  as a fault of the authority (`point_faults`), and each guardian that had
+  posted a part for it is suspended, since it could have seen it.
+
+**What the contract does not know.** Before the reveal it knows that a part is
+right for the published point, not that the point is one of the scope: an
+authority and two guardians that agree on a false point are seen only after
+the notice date, and only if the scope is revealed. The `LATE` rule covers a
+scope that is not. The contract records an authority's fault but has no way
+to bar an authority. Two warrants over the same scope under the same salt
+would show the same points; the authority's command draws a fresh salt for
+each, and `scope_hash` would already show it. A refused part leaves a failed
+transaction, not a violation. A checked warrant costs more transactions and
+rent ([COSTS.md](COSTS.md)).
+
+An RPC that lies to a client can make it take the instance for one of the
+earlier build. The authority's client would then open an ordinary warrant,
+which shows on chain and in the guardians' review. A guardian told that a
+checked warrant is an ordinary one would send a sealed bundle, and the
+contract refuses it (`CheckedWarrant`).
+
+The Rust and TypeScript implementations agree on
+`packages/core/test/vectors/checked-v1.json`, and the contract's blinded
+points and parts are compared with arkworks in `contracts/warrant-diff`.

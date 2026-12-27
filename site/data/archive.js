@@ -11361,6 +11361,12 @@ window.WARRANT_ARCHIVE = {
    "sha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
    "commit": "892ad3b98304b891a829207dd5eeec6608b63d3f",
    "role": "instance"
+  },
+  {
+   "name": "warrant-dec27",
+   "sha256": "afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b",
+   "commit": "2e6e5ae7bfa2d73ec77b123a842935f67a95ba76",
+   "role": "instance"
   }
  ]
 };

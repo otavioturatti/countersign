@@ -12,7 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { currentBuildSource } from "../src/costs-cli.js";
+import { currentBuildSource, measuredPin } from "../src/costs-cli.js";
 import { REPO_ROOT, warrantPin } from "../src/infra.js";
 import { parseSnapshot } from "../src/snapshot.js";
 
@@ -115,13 +115,13 @@ test("the testnet ranges of docs/COSTS.md run from what was paid to the same cha
   }
 });
 
-test("the code entry of the current pinned build is billed from its own upload, and COSTS.md names the build of each run", { skip: !existsSync(EST) }, () => {
+test("the code entry of the measured build is billed from its own upload, and COSTS.md names the build of each run", { skip: !existsSync(EST) }, () => {
   // Before Dec 20 npm run costs solved the billed size of the code entry from
   // the upload of warrant-phase4 but keyed it by the current pin's hash, so
   // after the pin of warrant-dec20 that upload, its first deploy and the
   // 30-day renewal of the wasm were not reproduced, and the current build's
   // own upload was not measured at all.
-  const pin = warrantPin();
+  const pin = measuredPin();
   const source = currentBuildSource();
   assert.ok(source, `an evidence file with the upload of ${pin.name} (testnet-pop-guardians*.json)`);
   const e = JSON.parse(readFileSync(EST, "utf8")) as Estimate;
@@ -134,5 +134,5 @@ test("the code entry of the current pinned build is billed from its own upload, 
     assert.ok(e.groups.find((g) => g.id === id)!.runs.some((r) => r.run.includes(pin.name)), `group ${id} has a run of ${pin.name}`);
   }
   const doc = readFileSync(DOC, "utf8");
-  for (const name of [pin.name, "warrant-phase4"]) assert.ok(doc.includes(`\`${name}\``), `docs/COSTS.md names the build ${name}`);
+  for (const name of [pin.name, warrantPin().name, "warrant-phase4"]) assert.ok(doc.includes(`\`${name}\``), `docs/COSTS.md names the build ${name}`);
 });

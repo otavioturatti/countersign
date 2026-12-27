@@ -93,7 +93,10 @@ test("--evidence on an instance that runs a superseded build: the verdict names 
   const code = await runVerify(parseVerifyArgs(["--evidence", file, "--contract", sc.info.contract]), deps(sc, out));
   const text = out.join("\n");
   // Verification of Dec 20 (round 2), R3: the verdict names the current build, not the next one in the chain.
-  const current = warrantPins(REPO_ROOT).filter((p) => p.role === "instance" && !p.supersededBy).at(-1)!.name;
+  // It is the end of the chain of supersededBy: a later build may add functions without superseding it (warrant-dec27).
+  let end = old;
+  while (end.supersededBy) end = warrantPins(REPO_ROOT).find((p) => p.name === end.supersededBy)!;
+  const current = end.name;
   assert.match(text, new RegExp(`WARN .*${old.name}, superseded \\(the current build is ${current}\\)`), text);
   assert.ok(text.includes(`verdict: `) && text.includes(`(the instance runs a superseded build, ${old.name}; the current build is ${current}: the WARN above)`), text);
   // Verification of Dec 20 (round 2), R2: the summary does not call that warning misbehaviour the contract recorded.

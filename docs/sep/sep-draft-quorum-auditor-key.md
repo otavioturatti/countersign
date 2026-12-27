@@ -6,8 +6,8 @@ Title: Quorum-Held Auditor Keys for Confidential Tokens
 Author: @otavioturatti
 Status: Draft
 Created: 2026-12-16
-Updated: 2026-12-20
-Version: 0.0.5
+Updated: 2026-12-27
+Version: 0.0.6
 Discussion: TBA
 ```
 
@@ -237,6 +237,7 @@ commitment.
 | `WARRANT_AUTHORITY_POP_V1` | `authority_ctx` | `H, A, T` | an authority's proof of possession of `a` |
 | `WARRANT_RESHARE_POK_V1` | `reshare_ctx` | `H, K'_i, T` | a new guardian's proof of possession of its share `k'_i` |
 | `WARRANT_DELIVERY_V1` | `delivery_ctx \|\| be32(i)` | `H, K_i, U, V, R_e, A, T1, T2, T3` | delivery proof |
+| `WARRANT_CHECKED_DELIVERY_V1` | `checked_ctx \|\| be32(i)` | `H, K_i, U, V, B_s, A, T1, T2, T3` | proof of one part of a checked delivery |
 | `WARRANT_DLEQ_V1` | `event_ctx \|\| be32(i)` | `H, K_i, R_e, D_i, a1, a2` | OPTIONAL DLEQ form of a partial |
 
 #### Contexts
@@ -248,6 +249,7 @@ dkg_ctx(e)      = instance || be32(e)                                  e: DKG ep
 authority_ctx   = instance || strkey(authority)
 reshare_ctx     = instance || be32(redistribution id) || be32(new generation) || be32(i) || strkey(new guardian)
 delivery_ctx    = instance || be32(warrant id) || tx_hash (32) || be32(event_index) || R_e (64)
+checked_ctx     = instance || be32(warrant id) || be32(slot s) || B_s (64)
 event_ctx       = SHA-256("warrant/event/v1|" || passphrase || "|" || strkey(token) || "|" || lowercase(event_id))
 ```
 
@@ -287,6 +289,24 @@ verify: z1 < q, z2 < q, K_i, R_e, A, U, V valid and not the identity, and
 The statement is: there exist `k_i` and `t` with `K_i = k_i*H`, `U = t*H` and
 `V = k_i*R_e + t*A`. The proof shows that `(U, V)` is guardian `i`'s correct
 partial for that event and that authority, without revealing `D_i`.
+
+**Checked part** (`WARRANT_CHECKED_DELIVERY_V1`). A checked warrant publishes
+`MAX_ITEMS` blinded points with its opening, under the salt of its
+`scope_hash`:
+
+```
+b_s = hash_to_field(salt || be32(s), 1) of RFC 9380, section 5.2: expand_message_xmd with SHA-256,
+      DST = "WARRANT-BLIND-grumpkin-SHA256-v1", L = 48 bytes, reduced mod q
+B_s = b_s*R_e,s   for item s of the scope
+B_s = b_s*H       for a slot s past its items                      always MAX_ITEMS points
+```
+
+Whoever lacks the salt sees `MAX_ITEMS` random points: neither the events nor
+their number. A part of guardian `i` for slot `s` is the delivery proof above
+with `B_s` in the place of `R_e`, the domain `WARRANT_CHECKED_DELIVERY_V1` and
+the context `checked_ctx || be32(i)`. The authority recovers
+`k_i*R_e,s = b_s^-1 * (V - a*U)`. Blinding a base point and a Chaum-Pedersen
+style proof of equal discrete logarithms are standard constructions.
 
 **DLEQ form** (`WARRANT_DLEQ_V1`, OPTIONAL). A Chaum-Pedersen proof that
 `log_H(K_i) == log_{R_e}(D_i)` for a partial in the clear:
@@ -393,7 +413,7 @@ recipient, in slot order.
 | Sealed item | `info` | Recipients, in slot order | Plaintext or payload |
 |---|---|---|---|
 | DKG share from dealer `j` to guardian `i` | `"WARRANT_DKG_SHARE_V1" \|\| dkg_ctx(e) \|\| be32(j) \|\| be32(i)` | guardian `i` (one box) | `f_j(i)`, 32 bytes big-endian |
-| Scope envelope (`open_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V2" \|\| instance \|\| strkey(authority) \|\| legal_basis_hash \|\| scope_hash` | guardians 1, 2, 3, then the authority | scope payload |
+| Scope envelope (`open_warrant`, `open_checked_warrant`) | `"WARRANT_SCOPE_ENVELOPE_V2" \|\| instance \|\| strkey(authority) \|\| legal_basis_hash \|\| scope_hash` | guardians 1, 2, 3, then the authority | scope payload |
 | Bundle envelope (`deliver`) | `"WARRANT_BUNDLE_ENVELOPE_V1" \|\| instance \|\| be32(warrant id) \|\| be32(guardian index)` | the authority, then guardians 1, 2, 3 | bundle payload |
 | Court order text (off chain), to recipient `r` | `"WARRANT_ORDER_TEXT_BOX_V1" \|\| instance \|\| strkey(authority) \|\| order_commitment \|\| be32(r)` | guardian `r` (1, 2, 3), or the authority's own copy (`r` = 0); one box each | order payload |
 | Subshare from dealer `j` to new guardian `i` (`post_reshare_dealing`) | `"WARRANT_RESHARE_V1" \|\| instance \|\| be32(redistribution id) \|\| be32(new generation) \|\| be32(j) \|\| be32(i)` | new guardian `i` (one box) | `s_j(i)`, 32 bytes big-endian |
@@ -568,6 +588,15 @@ pub struct Warrant {
 pub struct Delivery { pub bundle_hash: BytesN<32>, pub envelope: Bytes, pub delivered_at: u64 }
 
 #[contracttype]
+pub struct CheckedPart { pub u: BytesN<64>, pub v: BytesN<64>, pub proof: BytesN<80> }
+
+#[contracttype]
+pub struct CheckedDelivery { pub parts: Map<u32, CheckedPart>, pub completed_at: Option<u64> }
+
+#[contracttype]
+pub struct PointFault { pub slot: u32, pub guardians: Vec<u32>, pub recorded_at: u64 }
+
+#[contracttype]
 pub struct RevealedScope { pub items: Vec<ScopeItem>, pub salt: BytesN<32>, pub revealed_at: u64 }
 
 #[contracttype]
@@ -701,9 +730,11 @@ pub trait QuorumAuditorKey {
 
     // Warrants.
     fn open_warrant(e: Env, authority: Address, scope_hash: BytesN<32>, legal_basis_hash: BytesN<32>, envelope: Bytes, notice_at: u64, expires_at: u64) -> u32;
+    fn open_checked_warrant(e: Env, authority: Address, scope_hash: BytesN<32>, legal_basis_hash: BytesN<32>, envelope: Bytes, points: Vec<BytesN<64>>, notice_at: u64, expires_at: u64) -> u32;
     fn approve(e: Env, id: u32, guardian: Address);
     fn reject(e: Env, id: u32, guardian: Address);
     fn deliver(e: Env, id: u32, guardian: Address, bundle_hash: BytesN<32>, envelope: Bytes);
+    fn deliver_item(e: Env, id: u32, guardian: Address, slot: u32, u: BytesN<64>, v: BytesN<64>, proof: BytesN<80>);
     fn request_extension(e: Env, id: u32, new_notice_at: u64, order_hash: BytesN<32>);
     fn extend(e: Env, id: u32, guardian: Address, new_notice_at: u64, order_hash: BytesN<32>);
 
@@ -711,6 +742,7 @@ pub trait QuorumAuditorKey {
     fn reveal_scope(e: Env, id: u32, scope: Vec<ScopeItem>, salt: BytesN<32>);
     fn publish_delivery(e: Env, id: u32, guardian: u32, items: Vec<DeliveryItem>);
     fn challenge_item(e: Env, id: u32, guardian: u32, slot: u32) -> bool;
+    fn challenge_point(e: Env, id: u32, slot: u32) -> bool;
     fn flag_late(e: Env, id: u32);
 
     // Redistribution of the shares, with the same key.
@@ -733,6 +765,9 @@ pub trait QuorumAuditorKey {
     fn envelope(e: Env, id: u32) -> Bytes;
     fn status(e: Env, id: u32) -> WarrantStatus;
     fn delivery(e: Env, id: u32, guardian: u32) -> Delivery;
+    fn blinded_points(e: Env, id: u32) -> Option<Vec<BytesN<64>>>;
+    fn checked_delivery(e: Env, id: u32, guardian: u32) -> CheckedDelivery;
+    fn point_faults(e: Env, id: u32) -> Vec<PointFault>;
     fn scope(e: Env, id: u32) -> RevealedScope;
     fn published(e: Env, id: u32, guardian: u32) -> Vec<DeliveryItem>;
     fn violations(e: Env, id: u32) -> Vec<Violation>;
@@ -828,6 +863,18 @@ pub struct WarrantRejected { #[topic] pub id: u32, pub rejecters: Vec<u32> }
 
 #[contractevent(topics = ["delivery_committed"])]
 pub struct DeliveryCommitted { #[topic] pub id: u32, pub guardian: u32, pub bundle_hash: BytesN<32> }
+
+#[contractevent(topics = ["points_sealed"])]
+pub struct PointsSealed { #[topic] pub id: u32, pub points: Vec<BytesN<64>> }
+
+#[contractevent(topics = ["part_accepted"])]
+pub struct PartAccepted { #[topic] pub id: u32, pub guardian: u32, pub slot: u32 }
+
+#[contractevent(topics = ["delivery_completed"])]
+pub struct DeliveryCompleted { #[topic] pub id: u32, pub guardian: u32 }
+
+#[contractevent(topics = ["point_checked"])]
+pub struct PointChecked { #[topic] pub id: u32, pub slot: u32, pub valid: bool }
 
 #[contractevent(topics = ["extension_requested"])]
 pub struct ExtensionRequested { #[topic] pub id: u32, pub new_notice_at: u64, pub order_hash: BytesN<32> }
@@ -979,6 +1026,9 @@ pub enum Error {
     EarlierGeneration = 74,
     ReshareCooldown = 75,
     CardsMismatch = 76,
+    BadPoints = 77,
+    NotChecked = 78,
+    CheckedWarrant = 79,
 }
 ```
 
@@ -1205,6 +1255,18 @@ anything that grows with the warrants an authority opens. The times MUST satisfy
 `min_notice <= notice_at - now <= max_notice`. The warrant is bound to the
 key epoch and the generation of shares current at opening.
 
+#### `open_checked_warrant`
+
+- Auth: `authority`, as in `open_warrant`.
+- Errors, in order: `BadPoints`, `InvalidPoint`, `UnknownAuthority`, `KeyNotSet`, `ReshareActive`, `EnvelopeTooLarge`, `BadTimes`.
+- Events: `warrant_opened`, `points_sealed`.
+
+`open_warrant` with the blinded points of the scope in the same transaction,
+so that no vote can come before them. `BadPoints` unless there are exactly
+`MAX_ITEMS`; each MUST be on the curve and not the identity. The contract
+cannot tell whether they are the points of the sealed scope: the guardians
+check it before they approve, and `challenge_point` after the reveal.
+
 #### `approve`
 
 - Auth: `guardian`, not suspended.
@@ -1237,7 +1299,7 @@ which the last delivery due empties; an expired entry MUST NOT count.
 #### `deliver`
 
 - Auth: `guardian`, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `EarlierGeneration`, `NotApprover`, `AlreadyDelivered`, `Expired`, `EnvelopeTooLarge`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `EarlierGeneration`, `NotApprover`, `AlreadyDelivered`, `CheckedWarrant`, `Expired`, `EnvelopeTooLarge`.
 - Events: `delivery_committed`.
 
 Only a guardian that approved (before or after the decision), once, on an
@@ -1245,8 +1307,23 @@ approved warrant of the current generation of shares (`EarlierGeneration`
 otherwise: after a redistribution
 the guardian at an index holds a share of another generation), not after
 `expires_at`. The contract stores `bundle_hash` and the sealed envelope. It
-does not check the delivery proofs here: the items are sealed, and checking
+does not check the delivery proofs here (`CheckedWarrant` for a warrant opened
+with `open_checked_warrant`, whose parts go through `deliver_item`): the items are sealed, and checking
 them would put the event and its `R_e` on chain before the notice date.
+
+#### `deliver_item`
+
+- Auth: `guardian`, not suspended.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `EarlierGeneration`, `NotApprover`, `NotChecked`, `NoSuchItem`, `AlreadyDelivered`, `Expired`, `BadProof`.
+- Events: `part_accepted`, and `delivery_completed` with the guardian's last slot.
+
+One part of a checked delivery, for `slot < MAX_ITEMS`, in any order, each
+once. The contract MUST verify the part against `K_i`, the warrant's blinded
+point of that slot and the authority's key, and MUST fail with `BadProof`
+otherwise, keeping nothing. With the last of the `MAX_ITEMS` slots the
+guardian has delivered, and, its parts being public, published too. A
+guardian always posts `MAX_ITEMS` parts: fewer would show how many events the
+warrant names.
 
 #### `request_extension`
 
@@ -1323,6 +1400,20 @@ epoch and generation of shares, the authority's key `A` and the item's own event
 whether the proof verifies; an invalid proof is stored as a `BadProof`
 violation and suspends the guardian. `AlreadyChallenged` when that item is
 already a `BadProof` violation.
+
+#### `challenge_point`
+
+- Errors, in order: `UnknownWarrant`, `NotChecked`, `NoSuchItem`, `ScopeNotRevealed`, `AlreadyChallenged`.
+- Events: `point_checked`, and for a wrong point also `scope_violation` and `guardian_suspended` for each guardian that posted a part for it.
+
+No auth. After the reveal, the contract MUST recompute blinded point `slot`
+from the revealed salt and scope and return whether it is the published one.
+A mismatch is stored once as a `PointFault`. Every guardian that posted a part
+for that slot could have seen it before approving, so it gets a violation
+(`WrongPoint` with the slot's event, or `OutOfScope` with an all-zero
+transaction hash and the slot as the event index past the scope's items) and
+is suspended. The authority's fault stays on record; this draft gives the
+contract no way to bar an authority.
 
 #### `flag_late`
 
@@ -1450,6 +1541,9 @@ warrant holds at the cancellation, a moment whoever cancels chooses.
 | `extensions(id: u32) -> Vec<Extension>` | applied extensions | `UnknownWarrant` |
 | `extension_votes(id: u32) -> Vec<ExtensionVote>` | pending votes | `UnknownWarrant` |
 | `extension_request(id: u32) -> Option<ExtensionRequest>` | the pending request | `UnknownWarrant` |
+| `blinded_points(id: u32) -> Option<Vec<BytesN<64>>>` | the blinded points of a checked warrant, absent for one opened with `open_warrant` | `UnknownWarrant` |
+| `checked_delivery(id: u32, guardian: u32) -> CheckedDelivery` | the parts the contract accepted from a guardian, by slot | `NoDelivery` |
+| `point_faults(id: u32) -> Vec<PointFault>` | the blinded points found wrong after the reveal | `UnknownWarrant` |
 | `scope_hash(scope: Vec<ScopeItem>, salt: BytesN<32>) -> BytesN<32>` | the commitment of a scope | |
 | `bundle_hash(id: u32, guardian: u32, items: Vec<DeliveryItem>) -> BytesN<32>` | the commitment of a bundle | |
 | `generation() -> u32` | the current generation of shares, 0 before the key | |
@@ -1636,6 +1730,14 @@ item:
 2. builds the bundle, computes `bundle_hash`, seals the bundle payload in a
    bundle envelope to the authority and guardians 1, 2, 3, and calls
    `deliver`.
+
+For a checked warrant the guardian instead computes one part per slot,
+`MAX_ITEMS` of them, and posts each with `deliver_item`. Before approving and
+again before delivering it MUST recompute every blinded point from the salt
+and the scope it opened, those past the items included, compare them with
+`blinded_points`, and make its parts over the points it computed, never over
+bytes it only read. A client whose transaction fails midway reads
+`checked_delivery` and goes on with the slots that are missing.
 
 A guardian MUST NOT deliver a partial in the clear, nor encrypt it to anyone
 but the authority's `A`. The other guardians' slots in a bundle envelope
@@ -2102,6 +2204,7 @@ bytes. The files are in the
 | [`packages/core/test/vectors/rfc9591-e5.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/rfc9591-e5.json) | RFC 9591's own vectors for `compute_binding_factors` (Appendix E.5, FROST(secp256k1, SHA-256)), which the same code reproduces given that ciphersuite's context string, encodings and order | Rust and TypeScript tests |
 | [`packages/core/test/vectors/pop-v1.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/pop-v1.json) | the same for the 128-bit binding factors of the builds before this version | Rust and TypeScript tests |
 | [`packages/core/test/vectors/reshare-v1.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/reshare-v1.json) | a redistribution of the shares of a fixed key: its `K_i`, and for each dealer set the dealers' `b0` and `b1` with the `K'_i` the contract computes (a case whose `b0` do not interpolate `K`, and one whose `B1` is the identity, are refused); the seal `info` of a subshare; a new guardian's proof of possession of its share with its `reshare_ctx` | Rust and TypeScript tests |
+| [`packages/core/test/vectors/checked-v1.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/checked-v1.json) | blinding scalars and blinded points of a scope, and parts of a checked delivery, valid and invalid | Rust and TypeScript tests |
 | [`test-vectors/INSECURE/testnet-quorum-key-id0.json`](https://github.com/otavioturatti/countersign/blob/main/test-vectors/INSECURE/testnet-quorum-key-id0.json) | a real testnet transfer encrypted by the OpenZeppelin SDK to a DKG key; every pair of shares opens it exactly as the SDK's `auditTransfer` does with the whole key | TypeScript differential tests; Rust contract tests |
 | [`test-vectors/INSECURE/testnet-single-key.json`](https://github.com/otavioturatti/countersign/blob/main/test-vectors/INSECURE/testnet-single-key.json) | a single auditor key split 2-of-3; every pair opens a real transfer as `auditTransfer` does | TypeScript differential tests |
 | [`test-vectors/INSECURE/testnet-mixed.json`](https://github.com/otavioturatti/countersign/blob/main/test-vectors/INSECURE/testnet-mixed.json) | mixed mode: a compliance key opens only its side of a transfer | TypeScript differential tests |
@@ -2145,32 +2248,26 @@ R of the proof of possession
 - **Countersign** (reference implementation, MIT):
   [github.com/otavioturatti/countersign](https://github.com/otavioturatti/countersign).
   The quorum contract is `contracts/warrant` (soroban-sdk 30.0.0), deployed
-  from the pinned build `warrant-dec20`: commit
-  `892ad3b98304b891a829207dd5eeec6608b63d3f`, wasm SHA-256
-  `a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880`
+  from the pinned build `warrant-dec27`: commit
+  `2e6e5ae7bfa2d73ec77b123a842935f67a95ba76`, wasm SHA-256
+  `afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b`
   (`deployments/warrant-wasm.json`; CI rebuilds it from the commit and
   compares the hash). The guardian, authority and verifier clients are
   TypeScript (`packages/core`, `packages/guardian`, `packages/cli`,
   `packages/tools`).
-- A testnet instance of that build, in `Bound` mode on a registry of the
-  #983 fix: `CBKEBEFBST7EUXEHB7LH2KEBD562YTZMGDB6NYI2EAGVFNX5LWNZ2NBQ` (three
-  guardian processes make the key and its threshold proof of possession; the
-  response that completes the proof and writes `K` to the registry is
-  [645c1ade...](https://stellar.expert/explorer/testnet/tx/645c1ade0597d8f85553d3d4b555082df5ddd8502b366094617dabb56ee06d9d)).
-  The same build ran on testnet the `V080` mode on a token, registry and
-  verifier byte-identical to Remura's mainnet wasm, with a full warrant, an
-  extension, `LATE`, a `WrongPoint` violation and `challenge_item` checking a
-  delivery proof on chain
-  (`CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF`), and a
-  redistribution of the shares
-  (`CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI`); earlier
-  builds ran the proof of possession with a blamed guardian and a key
-  ceremony through a published trail. Those runs are in the repository's
-  `docs/EVIDENCE.md`.
-- The reference instance of that build, in `V080` mode on auditor id 21:
-  `CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX`, whose key
-  three people made, each on their own computer
-  ([7031d319...](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)).
+- A testnet instance of that build, in `V080` mode:
+  `CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3`, with a
+  checked warrant over two real confidential transfers, wrong parts refused on
+  chain, and a warrant with a false blinded point.
+- The build before it, which has every function of this draft but those of
+  checked deliveries, stays in use: it ran on testnet the threshold proof of
+  possession on a registry of the #983 fix, the `V080` mode on a token,
+  registry and verifier byte-identical to Remura's mainnet wasm with a full
+  warrant, an extension, `LATE`, a `WrongPoint` violation and
+  `challenge_item`, and a redistribution of the shares; and it is the build of
+  the reference instance, on auditor id 21, whose key three people made, each
+  on their own computer. Those runs, with their addresses and transactions,
+  are in the repository's `docs/EVIDENCE.md` and `docs/REFERENCE.md`.
 - Status: testnet only. In every recorded run but two groups, the three
   guardians were three accounts on one machine, so the runs show the protocol, not
   independent operators. The two are the key ceremonies, the warrants and the guardian swap of the
@@ -2265,3 +2362,9 @@ R of the proof of possession
   redistribution by command; its verifier no longer counts a fact it
   could not check as `ok`, and fails unpinned, gate and bench builds; the
   sealed-records example proves knowledge of each record's `r`.
+- `v0.0.6`: Checked deliveries: `open_checked_warrant`, `deliver_item`,
+  `challenge_point`, their reads (`blinded_points`, `checked_delivery`,
+  `point_faults`), four events and errors 77 to 79. The contract verifies each
+  part when a guardian posts it, over blinded points under
+  `WARRANT_CHECKED_DELIVERY_V1` that show neither the events nor their
+  number. Every earlier function, encoding and error is unchanged.

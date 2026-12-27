@@ -16,6 +16,7 @@ The runs a reader is most often sent to, and what each does not prove:
 | 18 attacks, Dec 27 (section 24) | The contract refused each one, as a real transaction | That no other attack works |
 | A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
 | A request by account and period, Dec 27 (section 25) | Nothing left out and nothing extra, checked by the guardians and by anyone | Enforcement by the contract, which does not know the request |
+| Checked deliveries, Dec 27 (section 27) | The contract refused wrong parts as they were posted, with the transfers still sealed; a false blinded point was caught | That the points are right before the notice date: the guardians check that, not the contract |
 | Three machines, Dec 27 (section 26) | Three operating systems each made and held one share | Three independent people: one script, one company |
 
 Two words used below:
@@ -25,10 +26,11 @@ Two words used below:
   name, with the SHA-256 of its wasm and the commit it was built from, and CI
   rebuilds it from that commit. `warrant-phase2` to `warrant-phase4`,
   `warrant-rfc9591`, `warrant-reshare` and `warrant-dec18` are earlier
-  builds; `warrant-dec20` is the current one (sections 17 and 18). Each pin also says
+  builds; `warrant-dec20` is the current one (sections 17 and 18), and `warrant-dec27` adds
+  checked deliveries to it without superseding it (section 27). Each pin also says
   what it is for: `npm run verify` and the page call a build `ok` only when it
-  is for an instance and no later build superseded it (today only
-  `warrant-dec20`); every superseded instance build gives a warning that
+  is for an instance and no later build superseded it (today
+  `warrant-dec20` and `warrant-dec27`); every superseded instance build gives a warning that
   names the fixes it lacks, and the gate skeleton and the cost bench fail.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, made by the scripts
   in [examples/gate](../examples/gate/README.md) to check, before building the
@@ -38,7 +40,7 @@ In every run below but sections 15, 18, 19, 21, 22 and 26, the three guardians w
 driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
 (sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`; in
-sections 23 and 24 one script plays every part, and in section 25 one
+sections 23 and 24 one script plays every part, and in sections 25 and 27 one
 script starts every command. In section 26 they were three machines of one
 company, each running the same script. That shows the protocol, not
 separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
@@ -258,7 +260,8 @@ trail is published, and not in `deliver`: at delivery the scope is still
 sealed, and checking there would put the scoped event and its point on chain
 before the notice date. Until someone challenges, the authority checks the
 proofs off chain when it receives them, and `npm run verify` rechecks every
-published one.
+published one. Since Dec 27 a build checks them at delivery too, over blinded
+points (section 27).
 
 ## 10. Times measured on Dec 16, 2026
 
@@ -1006,3 +1009,57 @@ script from one repository and belong to one company, so they are not three
 independent people: the evidence for that is the reference instance (sections
 18 and 19). The script answered yes where a guardian would read and decide,
 and its log shows the order, which is fiction, before the notice date.
+
+## 27. Dec 27: parts checked by the contract when they are posted
+
+`npm run checked-run`, 20 minutes from 21:02 UTC, on the build `warrant-dec27`: `warrant-dec20` plus checked
+deliveries, where the contract verifies each guardian's part as it is posted, over blinded points
+that show neither the transfers nor how many there are ([PROTOCOL.md](PROTOCOL.md), section 16). Contract
+`CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3`, token `CB6FOAY6SF6YEJ23Q4FQESPZH27BB7WHS4KTXKMPAZEYYX6MANGJKPFH`,
+fresh accounts, real confidential transfers. Record:
+[testnet-checked-dec27.json](../contracts/warrant/evidence/testnet-checked-dec27.json).
+
+| What | Evidence |
+|---|---|
+| Alice sends Bob two confidential transfers, and a third no warrant names | [97b2956a...](https://stellar.expert/explorer/testnet/tx/97b2956a411aa641e239cbaa7ecf4e95c047245e0fe0406adab7419d0895a956), [6b8aabdf...](https://stellar.expert/explorer/testnet/tx/6b8aabdf3340aeb306f734a14b8069e96a199603bf372dd742c6a6d19f73a3bb), [9462294d...](https://stellar.expert/explorer/testnet/tx/9462294dc8b5b6d806ead492eab73af15e578e19496a4e91c3ccb6f888f1f280) |
+| The authority opens warrant 1 over the first two, with eight blinded points | [3e4768ee...](https://stellar.expert/explorer/testnet/tx/3e4768eee49fb3049dc9da7a45190b9afa8d631f0e467a5a3130240e299de63f) |
+| It opens warrant 2 over the first alone, with a false point: slot 0 stands for the third transfer | [959d1c5b...](https://stellar.expert/explorer/testnet/tx/959d1c5b5f2546d38b621f190f55ea04979596b04f0b5c252b3b1f25f54feff6) |
+| Guardians 1 and 2 review warrant 2. The review says that 1 of 8 points does not match the sealed scope, `approve` refuses, and both reject it | [ff6ccf59...](https://stellar.expert/explorer/testnet/tx/ff6ccf598f5a0d67254478afe436fb1171be8850fe6f837c94d0f0f95b649c4a), [221b3329...](https://stellar.expert/explorer/testnet/tx/221b3329ee33faee43dc089f0041f9912bfe9ef2109cf789a70861f533d3c955) |
+| Both review warrant 1, where the eight points match, and approve it | [2c4718ad...](https://stellar.expert/explorer/testnet/tx/2c4718adfc7a880d7e402b77ad111ecf7c473899413c49be96ebc1da355e3b11), [2af70d68...](https://stellar.expert/explorer/testnet/tx/2af70d68ce3f0c37c2a089cbaf2ba105de52cfdc46999331815fc811c78ffa33) |
+| Guardian 1 posts its eight parts; the contract accepts each | [7bbdfdde...](https://stellar.expert/explorer/testnet/tx/7bbdfdde33d623d90bc63565c4ca8e861401b72bf3b67eae6bb23feb05f3b0f9), [9e7fa1db...](https://stellar.expert/explorer/testnet/tx/9e7fa1db704ab00179b3e257af049e56e64e71dc058c7b0bf47e0a90e627ecd8), [7738ee69...](https://stellar.expert/explorer/testnet/tx/7738ee69fe723ffa8dad9483b1d7bc84a2af76e818a4a6658f567d1fb456cecf), [bfb92857...](https://stellar.expert/explorer/testnet/tx/bfb92857d3359b5fa438c20afac49c3cdeb1821ab0d16b61d0dda812589172b3), [c166c193...](https://stellar.expert/explorer/testnet/tx/c166c19364dc0a65dd8b27b91a7a994dec3f2cf66393c67d081fc38bf835047f), [0e15d4aa...](https://stellar.expert/explorer/testnet/tx/0e15d4aa4d83cb00fb4a27f3cc4ad0ba0dc18545854d7ed18e77146dc6c157cc), [b762dbc9...](https://stellar.expert/explorer/testnet/tx/b762dbc99f5cf3acf583c4de131f4e4c3f660855809104098a42e67e6ea5d020), [bdb01273...](https://stellar.expert/explorer/testnet/tx/bdb01273af072acabcacb1587330e328b62d2b555c396ab08058b8d929d0cf62) |
+| Guardian 2's command is stopped after three parts and, run again, goes on from the fourth | [88166dba...](https://stellar.expert/explorer/testnet/tx/88166dbae265d645cd7b89c374c6cac5757752178c823f03c84a7eccf052cfc0), [b3dccd8a...](https://stellar.expert/explorer/testnet/tx/b3dccd8a282ab824da21fd3cc518b6ac173cca2f0109a77cabda175c55bab674), [f29c82ce...](https://stellar.expert/explorer/testnet/tx/f29c82ce0d391adfd4f30c5fefa0d2ce8fdfe66356b3b4b39886a67cb0b17f29), [40b274d2...](https://stellar.expert/explorer/testnet/tx/40b274d2579d36ff8cc671d94f3a855fdf6065f9e9f19b26a59b79d3c62c4748), [31fc52c6...](https://stellar.expert/explorer/testnet/tx/31fc52c6a9df4dccc41bde0de81e8bd53c08a9ad862522e9d00d00c691839708), [537d7724...](https://stellar.expert/explorer/testnet/tx/537d77242340e5c09f447e4678120e5acccd15b8e14b9696beae59d7d4a123d6), [2b9df0bf...](https://stellar.expert/explorer/testnet/tx/2b9df0bf318dab0cd3c37634d2f094570e2d1583f37cd95c92042a5f9124f4f4), [862afaee...](https://stellar.expert/explorer/testnet/tx/862afaee7d3abafeaed4886a1f6b5ceca1bd3c26c2c734d96453c2d5f1ac1fbf) |
+| The authority opens 12.5 XLM and 7.25 XLM, the amounts Alice sent | the evidence package of the first, [testnet-checked-dec27-evidence.json](../contracts/warrant/evidence/testnet-checked-dec27-evidence.json), which `npm run verify` accepts |
+| At the notice date both scopes are revealed | [c7df29f5...](https://stellar.expert/explorer/testnet/tx/c7df29f53fbbdd09739c5aa9d754a3527a73cbca8810d75582be86c665f633cd), [e726ef08...](https://stellar.expert/explorer/testnet/tx/e726ef0858514610cc4cec7f56d5e6ee9db2874a063ec0fe528fbdb005c8d7fa) |
+| An outsider has the contract recompute points 0 and 7 of warrant 1 and point 1 of warrant 2: right | [92de71cc...](https://stellar.expert/explorer/testnet/tx/92de71cc72a3b5601ff3a381568d534f99b4587f705dc015aeb6c311aa88997a), [1dcaecb3...](https://stellar.expert/explorer/testnet/tx/1dcaecb39c7feb7a902890e6cb4c91a844ffa903330e1a3e3e1b8ca0410fa056), [b5a36b0e...](https://stellar.expert/explorer/testnet/tx/b5a36b0e67a1a7894eebd69fd776a2257c34b7e0bc1af6d9aa79d1fa5a941558) |
+| And point 0 of warrant 2: false, recorded as a fault of the authority | [3786d3f6...](https://stellar.expert/explorer/testnet/tx/3786d3f62fb7933adfb1539035a850ad2a11639cf0808bd88da2a52fca01042c) |
+
+Before guardian 2 went on, these calls were sent as real transactions. Each is on the ledger as
+failed, with the contract's error, and none changed what the contract holds:
+
+| What | Function | Error | Transaction |
+|---|---|---|---|
+| Before the notice date, someone asks the contract to compare a blinded point with the scope, which is still sealed. | `challenge_point` | `ScopeNotRevealed` (31) | [8b9876a0...](https://stellar.expert/explorer/testnet/tx/8b9876a06d4fe1b7c25733a25ca3b233d5c49d79a06a21ad2db61eb4d57f9c30) |
+| Guardian 2 posts its part with one bit of the proof changed. | `deliver_item` | `BadProof` (11) | [ff56581e...](https://stellar.expert/explorer/testnet/tx/ff56581e8896a8a41df92cda01c222988f447b79f514a0dba33f59e293393b8f) |
+| Guardian 2 posts the part guardian 1 already posted for the same slot, proof included, as its own. | `deliver_item` | `BadProof` (11) | [3d0d4975...](https://stellar.expert/explorer/testnet/tx/3d0d4975d88bb014e8a9c9c4a41cae0416b9c31c322ecfa56e7b02d641158b49) |
+| Guardian 2 posts, for one slot, the right part of another slot. | `deliver_item` | `BadProof` (11) | [4d9ee372...](https://stellar.expert/explorer/testnet/tx/4d9ee37235fd2091f33adcc0563dba476ea5357ca70bae9b26b0524fe86a65e1) |
+| Guardian 2 posts a part made with a number of its choice instead of its share, with a proof that is right for that number. | `deliver_item` | `BadProof` (11) | [9ff1f431...](https://stellar.expert/explorer/testnet/tx/9ff1f4310d92e8679e3aa83b254cd71f28076bc86d687c88392a0b206a11dece) |
+| Guardian 2 posts a second part for a slot the contract already accepted from it. | `deliver_item` | `AlreadyDelivered` (10) | [b25e48be...](https://stellar.expert/explorer/testnet/tx/b25e48be596260b67f767fd255c38397494c3864603614614f868c3fb864ba52) |
+| Guardian 3, which did not approve the warrant, posts a right part. | `deliver_item` | `NotApprover` (9) | [4a1ca8c1...](https://stellar.expert/explorer/testnet/tx/4a1ca8c1cb82a6865689f4a4fb81af6cc2058a349755acf1b1716aa02583bdf1) |
+| Guardian 2 commits to a sealed bundle, which nobody could check, instead of posting its parts. | `deliver` | `CheckedWarrant` (79) | [06433365...](https://stellar.expert/explorer/testnet/tx/064333656204eabcb0fe5155aef0e860af427c6af699172f9386ca43af4a6292) |
+
+`npm run verify -- --instance reference/checked.json` recomputes the instance: each part again, and the
+eight points of each warrant from the revealed salt and scope. On Dec 27 it counted 32 facts: 31 ok and
+1 warning, the authority's false point. `npm run verify -- --snapshot reference/checked-snapshot.json`
+gives the same with no network. `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`
+checks the record against itself (11 facts, all ok), and `npm run verify -- --attacks` with that file asks the testnet for
+each transaction, and with `--history` two of the network's history archives. What it cost, and what it would cost on the
+mainnet: [COSTS.md](COSTS.md) and [costs-checked-dec27.json](../contracts/warrant/evidence/costs-checked-dec27.json).
+
+**The reference instance** runs `warrant-dec20`, without checked deliveries. Its two warrants had four published
+proofs that its contract had not been asked to verify. On Dec 27 a throwaway account asked for all four with
+`challenge_item`, and all are valid: warrant 1, guardian 1 ([b129ea0b...](https://stellar.expert/explorer/testnet/tx/b129ea0bb3126e8e0d9b42c215f2ea440367b3a62f7dfe6fe323dbca2f8cb9c8)), warrant 1, guardian 3 ([528e24a9...](https://stellar.expert/explorer/testnet/tx/528e24a93e66fe28d64804adec225f86f4ce204016b0818360d2732b0f76f2ec)), warrant 2, guardian 1 ([1e8cdd8d...](https://stellar.expert/explorer/testnet/tx/1e8cdd8d6b6f4204b3dae05e08e931426fd1f67c8e5045c1c2c2b3dd133da9e1)), warrant 2, guardian 2 ([d2bd3d04...](https://stellar.expert/explorer/testnet/tx/d2bd3d04b2b1789a38bfefb31179e1bb8ac61a85dd944fd76e8e341f1fff76c7)). Record:
+[testnet-reference-challenge-dec27.json](../contracts/warrant/evidence/testnet-reference-challenge-dec27.json).
+
+What it does not show: three independent guardians, since one script started every command on one machine. The
+contract did not catch the false point before the notice date: the guardians did, and it could only confirm it after the reveal.
+Neither did it bar the authority, for which it has no rule.

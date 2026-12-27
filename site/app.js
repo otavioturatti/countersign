@@ -447,6 +447,11 @@
     }
     return array;
   }
+  function utf8ToBytes(str) {
+    if (typeof str !== "string")
+      throw new Error("string expected");
+    return new Uint8Array(new TextEncoder().encode(str));
+  }
   function concatBytes(...arrays) {
     let sum = 0;
     for (let i = 0; i < arrays.length; i++) {
@@ -529,6 +534,9 @@
     return len;
   }
   var bitMask = (n2) => (_1n << BigInt(n2)) - _1n;
+  function isHash(val) {
+    return typeof val === "function" && Number.isSafeInteger(val.outputLen);
+  }
   function _validateObject(object, fields, optFields = {}) {
     if (!object || typeof object !== "object")
       throw new Error("expected valid options object");
@@ -2942,7 +2950,7 @@
     new DataView(out.buffer).setUint32(ctx.length, index, false);
     return out;
   }
-  function deliverPartial(index, share, rE, A, ctx, rng = secureScalar) {
+  function deliverPartial(index, share, rE, A, ctx, rng = secureScalar, domain = DELIVERY_DOMAIN) {
     if (!isUsablePoint(rE) || !isUsablePoint(A)) throw new Error("R_e and A must be valid, non-identity points");
     const Ki = mul(share, H);
     const t = rng();
@@ -2953,17 +2961,17 @@
     const T1 = mul(w1, H);
     const T2 = mul(w2, H);
     const T3 = mul(w1, rE).add(mul(w2, A));
-    const c = challenge(DELIVERY_DOMAIN, indexedCtx(ctx, index), [H, Ki, U, V, rE, A, T1, T2, T3]);
+    const c = challenge(domain, indexedCtx(ctx, index), [H, Ki, U, V, rE, A, T1, T2, T3]);
     return { index, U, V, proof: { c, z1: modN(w1 + c * share), z2: modN(w2 + c * t) } };
   }
-  function verifyDelivery(d2, Ki, rE, A, ctx) {
+  function verifyDelivery(d2, Ki, rE, A, ctx, domain = DELIVERY_DOMAIN) {
     const { c, z1, z2 } = d2.proof;
     if (c < 0n || c >= TWO_1282 || z1 < 0n || z1 >= N || z2 < 0n || z2 >= N) return false;
     if (![Ki, rE, A, d2.U, d2.V].every(isUsablePoint)) return false;
     const T1 = mul(z1, H).subtract(mul(c, Ki));
     const T2 = mul(z2, H).subtract(mul(c, d2.U));
     const T3 = mul(z1, rE).add(mul(z2, A)).subtract(mul(c, d2.V));
-    return challenge(DELIVERY_DOMAIN, indexedCtx(ctx, d2.index), [H, Ki, d2.U, d2.V, rE, A, T1, T2, T3]) === c;
+    return challenge(domain, indexedCtx(ctx, d2.index), [H, Ki, d2.U, d2.V, rE, A, T1, T2, T3]) === c;
   }
   function openDelivery(a, d2) {
     return d2.V.subtract(mul(a, d2.U));
@@ -2978,40 +2986,109 @@
     return { c: read(0, 16), z1: read(16, 48), z2: read(48, 80) };
   }
 
-  // packages/core/src/open.ts
-  function sharedSecretFromPoint(S) {
-    if (S.is0()) throw new Error("shared point is the identity (degenerate key)");
-    const { x, y } = S.toAffine();
-    return poseidonWithDomain(DOMAIN.ECDH_SHARED_SECRET, [x, y]);
+  // node_modules/@noble/curves/esm/abstract/hash-to-curve.js
+  var os2ip = bytesToNumberBE;
+  function i2osp(value, length) {
+    anum(value);
+    anum(length);
+    if (value < 0 || value >= 1 << 8 * length)
+      throw new Error("invalid I2OSP input: " + value);
+    const res = Array.from({ length }).fill(0);
+    for (let i = length - 1; i >= 0; i--) {
+      res[i] = value & 255;
+      value >>>= 8;
+    }
+    return new Uint8Array(res);
   }
-  function openSenderChannel(S, ev) {
-    const s2 = sharedSecretFromPoint(S);
-    const [mV, mB, mR] = spongeSqueeze3(DOMAIN.AUDITOR_SENDER, s2, ev.sigma);
-    return {
-      amount: frMod(ev.vAudS - mV),
-      senderBalance: frMod(ev.bAudS - mB),
-      senderBlinding: frMod(ev.rAudS - mR)
-    };
+  function strxor(a, b) {
+    const arr = new Uint8Array(a.length);
+    for (let i = 0; i < a.length; i++) {
+      arr[i] = a[i] ^ b[i];
+    }
+    return arr;
   }
-  function openRecipientChannel(S, ev) {
-    const s2 = sharedSecretFromPoint(S);
-    const [mV, mR] = spongeSqueeze2(DOMAIN.AUDITOR_RECIPIENT, s2, ev.sigma);
-    return { amount: frMod(ev.vAudR - mV), rTransfer: frMod(ev.rAudR - mR) };
+  function anum(item) {
+    if (!Number.isSafeInteger(item))
+      throw new Error("number expected");
   }
-  function openTransfer(S, ev) {
-    const snd = openSenderChannel(S, ev);
-    const rcp = openRecipientChannel(S, ev);
-    return {
-      amount: snd.amount,
-      senderBalance: snd.senderBalance,
-      senderBlinding: snd.senderBlinding,
-      rTransfer: rcp.rTransfer,
-      channelsAgree: snd.amount === rcp.amount
-    };
+  function normDST(DST) {
+    if (!isBytes(DST) && typeof DST !== "string")
+      throw new Error("DST must be Uint8Array or string");
+    return typeof DST === "string" ? utf8ToBytes(DST) : DST;
   }
-  function opensCommitment(amount, rTransfer, cTransfer) {
-    return commit(amount, rTransfer).equals(cTransfer);
+  function expand_message_xmd(msg, DST, lenInBytes, H2) {
+    abytes(msg);
+    anum(lenInBytes);
+    DST = normDST(DST);
+    if (DST.length > 255)
+      DST = H2(concatBytes(utf8ToBytes("H2C-OVERSIZE-DST-"), DST));
+    const { outputLen: b_in_bytes, blockLen: r_in_bytes } = H2;
+    const ell = Math.ceil(lenInBytes / b_in_bytes);
+    if (lenInBytes > 65535 || ell > 255)
+      throw new Error("expand_message_xmd: invalid lenInBytes");
+    const DST_prime = concatBytes(DST, i2osp(DST.length, 1));
+    const Z_pad = i2osp(0, r_in_bytes);
+    const l_i_b_str = i2osp(lenInBytes, 2);
+    const b = new Array(ell);
+    const b_0 = H2(concatBytes(Z_pad, msg, l_i_b_str, i2osp(0, 1), DST_prime));
+    b[0] = H2(concatBytes(b_0, i2osp(1, 1), DST_prime));
+    for (let i = 1; i <= ell; i++) {
+      const args = [strxor(b_0, b[i - 1]), i2osp(i + 1, 1), DST_prime];
+      b[i] = H2(concatBytes(...args));
+    }
+    const pseudo_random_bytes = concatBytes(...b);
+    return pseudo_random_bytes.slice(0, lenInBytes);
   }
+  function expand_message_xof(msg, DST, lenInBytes, k, H2) {
+    abytes(msg);
+    anum(lenInBytes);
+    DST = normDST(DST);
+    if (DST.length > 255) {
+      const dkLen = Math.ceil(2 * k / 8);
+      DST = H2.create({ dkLen }).update(utf8ToBytes("H2C-OVERSIZE-DST-")).update(DST).digest();
+    }
+    if (lenInBytes > 65535 || DST.length > 255)
+      throw new Error("expand_message_xof: invalid lenInBytes");
+    return H2.create({ dkLen: lenInBytes }).update(msg).update(i2osp(lenInBytes, 2)).update(DST).update(i2osp(DST.length, 1)).digest();
+  }
+  function hash_to_field(msg, count2, options) {
+    _validateObject(options, {
+      p: "bigint",
+      m: "number",
+      k: "number",
+      hash: "function"
+    });
+    const { p, k, m, hash: hash2, expand, DST } = options;
+    if (!isHash(options.hash))
+      throw new Error("expected valid hash");
+    abytes(msg);
+    anum(count2);
+    const log2p = p.toString(2).length;
+    const L = Math.ceil((log2p + k) / 8);
+    const len_in_bytes = count2 * m * L;
+    let prb;
+    if (expand === "xmd") {
+      prb = expand_message_xmd(msg, DST, len_in_bytes, hash2);
+    } else if (expand === "xof") {
+      prb = expand_message_xof(msg, DST, len_in_bytes, k, hash2);
+    } else if (expand === "_internal_pass") {
+      prb = msg;
+    } else {
+      throw new Error('expand must be "xmd" or "xof"');
+    }
+    const u = new Array(count2);
+    for (let i = 0; i < count2; i++) {
+      const e = new Array(m);
+      for (let j = 0; j < m; j++) {
+        const elm_offset = L * (j + i * m);
+        const tv = prb.subarray(elm_offset, elm_offset + L);
+        e[j] = mod(os2ip(tv), p);
+      }
+      u[i] = e;
+    }
+    return u;
+  }
+  var _DST_scalar = utf8ToBytes("HashToScalar-");
 
   // packages/core/src/wire.ts
   var MAX_ITEMS = 8;
@@ -3064,6 +3141,77 @@
   }
   function bundleHash(warrant, guardian, items) {
     return sha256(concat(utf8(BUNDLE_TAG), be322(warrant), be322(guardian), be322(items.length), ...items.map(deliveryItemBytes)));
+  }
+
+  // packages/core/src/checked.ts
+  var BLIND_DST = "WARRANT-BLIND-grumpkin-SHA256-v1";
+  var CHECKED_DELIVERY_DOMAIN = "WARRANT_CHECKED_DELIVERY_V1";
+  function blindingScalar(salt, slot) {
+    if (salt.length !== 32) throw new Error("the salt of a scope is 32 bytes");
+    return hash_to_field(concat(salt, be322(slot)), 1, { DST: BLIND_DST, p: N, m: 1, k: 128, expand: "xmd", hash: sha256 })[0][0];
+  }
+  function blinded(item, salt, slot) {
+    return pointToBytes(mul(blindingScalar(salt, slot), item ? pointFromBytes(item.rE) : H));
+  }
+  function wrongPoints(items, salt, points) {
+    const out = [];
+    for (let j = 0; j < Math.max(MAX_ITEMS, items.length, points.length); j += 1) {
+      let want = null;
+      try {
+        if (j < MAX_ITEMS) want = blinded(items[j], salt, j);
+      } catch {
+        want = null;
+      }
+      const have = points[j];
+      if (!want || !have || have.length !== want.length || !want.every((x, i) => x === have[i])) out.push(j);
+    }
+    return out;
+  }
+  function checkedPartCtx(instance2, warrant, slot, b) {
+    return concat(instance2, be322(warrant), be322(slot), b);
+  }
+  function verifyPart(p, index, Ki, b, A, instance2, warrant, slot) {
+    try {
+      const d2 = { index, U: pointFromBytes(p.u), V: pointFromBytes(p.v), proof: deliveryProofFromBytes(p.proof) };
+      return verifyDelivery(d2, pointFromBytes(Ki), pointFromBytes(b), pointFromBytes(A), checkedPartCtx(instance2, warrant, slot, b), CHECKED_DELIVERY_DOMAIN);
+    } catch {
+      return false;
+    }
+  }
+
+  // packages/core/src/open.ts
+  function sharedSecretFromPoint(S) {
+    if (S.is0()) throw new Error("shared point is the identity (degenerate key)");
+    const { x, y } = S.toAffine();
+    return poseidonWithDomain(DOMAIN.ECDH_SHARED_SECRET, [x, y]);
+  }
+  function openSenderChannel(S, ev) {
+    const s2 = sharedSecretFromPoint(S);
+    const [mV, mB, mR] = spongeSqueeze3(DOMAIN.AUDITOR_SENDER, s2, ev.sigma);
+    return {
+      amount: frMod(ev.vAudS - mV),
+      senderBalance: frMod(ev.bAudS - mB),
+      senderBlinding: frMod(ev.rAudS - mR)
+    };
+  }
+  function openRecipientChannel(S, ev) {
+    const s2 = sharedSecretFromPoint(S);
+    const [mV, mR] = spongeSqueeze2(DOMAIN.AUDITOR_RECIPIENT, s2, ev.sigma);
+    return { amount: frMod(ev.vAudR - mV), rTransfer: frMod(ev.rAudR - mR) };
+  }
+  function openTransfer(S, ev) {
+    const snd = openSenderChannel(S, ev);
+    const rcp = openRecipientChannel(S, ev);
+    return {
+      amount: snd.amount,
+      senderBalance: snd.senderBalance,
+      senderBlinding: snd.senderBlinding,
+      rTransfer: rcp.rTransfer,
+      channelsAgree: snd.amount === rcp.amount
+    };
+  }
+  function opensCommitment(amount, rTransfer, cTransfer) {
+    return commit(amount, rTransfer).equals(cTransfer);
   }
 
   // packages/core/src/sealing.ts
@@ -3400,6 +3548,58 @@
           pt: `o verificador ${problem.verifier} do token ${t} não guarda as chaves de verificação do SDK (circuitos ${problem.circuits.join(", ")}): as provas dele não provam nada`
         };
     }
+  }
+
+  // packages/tools/src/checked-checks.ts
+  var line = (verdict, text, tx2) => ({ verdict, text, ...tx2 ? { tx: tx2 } : {} });
+  function partLines(o) {
+    const { warrant: w, id, checked } = o.wj;
+    if (!checked) return [];
+    const out = [];
+    out.push(
+      checked.points.length === MAX_ITEMS ? line("ok", `checked warrant: its ${MAX_ITEMS} blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names`, o.tx("points_sealed")) : line("fail", `checked warrant with ${checked.points.length} blinded points instead of ${MAX_ITEMS}`)
+    );
+    for (const d2 of checked.parts) {
+      const g = d2.guardian;
+      const Ki = o.keyOf(g);
+      const slots = new Set(d2.parts.map((p) => p.slot));
+      const bad = d2.parts.filter((p) => {
+        const b = checked.points[p.slot];
+        return !b || !Ki || !o.authorityKey || !verifyPart({ u: unhex(p.u), v: unhex(p.v), proof: unhex(p.proof) }, g, Ki, unhex(b), o.authorityKey, o.instance, id, p.slot);
+      });
+      const whole = slots.size === MAX_ITEMS && d2.parts.length === MAX_ITEMS;
+      const tx2 = o.tx("delivery_completed", (x) => Number(x.guardian) === g);
+      if (!w.approvals.includes(g)) out.push(line("fail", `guardian ${g} posted parts without approving`));
+      else if (bad.length > 0) out.push(line("fail", `guardian ${g}: the contract holds part(s) that do NOT verify here: slot ${bad.map((p) => p.slot).join(", ")}`));
+      else if (whole !== w.delivered.includes(g) || whole !== (d2.completedAt !== null)) out.push(line("fail", `guardian ${g}: ${slots.size} of ${MAX_ITEMS} parts on chain, but the contract lists it as ${w.delivered.includes(g) ? "delivered" : "not delivered"}`));
+      else if (d2.completedAt !== null && d2.completedAt > w.expiresAt) out.push(line("fail", `guardian ${g} delivered after expiry`));
+      else if (whole) out.push(line("ok", `guardian ${g} delivered (it approved; before expiry): the contract accepted its ${MAX_ITEMS} parts when they were posted, and each verifies again here against K_${g}, the blinded point and the authority's key`, tx2));
+      else out.push(line("info", `guardian ${g} posted ${slots.size} of ${MAX_ITEMS} parts; each verifies here`));
+    }
+    const missing = w.delivered.filter((g) => !checked.parts.some((d2) => d2.guardian === g));
+    if (missing.length > 0) out.push(line("fail", `guardian(s) ${missing.join(", ")} delivered, but their parts could not be read: they were NOT checked`));
+    return out;
+  }
+  function pointLines(o) {
+    const { id, scope, checked } = o.wj;
+    if (!scope || !checked) return { lines: [], violations: [] };
+    const n2 = scope.items.length;
+    const wrong = wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex));
+    const lines = [];
+    const violations = [];
+    if (wrong.length === 0) lines.push(line("ok", `the ${MAX_ITEMS} blinded points, recomputed here from the revealed salt and scope, are the published ones: ${n2} for the transfers named, ${MAX_ITEMS - n2} that stand for none`));
+    for (const slot of wrong) {
+      const fault = checked.faults.find((f) => f.slot === slot);
+      const what = `VIOLATION of the authority: blinded point ${slot} is not the one the revealed scope and salt give${slot < n2 ? "" : " (a slot past the transfers it names)"}`;
+      lines.push(line("warn", fault ? `${what}, recorded by the contract${fault.guardians.length ? `; guardian(s) ${fault.guardians.join(", ")} had given a part for it` : "; no guardian gave a part for it"}` : `${what}; anyone can have the contract record it (challenge_point ${id} ${slot})`, o.tx("point_checked", (x) => Number(x.slot) === slot)));
+      if (!fault) continue;
+      const item = scope.items[slot];
+      const event = item ? eventKey(item.event) : eventKey({ txHash: toHex(new Uint8Array(32)), eventIndex: slot });
+      for (const guardian of fault.guardians) violations.push({ guardian, kind: item ? "WrongPoint" : "OutOfScope", event, slot });
+    }
+    const untrue = checked.faults.filter((f) => !wrong.includes(f.slot));
+    if (untrue.length > 0) lines.push(line("fail", `the contract records blinded point(s) ${untrue.map((f) => f.slot).join(", ")} as wrong, but they are right here`));
+    return { lines, violations };
   }
 
   // packages/tools/src/checks.ts
@@ -3755,6 +3955,20 @@
     const why = what === "legal basis" ? `warrant ${a.warrant} was approved and its notice date passed` : "the extension was applied and the notice date passed";
     return sealed ? warn(`${what}: ${why}, but the authority has not published the text (npm run authority -- publish ${a.warrant} --record); only its commitment ${short(commitment)} is public`) : warn(`${what}: ${why}, but the instance file has neither a sealed copy nor the published text (only its commitment ${short(commitment)} is public); the authority files and publishes it with npm run authority -- publish ${a.warrant} --record`);
   }
+  function checkedInput(s2, wj) {
+    const { warrant: w, id } = wj;
+    const auth = s2.authorities.find((a) => a.address === w.authority);
+    return {
+      wj,
+      keyOf: (g) => {
+        const Ki = verificationKeyOf(s2, w.epoch, g, w.generation ?? 1);
+        return Ki ? pointToBytes(Ki) : null;
+      },
+      authorityKey: auth ? unhex(auth.key) : null,
+      instance: instanceBytes(s2),
+      tx: (name, match) => eventTx(s2, name, id, match)
+    };
+  }
   function warrantChecks(s2, id, token) {
     const wj = s2.warrants.find((x) => x.id === id);
     if (!wj) return [fail(`warrant ${id} does not exist in ${short(s2.contract)} (there are ${s2.warrants.length})`)];
@@ -3785,14 +3999,18 @@
       const tx2 = eventTx(s2, "delivery_committed", id, (x) => Number(x.guardian) === d2.guardian);
       out.push(okD ? ok(`guardian ${d2.guardian} delivered (it approved; before expiry): commitment ${short(d2.bundleHash)}, envelope ${unhex(d2.envelope).length} bytes`, tx2) : fail(`guardian ${d2.guardian} delivered without approving or after expiry`, tx2));
     }
-    if (w.delivered.length !== wj.deliveries.length) out.push(fail(`delivered [${w.delivered.join(",")}] but ${wj.deliveries.length} delivery records readable`));
+    if (wj.checked) out.push(...partLines(checkedInput(s2, wj)));
+    else if (w.delivered.length !== wj.deliveries.length) out.push(fail(`delivered [${w.delivered.join(",")}] but ${wj.deliveries.length} delivery records readable`));
     for (const e of wj.extensions) {
       const inLimit = e.newNoticeAt <= w.originalNoticeAt + s2.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
       out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
       const order = orderTextLine(`extension order ${short(e.orderHash)}`, e.orderHash, { ...e.orderText !== void 0 ? { text: e.orderText } : {}, ...e.orderSalt ? { salt: e.orderSalt } : {}, ...e.orderSealedFor ? { sealedFor: e.orderSealedFor } : {} }, w.noticeAt, s2.ledgerTime, approval);
       if (order) out.push(order);
     }
-    if (w.decision !== "Approved") return out;
+    if (w.decision !== "Approved") {
+      if (wj.checked && wj.scope) out.push(...pointLines(checkedInput(s2, wj)).lines);
+      return out;
+    }
     if (!s2.profile.publicTrail) {
       out.push(info("profile without public trail: nothing is revealed on chain"));
       return out;
@@ -3834,6 +4052,11 @@
     const inst = instanceBytes(s2);
     let unread = 0;
     let incomplete = 0;
+    if (wj.checked) {
+      const points = pointLines(checkedInput(s2, wj));
+      out.push(...points.lines);
+      recomputed.push(...points.violations);
+    }
     for (const d2 of wj.deliveries) {
       const pub = wj.published.find((p) => p.guardian === d2.guardian);
       if (!pub && w.published.includes(d2.guardian)) {
@@ -3894,7 +4117,7 @@
       else if (!now && s2.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s2.gaps.join("; ")})`));
       else out.push(fail(`${who} has a violation but its address is not suspended`));
     }
-    if (st === "Published" && unread === 0 && incomplete === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
+    if (st === "Published" && unread === 0 && incomplete === 0) out.push(ok(wj.checked ? `trail published: scope revealed; every part was checked by the contract when it was posted, and the blinded points can be recomputed by anyone` : `trail published: scope revealed and every delivered bundle published, read and checked`));
     return out;
   }
 
@@ -4008,6 +4231,14 @@
       }
       case "item_checked":
         return d2.valid === true ? { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d2.slot) ?? "?"}: valid`, tone: "ok" } : { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d2.slot) ?? "?"}: invalid, recorded as BadProof`, tone: "bad" };
+      case "points_sealed":
+        return { text: `The authority publishes ${Array.isArray(d2.points) ? d2.points.length : "?"} blinded points, on which the contract will check each guardian's part; they show neither the transfers nor how many there are`, tone: "neutral" };
+      case "part_accepted":
+        return { text: `Guardian ${g ?? "?"} posts its part for slot ${n(d2.slot) ?? "?"}; the contract verifies the proof and accepts it`, tone: "ok" };
+      case "delivery_completed":
+        return { text: `Guardian ${g ?? "?"} has delivered: the contract verified a part for every slot`, tone: "ok" };
+      case "point_checked":
+        return d2.valid === true ? { text: `On request, the contract recomputes blinded point ${n(d2.slot) ?? "?"} from the revealed scope: it is the published one`, tone: "ok" } : { text: `On request, the contract recomputes blinded point ${n(d2.slot) ?? "?"} from the revealed scope: the authority published another point, recorded`, tone: "bad" };
       case "guardian_suspended":
         if (id === 0) return { text: `A guardian that left, ${typeof d2.address === "string" ? shortHash(d2.address) : "?"}, is suspended by address for its violation in warrant ${n(d2.warrant) ?? "?"}: if it is named again, it comes back suspended`, tone: "bad" };
         return { text: `Guardian ${id ?? "?"} is suspended for its violation in warrant ${n(d2.warrant) ?? "?"}: it can no longer vote, endorse, extend or deliver`, tone: "bad" };
@@ -4015,7 +4246,7 @@
         return { text: `Contract event ${e.name}`, tone: "neutral" };
     }
   }
-  var WARRANT_EVENTS = /* @__PURE__ */ new Set(["warrant_opened", "warrant_vote", "warrant_approved", "warrant_rejected", "delivery_committed", "extension_requested", "extension_vote", "notice_extended", "warrant_late", "scope_revealed", "delivery_published", "scope_violation", "item_checked"]);
+  var WARRANT_EVENTS = /* @__PURE__ */ new Set(["warrant_opened", "warrant_vote", "warrant_approved", "warrant_rejected", "delivery_committed", "extension_requested", "extension_vote", "notice_extended", "warrant_late", "scope_revealed", "delivery_published", "scope_violation", "item_checked", "points_sealed", "part_accepted", "delivery_completed", "point_checked"]);
   function warrantOf(e) {
     if (WARRANT_EVENTS.has(e.name)) return topicId(e);
     if (e.name === "guardian_suspended") return n(data(e).warrant);
@@ -4301,6 +4532,16 @@
     ...o.salt ? { legalSalt: o.salt } : {},
     ...o.sealedFor ? { legalSealedFor: o.sealedFor } : {}
   });
+  async function collectChecked(chain, id, approvers) {
+    const points = await chain.blindedPoints(id);
+    if (!points) return null;
+    const parts = [];
+    for (const guardian of approvers) {
+      const d2 = await chain.checkedDelivery(id, guardian);
+      if (d2) parts.push({ guardian, completedAt: d2.completedAt, parts: d2.parts.map((p) => ({ slot: p.slot, u: hex(p.u), v: hex(p.v), proof: hex(p.proof) })) });
+    }
+    return { points: points.map(hex), parts, faults: await chain.pointFaults(id) };
+  }
   async function collect(reader, info2, opts = {}) {
     const chain = reader.chain;
     const gaps = [];
@@ -4345,8 +4586,10 @@
     const authorityAddrs = new Set(events.filter((e) => e.name === "authority_proposed").map((e) => String(e.topics[0])));
     const wantTransfers = /* @__PURE__ */ new Map();
     for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
+    const checkedBuild = count2 > 0 && await chain.supportsChecked();
     for (let id = 1; id <= count2; id += 1) {
       const w = await chain.warrant(id);
+      const checked = checkedBuild ? await collectChecked(chain, id, w.approvals) : null;
       authorityAddrs.add(w.authority);
       const status = await chain.status(id);
       const deliveries = [];
@@ -4356,7 +4599,7 @@
       }
       const scope = await chain.scope(id);
       const published = [];
-      for (const g of w.published) {
+      for (const g of checked ? [] : w.published) {
         const items = await reader.published(id, g);
         if (items) published.push({ guardian: g, items: items.map(deliveryItemJson) });
       }
@@ -4375,7 +4618,8 @@
           const o = orderTextOf(info2, x.orderHash);
           return { ...x, ...o.text !== void 0 ? { orderText: o.text } : {}, ...o.salt ? { orderSalt: o.salt } : {}, ...o.sealedFor ? { orderSealedFor: o.sealedFor } : {} };
         }),
-        ...legalFields(orderTextOf(info2, legalHash))
+        ...legalFields(orderTextOf(info2, legalHash)),
+        ...checked ? { checked } : {}
       });
     }
     const authorities = [];
@@ -4962,7 +5206,7 @@
           small ? null : s(
             "text",
             { x: lx, y: ly - (p.lines.length - 1) * 7, "text-anchor": "middle" },
-            p.lines.map((line, j) => s("tspan", { class: j === 0 ? "seal-name" : "seal-why", x: lx, dy: j === 0 ? 0 : 14 }, line))
+            p.lines.map((line2, j) => s("tspan", { class: j === 0 ? "seal-name" : "seal-why", x: lx, dy: j === 0 ? 0 : 14 }, line2))
           ),
           p.caught ? s(
             "g",
@@ -6095,7 +6339,10 @@
     73: "ReshareNotApproved",
     74: "EarlierGeneration",
     75: "ReshareCooldown",
-    76: "CardsMismatch"
+    76: "CardsMismatch",
+    77: "BadPoints",
+    78: "NotChecked",
+    79: "CheckedWarrant"
   };
 
   // site/src/shim/stellar-sdk.ts
@@ -6259,6 +6506,23 @@
     return v.map((x) => {
       const o = obj(x);
       return { guardian: num(o.guardian), kind: enumName2(o.kind), event: toEventRef(o.event), slot: num(o.slot), recordedAt: num(o.recorded_at) };
+    });
+  }
+  function toPoints(v) {
+    return v === null || v === void 0 ? null : v.map(bytes);
+  }
+  function toCheckedDelivery(v) {
+    const o = obj(v);
+    const parts = Object.entries(obj(o.parts)).map(([slot, x]) => {
+      const p = obj(x);
+      return { slot: Number(slot), u: bytes(p.u), v: bytes(p.v), proof: bytes(p.proof) };
+    });
+    return { parts: parts.sort((a, b) => a.slot - b.slot), completedAt: opt(o.completed_at, num) };
+  }
+  function toPointFaults(v) {
+    return v.map((x) => {
+      const o = obj(x);
+      return { slot: num(o.slot), guardians: nums(o.guardians), recordedAt: num(o.recorded_at) };
     });
   }
   function toGenerationInfo(v) {
@@ -6548,6 +6812,28 @@
     }
     async violations(id) {
       return toViolations(await this.read("violations", [u32(id)]));
+    }
+    /** Whether the build has checked deliveries (contracts/warrant/src/checked.rs). */
+    supportsChecked() {
+      return orOlder(
+        this.read("blinded_points", [u32(0)]).then(
+          () => true,
+          (err) => {
+            if (err instanceof ContractFailure && err.errorName === "UnknownWarrant") return true;
+            throw err;
+          }
+        ),
+        () => false
+      );
+    }
+    blindedPoints(id) {
+      return orOlder(this.read("blinded_points", [u32(id)]).then(toPoints), () => null);
+    }
+    checkedDelivery(id, guardian) {
+      return orOlder(this.read("checked_delivery", [u32(id), u32(guardian)]).then(toCheckedDelivery), () => null, ["NoDelivery"]);
+    }
+    pointFaults(id) {
+      return orOlder(this.read("point_faults", [u32(id)]).then(toPointFaults), () => []);
     }
     generation() {
       return orOlder(
@@ -7536,6 +7822,22 @@
         contracts: ["CD6CRFCHYCZ7RZQJD5GC3PI454XG372UR3RYSSWCCTAFNTFCXM2JRRBK", "CBAB4GGTDGZOZB4IL6H2KJSLMTGANRE63BEZHMPY7SB76IRACVLRRHUU", "CCUFKFGS54WUQPI6SELBASTU75HXRBUU3IM7O3FVRNXV4JO55NQNZ25A", "CAEXZCEK3N6LSLR4NU3VPFDXWDEYD5MAL553S2CDB7HTSVLRQWSGHLMU", "CDSJNC4N2YXKYRY7CKSC5J472XKIXQ4B6SW4R2HJ3SK2U2GW6YMRJ55Q", "CBQHVVA62UN5WP4BGQVYJ3RCEMDJGF6E2WOXPBP7IEFCSMHCS6SHKVEE", "CAKE7VMJXFQOQJYHXGU4ICI7NWP6HHRTBYXSYO2XGW22BTQNZD6EZVK5", "CDNW2TJW7ML4FDCEJV5223DEJMJ5CM4J2G4T2JEU2VRFVUS2DA55PPF5", "CDDGXVDYNTC35KTL4EIX2WAN7YO4V3PT7YH74QZRWWNKE2RY6PYHYWVU", "CBGXXY7MPUQGP4NRSAMT2FUYLYK6DF6WW44ZJG7W2N553IKEWOGFLC2Z", "CC4RTSSTJIQ2LXXJAB3YBPUPIDFVG2TKT7GRRX3SHPPQR433HVNMRXKQ", "CAFQOGPQKTZZAIHSIFAVLP3PVNNZRDN3UUVXEIYNZN2PDPDDXNOQLRN4", "CBKEBEFBST7EUXEHB7LH2KEBD562YTZMGDB6NYI2EAGVFNX5LWNZ2NBQ", "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF", "CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI", "CC4Z5TPJCELRBRNVXBUAVAFORL2EPVYGRFVQQKACGZBAHG2G4UJAFV3X", "CDZVGVVC4FDV5UMDJYEV6I6DZNV2DF7AKRERYXA7AW6Q25RRNLMNNBKU", "CDCL4I34BJ4AG3ZLMRTJS4LT2WW3IOIGSFKOWHEVKBF33GQMVFBBP2TP", "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX", "CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO", "CBUCLHFYP3X263RQBT3HLCZ3L6NFJBO4YMA2V4NZPIEWDBXTXYU6MGRD", "CAWHKSHJI42CXJVA2SDGBJ2CBIMEX7TXJKD7BPMZE2HW7E67MGSY3Q7Y"],
         popBinding: "rfc9591",
         note: "The contract of warrant-dec18 with the fixes of the verification of Dec 20: a guardian that has not voted joins an approved warrant until it expires, also after two deliveries, so a junk delivery from the first voter does not keep the warrant from being served (verification of Dec 20, N1); a second redistribution approval that a pending warrant holds is marked on the proposal (Reshare.held, the reshare_held event), vote_reshare returns whether it counted, and only such a proposal spares its proposer RESHARE_COOLDOWN (N2); and vote_reshare names the cards it approves (cards_hash) and is refused for any other cards (CardsMismatch, 76). Built twice from git archive of this commit, in two folders, with rustc 1.100.1 (wasm32v1-none) and stellar-cli 30.0.1: the same hash both times. npm run demo, npm run doctor and npm run operator -- deploy deploy this build from wasm/warrant/. The first six contracts are the runs of the morning of Dec 20, with the guardian client before round 3 of the verification of Dec 20: the three guardian processes of packages/guardian/test/e2e/pop.e2e.ts (contracts/warrant/evidence/testnet-pop-guardians-dec20-first.json), the live npm run demo -- --fresh --full (contracts/warrant/evidence/testnet-demo-live-dec20-first.json, its run record, which fixtures/demo held until the final run), the redistribution of packages/guardian/test/e2e/reshare.ts (contracts/warrant/evidence/testnet-reshare-dec20-first.json), the complaint of npm run dkg-failures -- complaint (contracts/warrant/evidence/testnet-dkg-complaint-dec20-first.json), and instances T and R of npm run dkg-failures -- setup (contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20-first.json). The next six are the same runs with the client of round 3 (14967a4), kept as records under -dec20-second: contracts/warrant/evidence/testnet-pop-guardians-dec20-second.json, contracts/warrant/evidence/testnet-demo-live-dec20-second.json (the run record, which fixtures/demo held until the last run), contracts/warrant/evidence/testnet-reshare-dec20-second.json, contracts/warrant/evidence/testnet-dkg-complaint-dec20-second.json and instances T and R of contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20-second.json. The last six are the same runs with the final client (e4424f7: round 3 with update-guardians keeping previousGuardians, approve and extend voting only what a screen showed, and a complaint signed in an authorization entry counted as signed): contracts/warrant/evidence/testnet-pop-guardians-dec20.json, fixtures/demo, contracts/warrant/evidence/testnet-reshare-dec20.json, contracts/warrant/evidence/testnet-dkg-complaint-dec20.json and instances T and R of contracts/warrant/evidence/testnet-dkg-deadlines-setup-dec20.json, whose finish ran on Dec 22, 2026 (contracts/warrant/evidence/testnet-dkg-deadlines-dec20.json). The next contract is the reference instance that reference/testnet.json names since Dec 22: three people made its key, each on their own computer (contracts/warrant/evidence/testnet-reference-ceremony-dec22.json). The last three are the runs of Dec 27: joint accounts (npm run demo:joint, reference/joint-testnet.json), the joint authority's commands in separate processes (npm run demo:joint -- --separate, the separate part of the same record) and the attacks (npm run attacks, contracts/warrant/evidence/testnet-attacks.json)."
+      },
+      {
+        name: "warrant-dec27",
+        role: "instance",
+        commit: "2e6e5ae7bfa2d73ec77b123a842935f67a95ba76",
+        crate: "contracts/warrant",
+        artifact: "target/wasm32v1-none/release/warrant.wasm",
+        sha256: "afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b",
+        bytes: 128786,
+        stellarCli: "30.0.1",
+        network: "testnet",
+        contracts: [
+          "CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3"
+        ],
+        popBinding: "rfc9591",
+        note: "The contract of warrant-dec20 plus checked deliveries (contracts/warrant/src/checked.rs): open_checked_warrant, deliver_item, challenge_point and their reads. The contract verifies every guardian's part when it is posted, over blinded points that show neither the transfers nor how many. Every function of warrant-dec20 stays as it was, and warrant-dec20 stays a current build: it checks the parts once they are published. Built twice from git archive of this commit, in two folders, with rustc 1.100.1 and stellar-cli 30.0.1: the same hash."
       },
       {
         name: "grumpkin-bench",

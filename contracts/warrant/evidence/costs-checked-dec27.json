@@ -1,0 +1,796 @@
+{
+  "note": "The transactions of testnet-checked-dec27.json on the contract, with the wasm upload, repriced for the mainnet by the method of npm run costs (packages/tools/src/fees.ts) in a single read-only run on Dec 27, 2026. Fees in stroops.",
+  "takenAt": "2026-12-27T21:23:38.377Z",
+  "testnet": {
+    "ledger": 6476586,
+    "rentRatePer1Kb": "1000"
+  },
+  "mainnet": {
+    "ledger": 66223022,
+    "rentRatePer1Kb": "1000"
+  },
+  "warrantCode": {
+    "wasmSha256": "afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b",
+    "billedBytes": 2122708,
+    "wasm30Days": {
+      "mainnet": "294821827",
+      "testnetAtCurrentRate": "294821827"
+    }
+  },
+  "mainnetUpload": {
+    "wasmSha256": "afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b",
+    "wasmBytes": 128786,
+    "minResourceFee": "1356579263",
+    "instructions": 109373616,
+    "writeBytes": 128888,
+    "nonRefundableEstimated": "370921",
+    "rentLedgers": 2073600,
+    "chargedEstimate": "1179654515",
+    "note": "minResourceFee is what the upload must offer; the network charges the non-refundable fee and the rent of the billed size (chargedEstimate) and refunds the rest"
+  },
+  "honestWarrant": {
+    "transactions": 20,
+    "testnet": "19752314",
+    "mainnetLow": "21540094",
+    "mainnetHigh": "21587312"
+  },
+  "transactions": [
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "3c69de7052825c047020cdac309c131fe1c2d17ea48b64fe9e55389dfc2ae3a9",
+      "what": "Warrant wasm uploaded",
+      "ledger": 6476350,
+      "feeCharged": "69163853",
+      "inclusionFee": "100",
+      "nonRefundable": "370921",
+      "events": "98",
+      "rent": "68792734",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "68792734",
+      "mainnet": {
+        "low": "1179654613",
+        "high": "1179654613"
+      },
+      "codeWritten": "afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b"
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "761378dc92c9f9214f0dea0355a9505db43b760c575cfa13c8ce247b9640d392",
+      "what": "(deploy): the instance deployed: CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3",
+      "ledger": 6476354,
+      "feeCharged": "227440069",
+      "inclusionFee": "100",
+      "nonRefundable": "9121",
+      "events": "98",
+      "rent": "227430750",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "227430750",
+      "mainnet": {
+        "low": "2921860",
+        "high": "228955068"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "8db184fa8831037f988ff939815d2cc3f3292fd247c7dcffca80e5ca3fc31f0d",
+      "what": "post_dkg: DKG round 1 posted: commitments and proof of knowledge.",
+      "ledger": 6476358,
+      "feeCharged": "224938",
+      "inclusionFee": "100",
+      "nonRefundable": "44797",
+      "events": "831",
+      "rent": "179210",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "179210",
+      "mainnet": {
+        "low": "693666",
+        "high": "694938"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "38dcf2f8e7fec02e897eda26520f3ae67af175a17327b9057775d9606c9f3b0d",
+      "what": "post_dkg: DKG round 1 posted: commitments and proof of knowledge.",
+      "ledger": 6476359,
+      "feeCharged": "224893",
+      "inclusionFee": "100",
+      "nonRefundable": "44753",
+      "events": "831",
+      "rent": "179209",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "179209",
+      "mainnet": {
+        "low": "693622",
+        "high": "694893"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "2f792343d83fe45c82ee798f25312dce82374cc6b37ac255d134587ac83aaf7a",
+      "what": "post_dkg: DKG round 1 posted: commitments and proof of knowledge.",
+      "ledger": 6476360,
+      "feeCharged": "224413",
+      "inclusionFee": "100",
+      "nonRefundable": "44273",
+      "events": "831",
+      "rent": "179209",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "179209",
+      "mainnet": {
+        "low": "693142",
+        "high": "694413"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "565ef0ba1211289f288ee5744708944c6dfb448edd17f4196d8b02e997cfa944",
+      "what": "post_dkg_shares: DKG round 2 posted: sealed shares for the other two guardians.",
+      "ledger": 6476361,
+      "feeCharged": "157325",
+      "inclusionFee": "100",
+      "nonRefundable": "6950",
+      "events": "1065",
+      "rent": "149210",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "149210",
+      "mainnet": {
+        "low": "154782",
+        "high": "537325"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "80d2209ea4f2d84724436d1612321dd3716d4c8e34e382ffa41b5a96359a3077",
+      "what": "post_dkg_shares: DKG round 2 posted: sealed shares for the other two guardians.",
+      "ledger": 6476362,
+      "feeCharged": "157334",
+      "inclusionFee": "100",
+      "nonRefundable": "6958",
+      "events": "1065",
+      "rent": "149211",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "149211",
+      "mainnet": {
+        "low": "154789",
+        "high": "537335"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "bb4bf67448031c59c740058149f1e5d45b82fa8de33a4dfa00b20d4433cb8732",
+      "what": "post_dkg_shares: DKG round 2 posted: sealed shares for the other two guardians.",
+      "ledger": 6476363,
+      "feeCharged": "157340",
+      "inclusionFee": "100",
+      "nonRefundable": "6964",
+      "events": "1065",
+      "rent": "149211",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "149211",
+      "mainnet": {
+        "low": "154795",
+        "high": "537341"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "66d6b65395d2dc470c9a19e17f1473c43b912fd7667f5c6434242eb5d48670dc",
+      "what": "confirm_dkg: Shares received, checked against the commitments, and confirmed.",
+      "ledger": 6476364,
+      "feeCharged": "25387",
+      "inclusionFee": "100",
+      "nonRefundable": "3751",
+      "events": "264",
+      "rent": "21272",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "21272",
+      "mainnet": {
+        "low": "24115",
+        "high": "25387"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "34bf06fbc4b949b72a52c8061b8d8abfdb2c16219bca3cc51e287ab329b2e5ba",
+      "what": "confirm_dkg: Shares received, checked against the commitments, and confirmed.",
+      "ledger": 6476366,
+      "feeCharged": "25385",
+      "inclusionFee": "100",
+      "nonRefundable": "3749",
+      "events": "264",
+      "rent": "21272",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "21272",
+      "mainnet": {
+        "low": "24113",
+        "high": "25385"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "4718d9d6451de9a4815460ca8eb56888519565a65172da95044742b47172ec2b",
+      "what": "confirm_dkg: group key created: 237d2385...d16cc7d4",
+      "ledger": 6476368,
+      "feeCharged": "4218107",
+      "inclusionFee": "100",
+      "nonRefundable": "13431",
+      "events": "1495",
+      "rent": "4203081",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "4203081",
+      "mainnet": {
+        "low": "3992567",
+        "high": "4323107"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "051c60b7e03722f290d6c0be575ca5ece19789b727b9deb3eec14786b1ea2b97",
+      "what": "propose_authority: propose_authority: proof of possession checked on chain",
+      "ledger": 6476371,
+      "feeCharged": "1165374",
+      "inclusionFee": "100",
+      "nonRefundable": "43172",
+      "events": "831",
+      "rent": "1121271",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1121271",
+      "mainnet": {
+        "low": "1165374",
+        "high": "1165374"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "3e4768eee49fb3049dc9da7a45190b9afa8d631f0e467a5a3130240e299de63f",
+      "what": "open_checked_warrant: notice at 2026-12-27T21:20:00.000Z, request expires 2026-12-27T21:19:00.000Z",
+      "ledger": 6476382,
+      "feeCharged": "4041922",
+      "inclusionFee": "100",
+      "nonRefundable": "18763",
+      "events": "2579",
+      "rent": "4020480",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "4020480",
+      "mainnet": {
+        "low": "5711921",
+        "high": "5711921"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "959d1c5b5f2546d38b621f190f55ea04979596b04f0b5c252b3b1f25f54feff6",
+      "what": "open_checked_warrant: warrant 2 opened: its blinded point 0 stands for transfer 3, which its scope does not name",
+      "ledger": 6476383,
+      "feeCharged": "4041922",
+      "inclusionFee": "100",
+      "nonRefundable": "18763",
+      "events": "2579",
+      "rent": "4020480",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "4020480",
+      "mainnet": {
+        "low": "5711921",
+        "high": "5711921"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "ff6ccf598f5a0d67254478afe436fb1171be8850fe6f837c94d0f0f95b649c4a",
+      "what": "reject: Rejection of warrant 2 recorded.",
+      "ledger": 6476386,
+      "feeCharged": "25623",
+      "inclusionFee": "100",
+      "nonRefundable": "3898",
+      "events": "352",
+      "rent": "21273",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "21273",
+      "mainnet": {
+        "low": "24350",
+        "high": "25623"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "221b3329ee33faee43dc089f0041f9912bfe9ef2109cf789a70861f533d3c955",
+      "what": "reject: Rejection of warrant 2 recorded.",
+      "ledger": 6476387,
+      "feeCharged": "25990",
+      "inclusionFee": "100",
+      "nonRefundable": "3914",
+      "events": "704",
+      "rent": "21272",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "21272",
+      "mainnet": {
+        "low": "24718",
+        "high": "25990"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "3215d0101b5cf9604efb0d544332ec10ae6fcc65c0a104a19ef4e193da6a5bb1",
+      "what": "approve_authority: Authority of warrant 1 endorsed (its first warrant).",
+      "ledger": 6476392,
+      "feeCharged": "25843",
+      "inclusionFee": "100",
+      "nonRefundable": "4063",
+      "events": "401",
+      "rent": "21279",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "21279",
+      "mainnet": {
+        "low": "24564",
+        "high": "25843"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "2af70d68ce3f0c37c2a089cbaf2ba105de52cfdc46999331815fc811c78ffa33",
+      "what": "approve: Approval of warrant 1 recorded.",
+      "ledger": 6476393,
+      "feeCharged": "27437",
+      "inclusionFee": "100",
+      "nonRefundable": "4425",
+      "events": "352",
+      "rent": "22560",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "22560",
+      "mainnet": {
+        "low": "24877",
+        "high": "27437"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "4c815cdf4fcd243e1c921eb7dc60554fd7b39feafe49d41d43ac14d323760a5b",
+      "what": "approve_authority: Authority of warrant 1 endorsed (its first warrant).",
+      "ledger": 6476393,
+      "feeCharged": "26285",
+      "inclusionFee": "100",
+      "nonRefundable": "4073",
+      "events": "840",
+      "rent": "21272",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "21272",
+      "mainnet": {
+        "low": "25013",
+        "high": "26285"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "2c4718adfc7a880d7e402b77ad111ecf7c473899413c49be96ebc1da355e3b11",
+      "what": "approve: Approval of warrant 1 recorded.",
+      "ledger": 6476394,
+      "feeCharged": "85579",
+      "inclusionFee": "100",
+      "nonRefundable": "5959",
+      "events": "704",
+      "rent": "78816",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "78816",
+      "mainnet": {
+        "low": "248034",
+        "high": "250578"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "7bbdfdde33d623d90bc63565c4ca8e861401b72bf3b67eae6bb23feb05f3b0f9",
+      "what": "deliver_item: Warrant 1: part 1 of 8 checked and accepted by the contract.",
+      "ledger": 6476395,
+      "feeCharged": "1224403",
+      "inclusionFee": "100",
+      "nonRefundable": "81408",
+      "events": "352",
+      "rent": "1142543",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1142543",
+      "mainnet": {
+        "low": "1223131",
+        "high": "1224403"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "9e7fa1db704ab00179b3e257af049e56e64e71dc058c7b0bf47e0a90e627ecd8",
+      "what": "deliver_item: Warrant 1: part 2 of 8 checked and accepted by the contract.",
+      "ledger": 6476396,
+      "feeCharged": "815588",
+      "inclusionFee": "100",
+      "nonRefundable": "82592",
+      "events": "352",
+      "rent": "732544",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732544",
+      "mainnet": {
+        "low": "813044",
+        "high": "815588"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "88166dbae265d645cd7b89c374c6cac5757752178c823f03c84a7eccf052cfc0",
+      "what": "deliver_item: Warrant 1: part 1 of 8 checked and accepted by the contract.",
+      "ledger": 6476396,
+      "feeCharged": "1224259",
+      "inclusionFee": "100",
+      "nonRefundable": "81264",
+      "events": "352",
+      "rent": "1142543",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1142543",
+      "mainnet": {
+        "low": "1222987",
+        "high": "1224259"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "7738ee69fe723ffa8dad9483b1d7bc84a2af76e818a4a6658f567d1fb456cecf",
+      "what": "deliver_item: Warrant 1: part 3 of 8 checked and accepted by the contract.",
+      "ledger": 6476397,
+      "feeCharged": "814585",
+      "inclusionFee": "100",
+      "nonRefundable": "81589",
+      "events": "352",
+      "rent": "732544",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732544",
+      "mainnet": {
+        "low": "812041",
+        "high": "814585"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "b3dccd8a282ab824da21fd3cc518b6ac173cca2f0109a77cabda175c55bab674",
+      "what": "deliver_item: Warrant 1: part 2 of 8 checked and accepted by the contract.",
+      "ledger": 6476397,
+      "feeCharged": "814849",
+      "inclusionFee": "100",
+      "nonRefundable": "81853",
+      "events": "352",
+      "rent": "732544",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732544",
+      "mainnet": {
+        "low": "812305",
+        "high": "814849"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "f29c82ce0d391adfd4f30c5fefa0d2ce8fdfe66356b3b4b39886a67cb0b17f29",
+      "what": "deliver_item: Warrant 1: part 3 of 8 checked and accepted by the contract.",
+      "ledger": 6476398,
+      "feeCharged": "815006",
+      "inclusionFee": "100",
+      "nonRefundable": "82010",
+      "events": "352",
+      "rent": "732544",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732544",
+      "mainnet": {
+        "low": "812462",
+        "high": "815006"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "bfb92857d3359b5fa438c20afac49c3cdeb1821ab0d16b61d0dda812589172b3",
+      "what": "deliver_item: Warrant 1: part 4 of 8 checked and accepted by the contract.",
+      "ledger": 6476398,
+      "feeCharged": "815464",
+      "inclusionFee": "100",
+      "nonRefundable": "82467",
+      "events": "352",
+      "rent": "732545",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732545",
+      "mainnet": {
+        "low": "812919",
+        "high": "815464"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "c166c19364dc0a65dd8b27b91a7a994dec3f2cf66393c67d081fc38bf835047f",
+      "what": "deliver_item: Warrant 1: part 5 of 8 checked and accepted by the contract.",
+      "ledger": 6476399,
+      "feeCharged": "813949",
+      "inclusionFee": "100",
+      "nonRefundable": "80952",
+      "events": "352",
+      "rent": "732545",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732545",
+      "mainnet": {
+        "low": "811404",
+        "high": "813949"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "0e15d4aa4d83cb00fb4a27f3cc4ad0ba0dc18545854d7ed18e77146dc6c157cc",
+      "what": "deliver_item: Warrant 1: part 6 of 8 checked and accepted by the contract.",
+      "ledger": 6476400,
+      "feeCharged": "815802",
+      "inclusionFee": "100",
+      "nonRefundable": "82805",
+      "events": "352",
+      "rent": "732545",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732545",
+      "mainnet": {
+        "low": "813257",
+        "high": "815802"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "b762dbc99f5cf3acf583c4de131f4e4c3f660855809104098a42e67e6ea5d020",
+      "what": "deliver_item: Warrant 1: part 7 of 8 checked and accepted by the contract.",
+      "ledger": 6476401,
+      "feeCharged": "815723",
+      "inclusionFee": "100",
+      "nonRefundable": "82726",
+      "events": "352",
+      "rent": "732545",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732545",
+      "mainnet": {
+        "low": "813178",
+        "high": "815723"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "bdb01273af072acabcacb1587330e328b62d2b555c396ab08058b8d929d0cf62",
+      "what": "deliver_item: Warrant 1: part 8 of 8 checked and accepted by the contract.",
+      "ledger": 6476402,
+      "feeCharged": "878282",
+      "inclusionFee": "100",
+      "nonRefundable": "83705",
+      "events": "655",
+      "rent": "793822",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "793822",
+      "mainnet": {
+        "low": "874460",
+        "high": "878282"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "40b274d2579d36ff8cc671d94f3a855fdf6065f9e9f19b26a59b79d3c62c4748",
+      "what": "deliver_item: Warrant 1: part 4 of 8 checked and accepted by the contract.",
+      "ledger": 6476416,
+      "feeCharged": "814827",
+      "inclusionFee": "100",
+      "nonRefundable": "81802",
+      "events": "352",
+      "rent": "732573",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732573",
+      "mainnet": {
+        "low": "812250",
+        "high": "814827"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "31fc52c6a9df4dccc41bde0de81e8bd53c08a9ad862522e9d00d00c691839708",
+      "what": "deliver_item: Warrant 1: part 5 of 8 checked and accepted by the contract.",
+      "ledger": 6476417,
+      "feeCharged": "815591",
+      "inclusionFee": "100",
+      "nonRefundable": "82594",
+      "events": "352",
+      "rent": "732545",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732545",
+      "mainnet": {
+        "low": "813046",
+        "high": "815591"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "537d77242340e5c09f447e4678120e5acccd15b8e14b9696beae59d7d4a123d6",
+      "what": "deliver_item: Warrant 1: part 6 of 8 checked and accepted by the contract.",
+      "ledger": 6476418,
+      "feeCharged": "814966",
+      "inclusionFee": "100",
+      "nonRefundable": "81969",
+      "events": "352",
+      "rent": "732545",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732545",
+      "mainnet": {
+        "low": "812421",
+        "high": "814966"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "2b9df0bf318dab0cd3c37634d2f094570e2d1583f37cd95c92042a5f9124f4f4",
+      "what": "deliver_item: Warrant 1: part 7 of 8 checked and accepted by the contract.",
+      "ledger": 6476419,
+      "feeCharged": "816044",
+      "inclusionFee": "100",
+      "nonRefundable": "83047",
+      "events": "352",
+      "rent": "732545",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "732545",
+      "mainnet": {
+        "low": "813499",
+        "high": "816044"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "862afaee7d3abafeaed4886a1f6b5ceca1bd3c26c2c734d96453c2d5f1ac1fbf",
+      "what": "deliver_item: Warrant 1: part 8 of 8 checked and accepted by the contract.",
+      "ledger": 6476420,
+      "feeCharged": "878656",
+      "inclusionFee": "100",
+      "nonRefundable": "84073",
+      "events": "655",
+      "rent": "793828",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "793828",
+      "mainnet": {
+        "low": "874828",
+        "high": "878656"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "c7df29f53fbbdd09739c5aa9d754a3527a73cbca8810d75582be86c665f633cd",
+      "what": "reveal_scope: ",
+      "ledger": 6476554,
+      "feeCharged": "1609382",
+      "inclusionFee": "100",
+      "nonRefundable": "6356",
+      "events": "303",
+      "rent": "1602623",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1602623",
+      "mainnet": {
+        "low": "1608030",
+        "high": "1609382"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "e726ef0858514610cc4cec7f56d5e6ee9db2874a063ec0fe528fbdb005c8d7fa",
+      "what": "reveal_scope: scope of warrant 2 revealed (rejected, revealed for its false point)",
+      "ledger": 6476555,
+      "feeCharged": "1088822",
+      "inclusionFee": "100",
+      "nonRefundable": "5780",
+      "events": "303",
+      "rent": "1082639",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "1082639",
+      "mainnet": {
+        "low": "1087453",
+        "high": "1088822"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "92de71cc72a3b5601ff3a381568d534f99b4587f705dc015aeb6c311aa88997a",
+      "what": "challenge_point: challenge_point, warrant 1, slot 0: the point is the scope's",
+      "ledger": 6476556,
+      "feeCharged": "24284",
+      "inclusionFee": "100",
+      "nonRefundable": "23822",
+      "events": "362",
+      "rent": "0",
+      "rentRate": null,
+      "rentReproduced": true,
+      "rentAtCurrentRate": "0",
+      "mainnet": {
+        "low": "24284",
+        "high": "24284"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "1dcaecb39c7feb7a902890e6cb4c91a844ffa903330e1a3e3e1b8ca0410fa056",
+      "what": "challenge_point: challenge_point, warrant 1, slot 7: the point is the scope's",
+      "ledger": 6476557,
+      "feeCharged": "25640",
+      "inclusionFee": "100",
+      "nonRefundable": "25178",
+      "events": "362",
+      "rent": "0",
+      "rentRate": null,
+      "rentReproduced": true,
+      "rentAtCurrentRate": "0",
+      "mainnet": {
+        "low": "25640",
+        "high": "25640"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "3786d3f62fb7933adfb1539035a850ad2a11639cf0808bd88da2a52fca01042c",
+      "what": "challenge_point: challenge_point, warrant 2, slot 0: NOT the scope's point, recorded",
+      "ledger": 6476558,
+      "feeCharged": "537237",
+      "inclusionFee": "100",
+      "nonRefundable": "25504",
+      "events": "362",
+      "rent": "511271",
+      "rentRate": "1000",
+      "rentReproduced": true,
+      "rentAtCurrentRate": "511271",
+      "mainnet": {
+        "low": "537237",
+        "high": "537237"
+      }
+    },
+    {
+      "source": "contracts/warrant/evidence/testnet-checked-dec27.json",
+      "hash": "b5a36b0e67a1a7894eebd69fd776a2257c34b7e0bc1af6d9aa79d1fa5a941558",
+      "what": "challenge_point: challenge_point, warrant 2, slot 1: the point is the scope's",
+      "ledger": 6476559,
+      "feeCharged": "24479",
+      "inclusionFee": "100",
+      "nonRefundable": "24017",
+      "events": "362",
+      "rent": "0",
+      "rentRate": null,
+      "rentReproduced": true,
+      "rentAtCurrentRate": "0",
+      "mainnet": {
+        "low": "24479",
+        "high": "24479"
+      }
+    }
+  ]
+}

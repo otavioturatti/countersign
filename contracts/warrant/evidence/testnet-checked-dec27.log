@@ -1,0 +1,499 @@
+2026-12-27T21:02:29Z  [g1] npm run guardian -- init --label checked run guardian 1
+2026-12-27T21:02:29Z  [g2] npm run guardian -- init --label checked run guardian 2
+2026-12-27T21:02:29Z  [g3] npm run guardian -- init --label checked run guardian 3
+    [g1] guardian identity created in ~\AppData\Local\Temp\w19-run1\g1
+    [g1] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GBUMIENN4SYAV5N6HXFF76JR55UR7NKTY46E3PB23CA3G5LH7TOCGQ4M
+    [g1] 
+    [g1] guardian card
+    [g1]   stellar: GBUMIENN4SYAV5N6HXFF76JR55UR7NKTY46E3PB23CA3G5LH7TOCGQ4M
+    [g1]   x25519:  x25519:eda1a103f0a1abf8c68a62865da88c653c8f191d2435912c1a17371382d8f414
+    [g1]   label:   checked run guardian 1
+    [g1] 
+    [g1] This card is public: send it to the operator. Never send anything from ~/.warrant.
+    [g3] guardian identity created in ~\AppData\Local\Temp\w19-run1\g3
+    [g3] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GC5LI5LYIXZ2GKF3RJ7AG4IIZ6K5UK6JCD6AE6XIBVB6U2NSRWE2IERO
+    [g3] 
+    [g3] guardian card
+    [g3]   stellar: GC5LI5LYIXZ2GKF3RJ7AG4IIZ6K5UK6JCD6AE6XIBVB6U2NSRWE2IERO
+    [g3]   x25519:  x25519:9946810faf873efa9f8e721dcfb08158f9c3d8ca8002ea12cba0fb60d2c1674a
+    [g3]   label:   checked run guardian 3
+    [g3] 
+    [g3] This card is public: send it to the operator. Never send anything from ~/.warrant.
+2026-12-27T21:02:52Z  [g1] npm run guardian -- init --label checked run guardian 1: exit 0 after 23.5 s
+2026-12-27T21:02:52Z  [g3] npm run guardian -- init --label checked run guardian 3: exit 0 after 23.5 s
+    [g2] guardian identity created in ~\AppData\Local\Temp\w19-run1\g2
+    [g2] testnet account funded by Friendbot: https://stellar.expert/explorer/testnet/account/GD73RRWSNBQYZYHS2OTVMR4X4X2KN4SLKOJJ2657SJDSZR5H2NTQOKPE
+    [g2] 
+    [g2] guardian card
+    [g2]   stellar: GD73RRWSNBQYZYHS2OTVMR4X4X2KN4SLKOJJ2657SJDSZR5H2NTQOKPE
+    [g2]   x25519:  x25519:17ec8b9057fbca044102f88f51e7b23731578b3da470569bccfa43060ba53f59
+    [g2]   label:   checked run guardian 2
+    [g2] 
+    [g2] This card is public: send it to the operator. Never send anything from ~/.warrant.
+2026-12-27T21:02:53Z  [g2] npm run guardian -- init --label checked run guardian 2: exit 0 after 24.5 s
+2026-12-27T21:02:53Z  [authority] npm run authority -- init --label Example Court (testnet fiction)
+    [authority] authority GDYKK77ZOI5DEQNEH4ULXBF7ICBURPKSBXEHYYUCB3G2SV5YZD2ZQKIO (Example Court (testnet fiction)), testnet account funded
+    [authority]   Grumpkin key A (public): 12dbd350d7cc13077c3b38e72c9921ae69fd18ec1e23e1ee82aa5c01fe78a7782d06b8c0c3656064be2e2d42484be1db09508c89010cdeefec8e1fd4557107a7
+    [authority]   X25519 key (public): ad586c494b366b7e3b9a83d4634118633e3796e89daaad9c7e8100b0c2c7fe59
+2026-12-27T21:03:13Z  [authority] npm run authority -- init --label Example Court (testnet fiction): exit 0 after 19.9 s
+2026-12-27T21:03:37Z    [issuer] auditor registry deployed: CCVHXCZVQRBHNPG52ITDVEF7P2WWE27EK252E5HDSS5RWWUABSFVQUYN: https://stellar.expert/explorer/testnet/tx/451b5baa510f29594d7d802d175fe038c74fbedff1d669625815f90ce47a3f8a
+2026-12-27T21:03:43Z    [issuer] confidential token deployed: CB6FOAY6SF6YEJ23Q4FQESPZH27BB7WHS4KTXKMPAZEYYX6MANGJKPFH: https://stellar.expert/explorer/testnet/tx/c65a29d9be0016256dcc43e4b7dc02b57da898df85bfcf27c9473df57655c30b
+2026-12-27T21:03:47Z    [issuer] auditor id 0 registered, before the guardians: https://stellar.expert/explorer/testnet/tx/c0be9ff27704f217741c924608b03f3cd60e87cd3eb8c2b69b42a4854a4e52de
+2026-12-27T21:03:53Z    [issuer] the instance deployed: CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3: https://stellar.expert/explorer/testnet/tx/761378dc92c9f9214f0dea0355a9505db43b760c575cfa13c8ce247b9640d392
+2026-12-27T21:03:57Z    [issuer] the instance is a manager of the registry: https://stellar.expert/explorer/testnet/tx/3c9bb62d29d06dc8bb59981d4dc06e2a5995b321cf05f19f67de216c40a1d93c
+2026-12-27T21:03:57Z  [g1] npm run guardian -- next --wait 15m
+2026-12-27T21:03:57Z  [g2] npm run guardian -- next --wait 15m
+2026-12-27T21:03:57Z  [g3] npm run guardian -- next --wait 15m
+    [g2] DKG round 1 posted: commitments and proof of knowledge.
+    [g2]   https://stellar.expert/explorer/testnet/tx/8db184fa8831037f988ff939815d2cc3f3292fd247c7dcffca80e5ca3fc31f0d
+    [g2] waiting for other guardians (DKG round 1, commitments)
+    [g3] DKG round 1 posted: commitments and proof of knowledge.
+    [g3]   https://stellar.expert/explorer/testnet/tx/38dcf2f8e7fec02e897eda26520f3ae67af175a17327b9057775d9606c9f3b0d
+    [g3] waiting for other guardians (DKG round 1, commitments)
+    [g1] DKG round 1 posted: commitments and proof of knowledge.
+    [g1]   https://stellar.expert/explorer/testnet/tx/2f792343d83fe45c82ee798f25312dce82374cc6b37ac255d134587ac83aaf7a
+    [g1] DKG round 2 posted: sealed shares for the other two guardians.
+    [g1]   https://stellar.expert/explorer/testnet/tx/565ef0ba1211289f288ee5744708944c6dfb448edd17f4196d8b02e997cfa944
+    [g1] waiting for other guardians (DKG round 2, sealed shares)
+    [g2] DKG round 2 posted: sealed shares for the other two guardians.
+    [g2]   https://stellar.expert/explorer/testnet/tx/80d2209ea4f2d84724436d1612321dd3716d4c8e34e382ffa41b5a96359a3077
+    [g2] waiting for other guardians (DKG round 2, sealed shares)
+    [g3] DKG round 2 posted: sealed shares for the other two guardians.
+    [g3]   https://stellar.expert/explorer/testnet/tx/bb4bf67448031c59c740058149f1e5d45b82fa8de33a4dfa00b20d4433cb8732
+    [g3] Shares received, checked against the commitments, and confirmed.
+    [g3]   https://stellar.expert/explorer/testnet/tx/66d6b65395d2dc470c9a19e17f1473c43b912fd7667f5c6434242eb5d48670dc
+    [g3] waiting for other guardians (DKG confirmations)
+    [g1] Shares received, checked against the commitments, and confirmed.
+    [g1]   https://stellar.expert/explorer/testnet/tx/34bf06fbc4b949b72a52c8061b8d8abfdb2c16219bca3cc51e287ab329b2e5ba
+    [g1] waiting for other guardians (DKG confirmations)
+    [g3] group key created: 237d2385...d16cc7d4
+    [g3]   https://stellar.expert/explorer/testnet/tx/4718d9d6451de9a4815460ca8eb56888519565a65172da95044742b47172ec2b
+    [g2] Shares received, checked against the commitments, and confirmed.
+    [g2]   https://stellar.expert/explorer/testnet/tx/4718d9d6451de9a4815460ca8eb56888519565a65172da95044742b47172ec2b
+    [g2] group key created: 237d2385...d16cc7d4
+    [g2]   https://stellar.expert/explorer/testnet/tx/4718d9d6451de9a4815460ca8eb56888519565a65172da95044742b47172ec2b
+    [g1] group key created: 237d2385...d16cc7d4
+    [g1]   https://stellar.expert/explorer/testnet/tx/4718d9d6451de9a4815460ca8eb56888519565a65172da95044742b47172ec2b
+    [g3] nothing to do now. Run the same command when the operator says so.
+2026-12-27T21:05:06Z  [g3] npm run guardian -- next --wait 15m: exit 0 after 69.3 s
+    [g2] nothing to do now. Run the same command when the operator says so.
+2026-12-27T21:05:07Z  [g2] npm run guardian -- next --wait 15m: exit 0 after 70.9 s
+    [g1] nothing to do now. Run the same command when the operator says so.
+2026-12-27T21:05:09Z  [g1] npm run guardian -- next --wait 15m: exit 0 after 72.7 s
+2026-12-27T21:05:10Z  [authority] npm run authority -- register --record
+    [authority] propose_authority: proof of possession checked on chain
+    [authority]   https://stellar.expert/explorer/testnet/tx/051c60b7e03722f290d6c0be575ca5ece19789b727b9deb3eec14786b1ea2b97
+    [authority] label recorded in ~\AppData\Local\Temp\w19-run1\instance.json
+2026-12-27T21:05:17Z  [authority] npm run authority -- register --record: exit 0 after 7 s
+2026-12-27T21:05:22Z    [alice] registered under auditor id 0: https://stellar.expert/explorer/testnet/tx/a468d908855b4cf7526d6168aa788b41173ea1106918a632ca8edab9051be7c6
+2026-12-27T21:05:23Z    [bob] registered under auditor id 0: https://stellar.expert/explorer/testnet/tx/e1a67eaee402855315c7ad2025152f2b07a3f3c0a66f93e0490818d7ac8ea2e6
+2026-12-27T21:05:27Z    [alice] deposit: https://stellar.expert/explorer/testnet/tx/35ead9380975f303eb1395af3a1542ddb17f59bc0b1469e2b295f0d8c65e32a5
+2026-12-27T21:05:27Z    [bob] deposit: https://stellar.expert/explorer/testnet/tx/824b6fff389ebc735685495824bef8f0392de401e5bc26307387537f45cd05cd
+2026-12-27T21:05:32Z    [alice] merge: https://stellar.expert/explorer/testnet/tx/eb8695ad19d522f5c2cc4f1da90a7752cfc053938f7ea963d2845bc1d8c7a1f8
+2026-12-27T21:05:32Z    [bob] merge: https://stellar.expert/explorer/testnet/tx/7887ac094f94d4588822fdd46c9ba0f3b37dfbec8f14b973bf3b7ff3fb1db6ae
+2026-12-27T21:05:43Z    [alice] confidential transfer 1 to bob: https://stellar.expert/explorer/testnet/tx/97b2956a411aa641e239cbaa7ecf4e95c047245e0fe0406adab7419d0895a956
+2026-12-27T21:05:53Z    [alice] confidential transfer 2 to bob: https://stellar.expert/explorer/testnet/tx/6b8aabdf3340aeb306f734a14b8069e96a199603bf372dd742c6a6d19f73a3bb
+2026-12-27T21:06:02Z    [alice] confidential transfer 3 to bob, which no warrant names: https://stellar.expert/explorer/testnet/tx/9462294dc8b5b6d806ead492eab73af15e578e19496a4e91c3ccb6f888f1f280
+2026-12-27T21:06:02Z  [authority] npm run authority -- open --tx 97b2956a411aa641e239cbaa7ecf4e95c047245e0fe0406adab7419d0895a956 --tx 6b8aabdf3340aeb306f734a14b8069e96a199603bf372dd742c6a6d19f73a3bb --legal-file ~\AppData\Local\Temp\w19-run1\order.txt --notice 840s --expires 780s --record
+    [authority] checked warrant: the contract verifies each guardian's part when it is posted (eight transactions per guardian, whatever the number of transfers)
+    [authority] warrant 1 opened: 2 event(s), scope_hash 99d2cd49b0410c1dbd69131a4eb2448db65d0dde7e968ba0fa0dde4b16bdd022, legal basis commitment 1a21bcce86e43bfd7ba95723cb18a4876b2e3143fe504db6aeb799057f1159dd
+    [authority]   notice at 2026-12-27T21:20:00.000Z, request expires 2026-12-27T21:19:00.000Z
+    [authority]   https://stellar.expert/explorer/testnet/tx/3e4768eee49fb3049dc9da7a45190b9afa8d631f0e467a5a3130240e299de63f
+    [authority] legal basis sealed to each guardian and filed in ~\AppData\Local\Temp\w19-run1\instance.json: its commitment and the sealed copies, not the text (public only at the notice date)
+2026-12-27T21:06:12Z  [authority] npm run authority -- open --tx 97b2956a411aa641e239cbaa7ecf4e95c047245e0fe0406adab7419d0895a956 --tx 6b8aabdf3340aeb306f734a14b8069e96a199603bf372dd742c6a6d19f73a3bb --legal-file ~\AppData\Local\Temp\w19-run1\order.txt --notice 840s --expires 780s --record: exit 0 after 9.4 s
+2026-12-27T21:06:17Z    [authority] warrant 2 opened: its blinded point 0 stands for transfer 3, which its scope does not name: https://stellar.expert/explorer/testnet/tx/959d1c5b5f2546d38b621f190f55ea04979596b04f0b5c252b3b1f25f54feff6
+2026-12-27T21:06:17Z  [g1] npm run guardian -- review 2
+    [g1] Warrant 2 (state Open)
+    [g1]   authority:     Example Court (testnet fiction) GDYKK77ZOI5DEQNEH4ULXBF7ICBURPKSBXEHYYUCB3G2SV5YZD2ZQKIO
+    [g1]   legal basis:   sha256 72402312349ba52825613e245f3e3feaf747c083d7de9a16050c16cdfa3385a6
+    [g1]                  "Example Court (testnet fiction), order 0201/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order."
+    [g1]                  (sealed: opened with your key; public only at the notice date)
+    [g1]   scope:         1 transfer(s)
+    [g1]   opening shows: for each transfer, the amount and the sender's balance right after it
+    [g1]   expires:       2026-12-27 21:19:10 UTC (13 min)
+    [g1]   notice date:   2026-12-27 21:20:10 UTC (14 min)
+    [g1]   sunset:        none
+    [g1]   votes:         approvals [], rejections []
+    [g1]   Automatic checks:
+    [g1]     ok     token CB6FOA...KPFH on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXC...QUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    [g1]     ok     sealed scope opens with your key and matches scope_hash 5418037b...2f7132
+    [g1]     FAIL   blinded points: 1 of 8 do NOT match the sealed scope: a part for them would open something this warrant does not name. Reject it
+    [g1]     ok     event 97b2956a411a...#0: R_e matches the transfer on chain (ledger 6476376, from GD35FV... to GAILRR...)
+    [g1]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [g1]     ok     authority registered with a proof of possession of its key 12dbd350...7107a7, checked on chain; pending: no guardian has endorsed it yet
+    [g1]     ok     the name "Example Court (testnet fiction)", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
+    [g1]     ok     the text of the legal basis opens with your key and matches its commitment on chain 72402312...3385a6; it stays sealed until the notice date
+    [g1]     ok     dates: the request is still open and expires before the notice date
+    [g1]     ok     your share for key epoch 1 is on this computer
+    [g1]     note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court (testnet fiction)". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
+    [g1]   Some check FAILED. Recommendation: reject. Send this output to the operator before deciding.
+2026-12-27T21:06:22Z  [g1] npm run guardian -- review 2: exit 2 after 5 s
+2026-12-27T21:06:22Z  [g1] npm run guardian -- approve 2 --confirm 00000000
+    [g1] Warrant 2 (state Open)
+    [g1]   authority:     Example Court (testnet fiction) GDYKK77ZOI5DEQNEH4ULXBF7ICBURPKSBXEHYYUCB3G2SV5YZD2ZQKIO
+    [g1]   legal basis:   sha256 72402312349ba52825613e245f3e3feaf747c083d7de9a16050c16cdfa3385a6
+    [g1]                  "Example Court (testnet fiction), order 0201/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order."
+    [g1]                  (sealed: opened with your key; public only at the notice date)
+    [g1]   scope:         1 transfer(s)
+    [g1]   opening shows: for each transfer, the amount and the sender's balance right after it
+    [g1]   expires:       2026-12-27 21:19:10 UTC (13 min)
+    [g1]   notice date:   2026-12-27 21:20:10 UTC (14 min)
+    [g1]   sunset:        none
+    [g1]   votes:         approvals [], rejections []
+    [g1]   Automatic checks:
+    [g1]     ok     token CB6FOA...KPFH on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXC...QUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    [g1]     ok     sealed scope opens with your key and matches scope_hash 5418037b...2f7132
+    [g1]     FAIL   blinded points: 1 of 8 do NOT match the sealed scope: a part for them would open something this warrant does not name. Reject it
+    [g1]     ok     event 97b2956a411a...#0: R_e matches the transfer on chain (ledger 6476376, from GD35FV... to GAILRR...)
+    [g1]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [g1]     ok     authority registered with a proof of possession of its key 12dbd350...7107a7, checked on chain; pending: no guardian has endorsed it yet
+    [g1]     ok     the name "Example Court (testnet fiction)", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
+    [g1]     ok     the text of the legal basis opens with your key and matches its commitment on chain 72402312...3385a6; it stays sealed until the notice date
+    [g1]     ok     dates: the request is still open and expires before the notice date
+    [g1]     ok     your share for key epoch 1 is on this computer
+    [g1]     note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court (testnet fiction)". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
+    [g1] error: refusing to approve warrant 2: 1 automatic check(s) failed (see review 2). The recommendation is to reject it.
+    [g1] Send this output to the operator (nothing from ~/.warrant). Running the command again is safe: it resumes.
+2026-12-27T21:06:27Z  [g1] npm run guardian -- approve 2 --confirm 00000000: exit 1 after 4.9 s
+2026-12-27T21:06:27Z  [g1] npm run guardian -- reject 2
+2026-12-27T21:06:27Z  [g2] npm run guardian -- reject 2
+    [g1] Rejection of warrant 2 recorded.
+    [g1]   https://stellar.expert/explorer/testnet/tx/ff6ccf598f5a0d67254478afe436fb1171be8850fe6f837c94d0f0f95b649c4a
+2026-12-27T21:06:32Z  [g1] npm run guardian -- reject 2: exit 0 after 5 s
+    [g2] Rejection of warrant 2 recorded.
+    [g2]   https://stellar.expert/explorer/testnet/tx/221b3329ee33faee43dc089f0041f9912bfe9ef2109cf789a70861f533d3c955
+2026-12-27T21:06:37Z  [g2] npm run guardian -- reject 2: exit 0 after 10.2 s
+2026-12-27T21:06:38Z  [g1] npm run guardian -- review 1
+    [g1] Warrant 1 (state Open)
+    [g1]   authority:     Example Court (testnet fiction) GDYKK77ZOI5DEQNEH4ULXBF7ICBURPKSBXEHYYUCB3G2SV5YZD2ZQKIO
+    [g1]   legal basis:   sha256 1a21bcce86e43bfd7ba95723cb18a4876b2e3143fe504db6aeb799057f1159dd
+    [g1]                  "Example Court (testnet fiction), order 0201/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order."
+    [g1]                  (sealed: opened with your key; public only at the notice date)
+    [g1]   scope:         2 transfer(s)
+    [g1]   opening shows: for each transfer, the amount and the sender's balance right after it
+    [g1]   expires:       2026-12-27 21:19:00 UTC (12 min)
+    [g1]   notice date:   2026-12-27 21:20:00 UTC (13 min)
+    [g1]   sunset:        none
+    [g1]   votes:         approvals [], rejections []
+    [g1]   Automatic checks:
+    [g1]     ok     token CB6FOA...KPFH on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXC...QUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    [g1]     ok     sealed scope opens with your key and matches scope_hash 99d2cd49...bdd022
+    [g1]     ok     blinded points: the 8 the authority published are the ones of this scope; the contract checks your part against them when you deliver
+    [g1]     ok     event 97b2956a411a...#0: R_e matches the transfer on chain (ledger 6476376, from GD35FV... to GAILRR...)
+    [g1]     ok     event 6b8aabdf3340...#0: R_e matches the transfer on chain (ledger 6476378, from GD35FV... to GAILRR...)
+    [g1]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [g1]     ok     authority registered with a proof of possession of its key 12dbd350...7107a7, checked on chain; pending: no guardian has endorsed it yet
+    [g1]     ok     the name "Example Court (testnet fiction)", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
+    [g1]     ok     the text of the legal basis opens with your key and matches its commitment on chain 1a21bcce...1159dd; it stays sealed until the notice date
+    [g1]     ok     dates: the request is still open and expires before the notice date
+    [g1]     ok     your share for key epoch 1 is on this computer
+    [g1]     note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court (testnet fiction)". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
+    [g1] To approve this warrant after reading this screen, run: npm run guardian -- approve 1 --confirm 4a725fe5 (the code changes if the warrant does)
+2026-12-27T21:06:44Z  [g1] npm run guardian -- review 1: exit 0 after 6 s
+2026-12-27T21:06:44Z  [g2] npm run guardian -- review 1
+    [g2] Warrant 1 (state Open)
+    [g2]   authority:     Example Court (testnet fiction) GDYKK77ZOI5DEQNEH4ULXBF7ICBURPKSBXEHYYUCB3G2SV5YZD2ZQKIO
+    [g2]   legal basis:   sha256 1a21bcce86e43bfd7ba95723cb18a4876b2e3143fe504db6aeb799057f1159dd
+    [g2]                  "Example Court (testnet fiction), order 0201/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order."
+    [g2]                  (sealed: opened with your key; public only at the notice date)
+    [g2]   scope:         2 transfer(s)
+    [g2]   opening shows: for each transfer, the amount and the sender's balance right after it
+    [g2]   expires:       2026-12-27 21:19:00 UTC (12 min)
+    [g2]   notice date:   2026-12-27 21:20:00 UTC (13 min)
+    [g2]   sunset:        none
+    [g2]   votes:         approvals [], rejections []
+    [g2]   Automatic checks:
+    [g2]     ok     token CB6FOA...KPFH on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXC...QUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    [g2]     ok     sealed scope opens with your key and matches scope_hash 99d2cd49...bdd022
+    [g2]     ok     blinded points: the 8 the authority published are the ones of this scope; the contract checks your part against them when you deliver
+    [g2]     ok     event 97b2956a411a...#0: R_e matches the transfer on chain (ledger 6476376, from GD35FV... to GAILRR...)
+    [g2]     ok     event 6b8aabdf3340...#0: R_e matches the transfer on chain (ledger 6476378, from GD35FV... to GAILRR...)
+    [g2]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [g2]     ok     authority registered with a proof of possession of its key 12dbd350...7107a7, checked on chain; pending: no guardian has endorsed it yet
+    [g2]     ok     the name "Example Court (testnet fiction)", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
+    [g2]     ok     the text of the legal basis opens with your key and matches its commitment on chain 1a21bcce...1159dd; it stays sealed until the notice date
+    [g2]     ok     dates: the request is still open and expires before the notice date
+    [g2]     ok     your share for key epoch 1 is on this computer
+    [g2]     note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court (testnet fiction)". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
+    [g2] To approve this warrant after reading this screen, run: npm run guardian -- approve 1 --confirm 4a725fe5 (the code changes if the warrant does)
+2026-12-27T21:06:50Z  [g2] npm run guardian -- review 1: exit 0 after 5.9 s
+2026-12-27T21:06:50Z  [g1] npm run guardian -- approve 1 --wait 5m --confirm 4a725fe5
+2026-12-27T21:06:50Z  [g2] npm run guardian -- approve 1 --wait 5m --confirm 4a725fe5
+    [g2] Warrant 1 (state Open)
+    [g2]   authority:     Example Court (testnet fiction) GDYKK77ZOI5DEQNEH4ULXBF7ICBURPKSBXEHYYUCB3G2SV5YZD2ZQKIO
+    [g2]   legal basis:   sha256 1a21bcce86e43bfd7ba95723cb18a4876b2e3143fe504db6aeb799057f1159dd
+    [g2]                  "Example Court (testnet fiction), order 0201/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order."
+    [g2]                  (sealed: opened with your key; public only at the notice date)
+    [g2]   scope:         2 transfer(s)
+    [g2]   opening shows: for each transfer, the amount and the sender's balance right after it
+    [g2]   expires:       2026-12-27 21:19:00 UTC (12 min)
+    [g2]   notice date:   2026-12-27 21:20:00 UTC (13 min)
+    [g2]   sunset:        none
+    [g2]   votes:         approvals [], rejections []
+    [g2]   Automatic checks:
+    [g2]     ok     token CB6FOA...KPFH on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXC...QUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    [g2]     ok     sealed scope opens with your key and matches scope_hash 99d2cd49...bdd022
+    [g2]     ok     blinded points: the 8 the authority published are the ones of this scope; the contract checks your part against them when you deliver
+    [g2]     ok     event 97b2956a411a...#0: R_e matches the transfer on chain (ledger 6476376, from GD35FV... to GAILRR...)
+    [g2]     ok     event 6b8aabdf3340...#0: R_e matches the transfer on chain (ledger 6476378, from GD35FV... to GAILRR...)
+    [g2]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [g2]     ok     authority registered with a proof of possession of its key 12dbd350...7107a7, checked on chain; pending: no guardian has endorsed it yet
+    [g2]     ok     the name "Example Court (testnet fiction)", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
+    [g2]     ok     the text of the legal basis opens with your key and matches its commitment on chain 1a21bcce...1159dd; it stays sealed until the notice date
+    [g2]     ok     dates: the request is still open and expires before the notice date
+    [g2]     ok     your share for key epoch 1 is on this computer
+    [g2]     note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court (testnet fiction)". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
+    [g1] Warrant 1 (state Open)
+    [g1]   authority:     Example Court (testnet fiction) GDYKK77ZOI5DEQNEH4ULXBF7ICBURPKSBXEHYYUCB3G2SV5YZD2ZQKIO
+    [g1]   legal basis:   sha256 1a21bcce86e43bfd7ba95723cb18a4876b2e3143fe504db6aeb799057f1159dd
+    [g1]                  "Example Court (testnet fiction), order 0201/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order."
+    [g1]                  (sealed: opened with your key; public only at the notice date)
+    [g1]   scope:         2 transfer(s)
+    [g1]   opening shows: for each transfer, the amount and the sender's balance right after it
+    [g1]   expires:       2026-12-27 21:19:00 UTC (12 min)
+    [g1]   notice date:   2026-12-27 21:20:00 UTC (13 min)
+    [g1]   sunset:        none
+    [g1]   votes:         approvals [], rejections []
+    [g1]   Automatic checks:
+    [g1]     ok     token CB6FOA...KPFH on chain: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXC...QUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role; the instance file's registry and auditor id 0 match the contract's config
+    [g1]     ok     sealed scope opens with your key and matches scope_hash 99d2cd49...bdd022
+    [g1]     ok     blinded points: the 8 the authority published are the ones of this scope; the contract checks your part against them when you deliver
+    [g1]     ok     event 97b2956a411a...#0: R_e matches the transfer on chain (ledger 6476376, from GD35FV... to GAILRR...)
+    [g1]     ok     event 6b8aabdf3340...#0: R_e matches the transfer on chain (ledger 6476378, from GD35FV... to GAILRR...)
+    [g1]     ok     seal: no sunset requested; scope and bundles are sealed to the 3 guardians and the authority
+    [g1]     ok     authority registered with a proof of possession of its key 12dbd350...7107a7, checked on chain; pending: no guardian has endorsed it yet
+    [g1]     ok     the name "Example Court (testnet fiction)", as the authority itself declared it, matches its hash on chain (this checks the spelling, not who the authority is)
+    [g1]     ok     the text of the legal basis opens with your key and matches its commitment on chain 1a21bcce...1159dd; it stays sealed until the notice date
+    [g1]     ok     dates: the request is still open and expires before the notice date
+    [g1]     ok     your share for key epoch 1 is on this computer
+    [g1]     note   the authority is still pending: approving this warrant also endorses it on chain, as your statement that this account is "Example Court (testnet fiction)". That name is the one the authority itself declared; nothing here checks who it is: confirm it through a channel of your own
+    [g2] Authority of warrant 1 endorsed (its first warrant).
+    [g2]   https://stellar.expert/explorer/testnet/tx/3215d0101b5cf9604efb0d544332ec10ae6fcc65c0a104a19ef4e193da6a5bb1
+    [g2] Approval of warrant 1 recorded.
+    [g2]   https://stellar.expert/explorer/testnet/tx/2af70d68ce3f0c37c2a089cbaf2ba105de52cfdc46999331815fc811c78ffa33
+    [g1] Authority of warrant 1 endorsed (its first warrant).
+    [g1]   https://stellar.expert/explorer/testnet/tx/4c815cdf4fcd243e1c921eb7dc60554fd7b39feafe49d41d43ac14d323760a5b
+    [g2] warrant 1: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver.
+    [g1] Approval of warrant 1 recorded.
+    [g1]   https://stellar.expert/explorer/testnet/tx/2c4718adfc7a880d7e402b77ad111ecf7c473899413c49be96ebc1da355e3b11
+    [g1] Warrant 1: part 1 of 8 checked and accepted by the contract.
+    [g1]   https://stellar.expert/explorer/testnet/tx/7bbdfdde33d623d90bc63565c4ca8e861401b72bf3b67eae6bb23feb05f3b0f9
+    [g1] Warrant 1: part 2 of 8 checked and accepted by the contract.
+    [g1]   https://stellar.expert/explorer/testnet/tx/9e7fa1db704ab00179b3e257af049e56e64e71dc058c7b0bf47e0a90e627ecd8
+    [g2] Warrant 1: part 1 of 8 checked and accepted by the contract.
+    [g2]   https://stellar.expert/explorer/testnet/tx/88166dbae265d645cd7b89c374c6cac5757752178c823f03c84a7eccf052cfc0
+    [g2] Warrant 1: part 2 of 8 checked and accepted by the contract.
+    [g2]   https://stellar.expert/explorer/testnet/tx/b3dccd8a282ab824da21fd3cc518b6ac173cca2f0109a77cabda175c55bab674
+    [g1] Warrant 1: part 3 of 8 checked and accepted by the contract.
+    [g1]   https://stellar.expert/explorer/testnet/tx/7738ee69fe723ffa8dad9483b1d7bc84a2af76e818a4a6658f567d1fb456cecf
+    [g1] Warrant 1: part 4 of 8 checked and accepted by the contract.
+    [g1]   https://stellar.expert/explorer/testnet/tx/bfb92857d3359b5fa438c20afac49c3cdeb1821ab0d16b61d0dda812589172b3
+    [g2] Warrant 1: part 3 of 8 checked and accepted by the contract.
+    [g2]   https://stellar.expert/explorer/testnet/tx/f29c82ce0d391adfd4f30c5fefa0d2ce8fdfe66356b3b4b39886a67cb0b17f29
+2026-12-27T21:07:33Z  [g2] npm run guardian -- approve 1 --wait 5m --confirm 4a725fe5: killed (SIGTERM) after 43.2 s
+    [g1] Warrant 1: part 5 of 8 checked and accepted by the contract.
+    [g1]   https://stellar.expert/explorer/testnet/tx/c166c19364dc0a65dd8b27b91a7a994dec3f2cf66393c67d081fc38bf835047f
+    [g1] Warrant 1: part 6 of 8 checked and accepted by the contract.
+    [g1]   https://stellar.expert/explorer/testnet/tx/0e15d4aa4d83cb00fb4a27f3cc4ad0ba0dc18545854d7ed18e77146dc6c157cc
+    [g1] Warrant 1: part 7 of 8 checked and accepted by the contract.
+    [g1]   https://stellar.expert/explorer/testnet/tx/b762dbc99f5cf3acf583c4de131f4e4c3f660855809104098a42e67e6ea5d020
+    [g1] Warrant 1: part 8 of 8 checked and accepted by the contract.
+    [g1]   https://stellar.expert/explorer/testnet/tx/bdb01273af072acabcacb1587330e328b62d2b555c396ab08058b8d929d0cf62
+    [g1] delivery recorded: warrant 1
+    [g1]   https://stellar.expert/explorer/testnet/tx/bdb01273af072acabcacb1587330e328b62d2b555c396ab08058b8d929d0cf62
+2026-12-27T21:07:53Z  [g1] npm run guardian -- approve 1 --wait 5m --confirm 4a725fe5: exit 0 after 63.3 s
+2026-12-27T21:08:08Z  guardian 2 was stopped with 3 of 8 parts on chain
+2026-12-27T21:08:13Z  REFUSED on chain with ScopeNotRevealed (31): Before the notice date, someone asks the contract to compare a blinded point with the scope, which is still sealed. https://stellar.expert/explorer/testnet/tx/8b9876a06d4fe1b7c25733a25ca3b233d5c49d79a06a21ad2db61eb4d57f9c30
+2026-12-27T21:08:17Z  REFUSED on chain with BadProof (11): Guardian 2 posts its part with one bit of the proof changed. https://stellar.expert/explorer/testnet/tx/ff56581e8896a8a41df92cda01c222988f447b79f514a0dba33f59e293393b8f
+2026-12-27T21:08:23Z  REFUSED on chain with BadProof (11): Guardian 2 posts the part guardian 1 already posted for the same slot, proof included, as its own. https://stellar.expert/explorer/testnet/tx/3d0d4975d88bb014e8a9c9c4a41cae0416b9c31c322ecfa56e7b02d641158b49
+2026-12-27T21:08:27Z  REFUSED on chain with BadProof (11): Guardian 2 posts, for one slot, the right part of another slot. https://stellar.expert/explorer/testnet/tx/4d9ee37235fd2091f33adcc0563dba476ea5357ca70bae9b26b0524fe86a65e1
+2026-12-27T21:08:32Z  REFUSED on chain with BadProof (11): Guardian 2 posts a part made with a number of its choice instead of its share, with a proof that is right for that number. https://stellar.expert/explorer/testnet/tx/9ff1f4310d92e8679e3aa83b254cd71f28076bc86d687c88392a0b206a11dece
+2026-12-27T21:08:37Z  REFUSED on chain with AlreadyDelivered (10): Guardian 2 posts a second part for a slot the contract already accepted from it. https://stellar.expert/explorer/testnet/tx/b25e48be596260b67f767fd255c38397494c3864603614614f868c3fb864ba52
+2026-12-27T21:08:42Z  REFUSED on chain with NotApprover (9): Guardian 3, which did not approve the warrant, posts a right part. https://stellar.expert/explorer/testnet/tx/4a1ca8c1cb82a6865689f4a4fb81af6cc2058a349755acf1b1716aa02583bdf1
+2026-12-27T21:08:47Z  REFUSED on chain with CheckedWarrant (79): Guardian 2 commits to a sealed bundle, which nobody could check, instead of posting its parts. https://stellar.expert/explorer/testnet/tx/064333656204eabcb0fe5155aef0e860af427c6af699172f9386ca43af4a6292
+2026-12-27T21:08:47Z  [g2] npm run guardian -- next
+    [g2] Warrant 1: part 4 of 8 checked and accepted by the contract.
+    [g2]   https://stellar.expert/explorer/testnet/tx/40b274d2579d36ff8cc671d94f3a855fdf6065f9e9f19b26a59b79d3c62c4748
+    [g2] Warrant 1: part 5 of 8 checked and accepted by the contract.
+    [g2]   https://stellar.expert/explorer/testnet/tx/31fc52c6a9df4dccc41bde0de81e8bd53c08a9ad862522e9d00d00c691839708
+    [g2] Warrant 1: part 6 of 8 checked and accepted by the contract.
+    [g2]   https://stellar.expert/explorer/testnet/tx/537d77242340e5c09f447e4678120e5acccd15b8e14b9696beae59d7d4a123d6
+    [g2] Warrant 1: part 7 of 8 checked and accepted by the contract.
+    [g2]   https://stellar.expert/explorer/testnet/tx/2b9df0bf318dab0cd3c37634d2f094570e2d1583f37cd95c92042a5f9124f4f4
+    [g2] Warrant 1: part 8 of 8 checked and accepted by the contract.
+    [g2]   https://stellar.expert/explorer/testnet/tx/862afaee7d3abafeaed4886a1f6b5ceca1bd3c26c2c734d96453c2d5f1ac1fbf
+    [g2] delivery recorded: warrant 1
+    [g2]   https://stellar.expert/explorer/testnet/tx/862afaee7d3abafeaed4886a1f6b5ceca1bd3c26c2c734d96453c2d5f1ac1fbf
+    [g2] the trail of warrant 1 can be published from 2026-12-27 21:20:00 UTC. Run npm run guardian -- next after that.
+2026-12-27T21:09:25Z  [g2] npm run guardian -- next: exit 0 after 37.9 s
+2026-12-27T21:09:26Z  [authority] npm run authority -- result 1
+    [authority] guardian 2: 2 item(s), proofs valid
+    [authority] guardian 1: 2 item(s), proofs valid
+    [authority] OPENED transfer 97b2956a411aa641e239cbaa7ecf4e95c047245e0fe0406adab7419d0895a956 event 0: amount 125000000 stroops (12.5 XLM), guardians 1 and 2
+    [authority]   C_transfer check OK, channels agree true
+    [authority]   https://stellar.expert/explorer/testnet/tx/97b2956a411aa641e239cbaa7ecf4e95c047245e0fe0406adab7419d0895a956
+    [authority] OPENED transfer 6b8aabdf3340aeb306f734a14b8069e96a199603bf372dd742c6a6d19f73a3bb event 0: amount 72500000 stroops (7.25 XLM), guardians 1 and 2
+    [authority]   C_transfer check OK, channels agree true
+    [authority]   https://stellar.expert/explorer/testnet/tx/6b8aabdf3340aeb306f734a14b8069e96a199603bf372dd742c6a6d19f73a3bb
+    [authority] result saved to ~\AppData\Local\Temp\w19-run1\authority\results\CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3-1.json (mode 600)
+2026-12-27T21:09:31Z  [authority] npm run authority -- result 1: exit 0 after 5 s
+2026-12-27T21:09:35Z  waiting 641 s for the notice date of both warrants
+2026-12-27T21:20:20Z  [authority] npm run authority -- publish 1 --record
+    [authority]   https://stellar.expert/explorer/testnet/tx/c7df29f53fbbdd09739c5aa9d754a3527a73cbca8810d75582be86c665f633cd
+    [authority] trail of warrant 1: 1 transaction(s)
+    [authority] legal basis 1a21bcce...: "Example Court (testnet fiction), order 0201/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order." (text and salt open the commitment on chain)
+    [authority] order text(s) published in ~\AppData\Local\Temp\w19-run1\instance.json: anyone checks them against the commitments on chain (npm run verify)
+2026-12-27T21:20:32Z  [authority] npm run authority -- publish 1 --record: exit 0 after 11.6 s
+2026-12-27T21:20:38Z    [authority] scope of warrant 2 revealed (rejected, revealed for its false point): https://stellar.expert/explorer/testnet/tx/e726ef0858514610cc4cec7f56d5e6ee9db2874a063ec0fe528fbdb005c8d7fa
+2026-12-27T21:20:42Z    [outsider] challenge_point, warrant 1, slot 0: the point is the scope's: https://stellar.expert/explorer/testnet/tx/92de71cc72a3b5601ff3a381568d534f99b4587f705dc015aeb6c311aa88997a
+2026-12-27T21:20:47Z    [outsider] challenge_point, warrant 1, slot 7: the point is the scope's: https://stellar.expert/explorer/testnet/tx/1dcaecb39c7feb7a902890e6cb4c91a844ffa903330e1a3e3e1b8ca0410fa056
+2026-12-27T21:20:53Z    [outsider] challenge_point, warrant 2, slot 0: NOT the scope's point, recorded: https://stellar.expert/explorer/testnet/tx/3786d3f62fb7933adfb1539035a850ad2a11639cf0808bd88da2a52fca01042c
+2026-12-27T21:20:57Z    [outsider] challenge_point, warrant 2, slot 1: the point is the scope's: https://stellar.expert/explorer/testnet/tx/b5a36b0e67a1a7894eebd69fd776a2257c34b7e0bc1af6d9aa79d1fa5a941558
+2026-12-27T21:21:07Z  [anyone] npm run verify -- --instance ~\AppData\Local\Temp\w19-run1\instance.json
+    [anyone] Warrant verifier (read-only: testnet RPC, signs nothing)
+    [anyone] instance CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3 (~\AppData\Local\Temp\w19-run1\instance.json), ledger 6476561 at 2026-12-27T21:21:05.000Z
+    [anyone]   https://stellar.expert/explorer/testnet/contract/CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3
+    [anyone] 
+    [anyone] Setup: guardians, key creation, registry
+    [anyone]   ok   3 distinct guardians: 1 GBUMIENN...OCGQ4M (checked run guardian 1), 2 GD73RRWS...TQOKPE (checked run guardian 2), 3 GC5LI5LY...E2IERO (checked run guardian 3)
+    [anyone]   ok   token CB6FOAY6...GJKPFH: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXCZV...FVQUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
+    [anyone]   ok   the instance runs wasm afdc8a3f...70845b, a pinned build of deployments/warrant-wasm.json (warrant-dec27, built from commit 2e6e5ae of this repository)
+    [anyone]   ok   DKG epoch 1 confirmed by guardians [3,1,2]
+    [anyone]   ok   dealer 1: proof of knowledge of a_10 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 2: proof of knowledge of a_20 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 3: proof of knowledge of a_30 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   group key K = A_10 + A_20 + A_30 = 237d2385...6cc7d4, equal to the contract's group_key()
+    [anyone]   ok   K_1 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_2 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_3 recomputed from the commitments equals the contract's
+    [anyone]   ok   registry get_key(0) == K: every new transfer under auditor id 0 is encrypted to the quorum; registry and auditor id read from the contract's config()
+    [anyone]   info Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled.
+    [anyone] 
+    [anyone] Warrant 1
+    [anyone]   info warrant 1: authority Example Court (testnet fiction), legal basis commitment 1a21bcce...1159dd, opened 2026-12-27T21:06:10Z, expires 2026-12-27T21:19:00Z, notice 2026-12-27T21:20:00Z
+    [anyone]   ok   authority registered with a proof of possession of its key 12dbd350...7107a7 (checked on chain at registration), state Active
+    [anyone]   ok   legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (1a21bcce...1159dd)
+    [anyone]   ok   state Published, recomputed from the record and the ledger clock
+    [anyone]   ok   votes: approvals [2,1], rejections [], decision Approved (2 of 3 needed)
+    [anyone]   ok   checked warrant: its 8 blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names
+    [anyone]   ok   guardian 2 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_2, the blinded point and the authority's key
+    [anyone]   ok   guardian 1 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_1, the blinded point and the authority's key
+    [anyone]   ok   revealed scope (2 event(s)) hashes to the scope_hash committed when the warrant was opened
+    [anyone]   ok   revealed at 2026-12-27T21:20:30Z, not before the notice date
+    [anyone]   ok   event 97b2956a...95a956#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   event 6b8aabdf...73a3bb#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   the 8 blinded points, recomputed here from the revealed salt and scope, are the published ones: 2 for the transfers named, 6 that stand for none
+    [anyone]   ok   violations recomputed here equal the contract's: none
+    [anyone]   ok   trail published: scope revealed; every part was checked by the contract when it was posted, and the blinded points can be recomputed by anyone
+    [anyone] 
+    [anyone] Warrant 2
+    [anyone]   info warrant 2: authority Example Court (testnet fiction), legal basis commitment 72402312...3385a6, opened 2026-12-27T21:06:15Z, expires 2026-12-27T21:19:10Z, notice 2026-12-27T21:20:10Z
+    [anyone]   ok   authority registered with a proof of possession of its key 12dbd350...7107a7 (checked on chain at registration), state Active
+    [anyone]   ok   legal basis: stays sealed, as it should: warrant 2 was rejected; only its salted commitment 72402312...3385a6 is public, and the authority keeps its own sealed copy to show it to whoever must check it
+    [anyone]   ok   state Rejected, recomputed from the record and the ledger clock
+    [anyone]   ok   votes: approvals [], rejections [1,2], decision Rejected (2 of 3 needed)
+    [anyone]   ok   checked warrant: its 8 blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names
+    [anyone]   WARN VIOLATION of the authority: blinded point 0 is not the one the revealed scope and salt give, recorded by the contract; no guardian gave a part for it
+    [anyone] 
+    [anyone] 32 facts checked: 31 ok, 1 warnings (misbehaviour or lateness the contract recorded, or a superseded build), 0 failed
+2026-12-27T21:21:25Z  [anyone] npm run verify -- --instance ~\AppData\Local\Temp\w19-run1\instance.json: exit 0 after 18.4 s
+2026-12-27T21:21:25Z  [anyone] npm run verify -- --instance ~\AppData\Local\Temp\w19-run1\instance.json --evidence ~\AppData\Local\Temp\w19-run1\evidence.json
+    [anyone] Warrant verifier (read-only: testnet RPC, signs nothing)
+    [anyone] instance CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3 (~\AppData\Local\Temp\w19-run1\instance.json), ledger 6476564 at 2026-12-27T21:21:20.000Z
+    [anyone]   https://stellar.expert/explorer/testnet/contract/CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3
+    [anyone] 
+    [anyone] Setup: guardians, key creation, registry
+    [anyone]   ok   3 distinct guardians: 1 GBUMIENN...OCGQ4M (checked run guardian 1), 2 GD73RRWS...TQOKPE (checked run guardian 2), 3 GC5LI5LY...E2IERO (checked run guardian 3)
+    [anyone]   ok   token CB6FOAY6...GJKPFH: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXCZV...FVQUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
+    [anyone]   ok   the instance runs wasm afdc8a3f...70845b, a pinned build of deployments/warrant-wasm.json (warrant-dec27, built from commit 2e6e5ae of this repository)
+    [anyone]   ok   DKG epoch 1 confirmed by guardians [3,1,2]
+    [anyone]   ok   dealer 1: proof of knowledge of a_10 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 2: proof of knowledge of a_20 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 3: proof of knowledge of a_30 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   group key K = A_10 + A_20 + A_30 = 237d2385...6cc7d4, equal to the contract's group_key()
+    [anyone]   ok   K_1 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_2 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_3 recomputed from the commitments equals the contract's
+    [anyone]   ok   registry get_key(0) == K: every new transfer under auditor id 0 is encrypted to the quorum; registry and auditor id read from the contract's config()
+    [anyone]   info Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled.
+    [anyone] 
+    [anyone] Warrant 1
+    [anyone]   info warrant 1: authority Example Court (testnet fiction), legal basis commitment 1a21bcce...1159dd, opened 2026-12-27T21:06:10Z, expires 2026-12-27T21:19:00Z, notice 2026-12-27T21:20:00Z
+    [anyone]   ok   authority registered with a proof of possession of its key 12dbd350...7107a7 (checked on chain at registration), state Active
+    [anyone]   ok   legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (1a21bcce...1159dd)
+    [anyone]   ok   state Published, recomputed from the record and the ledger clock
+    [anyone]   ok   votes: approvals [2,1], rejections [], decision Approved (2 of 3 needed)
+    [anyone]   ok   checked warrant: its 8 blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names
+    [anyone]   ok   guardian 2 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_2, the blinded point and the authority's key
+    [anyone]   ok   guardian 1 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_1, the blinded point and the authority's key
+    [anyone]   ok   revealed scope (2 event(s)) hashes to the scope_hash committed when the warrant was opened
+    [anyone]   ok   revealed at 2026-12-27T21:20:30Z, not before the notice date
+    [anyone]   ok   event 97b2956a...95a956#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   event 6b8aabdf...73a3bb#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   the 8 blinded points, recomputed here from the revealed salt and scope, are the published ones: 2 for the transfers named, 6 that stand for none
+    [anyone]   ok   violations recomputed here equal the contract's: none
+    [anyone]   ok   trail published: scope revealed; every part was checked by the contract when it was posted, and the blinded points can be recomputed by anyone
+    [anyone] 
+    [anyone] Evidence ~\AppData\Local\Temp\w19-run1\evidence.json
+    [anyone]   instance CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3
+    [anyone]   this is not the reference instance named in reference/testnet.json (CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX): make sure it is the instance the court relied on
+    [anyone]   ok   warrant 1 was approved by guardians [2,1]
+    [anyone]   ok   amount 125000000 and r_transfer open C_transfer of event 97b2956a...95a956#0 (from the transaction's arguments on chain)
+    [anyone]   ok   opening combines the deliveries of guardians [1,2] (2 of 3 needed)
+    [anyone]   ok   guardian 1: approved, and the contract holds parts it accepted from it for this warrant
+    [anyone]   ok   guardian 2: approved, and the contract holds parts it accepted from it for this warrant
+    [anyone]   ok   event 97b2956a...95a956#0 is in the revealed scope of warrant 1
+    [anyone]   ok   guardian 1: its accepted part for this event verifies against the blinded point of slot 0 and is bound to warrant 1
+    [anyone]   ok   guardian 2: its accepted part for this event verifies against the blinded point of slot 0 and is bound to warrant 1
+    [anyone]   ok   the 8 blinded points, recomputed here from the revealed salt and scope, are the published ones: 2 for the transfers named, 6 that stand for none
+    [anyone]   verdict: ACCEPTED
+    [anyone] 
+    [anyone] 35 facts checked: 35 ok, 0 warnings (misbehaviour or lateness the contract recorded, or a superseded build), 0 failed
+2026-12-27T21:21:42Z  [anyone] npm run verify -- --instance ~\AppData\Local\Temp\w19-run1\instance.json --evidence ~\AppData\Local\Temp\w19-run1\evidence.json: exit 0 after 16.7 s
+2026-12-27T21:22:05Z  [anyone] npm run verify -- --snapshot ~\AppData\Local\Temp\w19-run1\checked-snapshot.json
+    [anyone] Warrant verifier (recorded snapshot, no network)
+    [anyone] instance CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3 as recorded at ledger 6476568 (2026-12-27T21:21:40.000Z)
+    [anyone] 
+    [anyone] Setup: guardians, key creation, registry
+    [anyone]   ok   3 distinct guardians: 1 GBUMIENN...OCGQ4M (checked run guardian 1), 2 GD73RRWS...TQOKPE (checked run guardian 2), 3 GC5LI5LY...E2IERO (checked run guardian 3)
+    [anyone]   ok   token CB6FOAY6...GJKPFH: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CCVHXCZV...FVQUYN and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
+    [anyone]   ok   the instance runs wasm afdc8a3f...70845b, a pinned build of deployments/warrant-wasm.json (warrant-dec27, built from commit 2e6e5ae of this repository)
+    [anyone]   ok   DKG epoch 1 confirmed by guardians [3,1,2]
+    [anyone]   ok   dealer 1: proof of knowledge of a_10 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 2: proof of knowledge of a_20 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 3: proof of knowledge of a_30 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   group key K = A_10 + A_20 + A_30 = 237d2385...6cc7d4, equal to the contract's group_key()
+    [anyone]   ok   K_1 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_2 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_3 recomputed from the commitments equals the contract's
+    [anyone]   ok   registry get_key(0) == K: every new transfer under auditor id 0 is encrypted to the quorum; registry and auditor id read from the contract's config()
+    [anyone]   info Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled.
+    [anyone] 
+    [anyone] Warrant 1
+    [anyone]   info warrant 1: authority Example Court (testnet fiction), legal basis commitment 1a21bcce...1159dd, opened 2026-12-27T21:06:10Z, expires 2026-12-27T21:19:00Z, notice 2026-12-27T21:20:00Z
+    [anyone]   ok   authority registered with a proof of possession of its key 12dbd350...7107a7 (checked on chain at registration), state Active
+    [anyone]   ok   legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (1a21bcce...1159dd)
+    [anyone]   ok   state Published, recomputed from the record and the ledger clock
+    [anyone]   ok   votes: approvals [2,1], rejections [], decision Approved (2 of 3 needed)
+    [anyone]   ok   checked warrant: its 8 blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names
+    [anyone]   ok   guardian 2 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_2, the blinded point and the authority's key
+    [anyone]   ok   guardian 1 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_1, the blinded point and the authority's key
+    [anyone]   ok   revealed scope (2 event(s)) hashes to the scope_hash committed when the warrant was opened
+    [anyone]   ok   revealed at 2026-12-27T21:20:30Z, not before the notice date
+    [anyone]   ok   event 97b2956a...95a956#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   event 6b8aabdf...73a3bb#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   the 8 blinded points, recomputed here from the revealed salt and scope, are the published ones: 2 for the transfers named, 6 that stand for none
+    [anyone]   ok   violations recomputed here equal the contract's: none
+    [anyone]   ok   trail published: scope revealed; every part was checked by the contract when it was posted, and the blinded points can be recomputed by anyone
+    [anyone] 
+    [anyone] Warrant 2
+    [anyone]   info warrant 2: authority Example Court (testnet fiction), legal basis commitment 72402312...3385a6, opened 2026-12-27T21:06:15Z, expires 2026-12-27T21:19:10Z, notice 2026-12-27T21:20:10Z
+    [anyone]   ok   authority registered with a proof of possession of its key 12dbd350...7107a7 (checked on chain at registration), state Active
+    [anyone]   ok   legal basis: stays sealed, as it should: warrant 2 was rejected; only its salted commitment 72402312...3385a6 is public, and the authority keeps its own sealed copy to show it to whoever must check it
+    [anyone]   ok   state Rejected, recomputed from the record and the ledger clock
+    [anyone]   ok   votes: approvals [], rejections [1,2], decision Rejected (2 of 3 needed)
+    [anyone]   ok   checked warrant: its 8 blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names
+    [anyone]   WARN VIOLATION of the authority: blinded point 0 is not the one the revealed scope and salt give, recorded by the contract; no guardian gave a part for it
+    [anyone] 
+    [anyone] 32 facts checked: 31 ok, 1 warnings (misbehaviour or lateness the contract recorded, or a superseded build), 0 failed
+2026-12-27T21:22:07Z  [anyone] npm run verify -- --snapshot ~\AppData\Local\Temp\w19-run1\checked-snapshot.json: exit 0 after 1.6 s

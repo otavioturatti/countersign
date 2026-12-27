@@ -261,6 +261,16 @@ export function describe(e: EventJson, names: Names): { text: string; tone: Tone
       return d.valid === true
         ? { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d.slot) ?? "?"}: valid`, tone: "ok" }
         : { text: `On request, the contract checks guardian ${g ?? "?"}'s delivery proof for item ${n(d.slot) ?? "?"}: invalid, recorded as BadProof`, tone: "bad" };
+    case "points_sealed":
+      return { text: `The authority publishes ${Array.isArray(d.points) ? d.points.length : "?"} blinded points, on which the contract will check each guardian's part; they show neither the transfers nor how many there are`, tone: "neutral" };
+    case "part_accepted":
+      return { text: `Guardian ${g ?? "?"} posts its part for slot ${n(d.slot) ?? "?"}; the contract verifies the proof and accepts it`, tone: "ok" };
+    case "delivery_completed":
+      return { text: `Guardian ${g ?? "?"} has delivered: the contract verified a part for every slot`, tone: "ok" };
+    case "point_checked":
+      return d.valid === true
+        ? { text: `On request, the contract recomputes blinded point ${n(d.slot) ?? "?"} from the revealed scope: it is the published one`, tone: "ok" }
+        : { text: `On request, the contract recomputes blinded point ${n(d.slot) ?? "?"} from the revealed scope: the authority published another point, recorded`, tone: "bad" };
     case "guardian_suspended":
       // Index 0: the guardian had left the set; the event names its address.
       if (id === 0) return { text: `A guardian that left, ${typeof d.address === "string" ? shortHash(d.address) : "?"}, is suspended by address for its violation in warrant ${n(d.warrant) ?? "?"}: if it is named again, it comes back suspended`, tone: "bad" };
@@ -270,7 +280,7 @@ export function describe(e: EventJson, names: Names): { text: string; tone: Tone
   }
 }
 
-const WARRANT_EVENTS = new Set(["warrant_opened", "warrant_vote", "warrant_approved", "warrant_rejected", "delivery_committed", "extension_requested", "extension_vote", "notice_extended", "warrant_late", "scope_revealed", "delivery_published", "scope_violation", "item_checked"]);
+const WARRANT_EVENTS = new Set(["warrant_opened", "warrant_vote", "warrant_approved", "warrant_rejected", "delivery_committed", "extension_requested", "extension_vote", "notice_extended", "warrant_late", "scope_revealed", "delivery_published", "scope_violation", "item_checked", "points_sealed", "part_accepted", "delivery_completed", "point_checked"]);
 
 export function warrantOf(e: EventJson): number | null {
   if (WARRANT_EVENTS.has(e.name)) return topicId(e);

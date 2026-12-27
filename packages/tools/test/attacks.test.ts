@@ -13,6 +13,7 @@ import { test } from "node:test";
 import type { RawRpc } from "@warrant/chain";
 
 import { parseAttacksArgs } from "../../guardian/test/e2e/attacks.js";
+import { CHECKED_REFUSALS } from "../src/attacks/checked-plan.js";
 import { ATTACKS, errorCode } from "../src/attacks/plan.js";
 import { ATTACKS_RECORD, DEPLOY, attackTransactions, chainChecks, decodeCall, loadAttackRecord, recordChecks, type AttackRecord } from "../src/attacks/record.js";
 import { liveCodeLines, recordedCodeLine } from "../src/facts.js";
@@ -54,6 +55,18 @@ test("attacks: the committed record agrees with itself, one line per attack, eve
   for (const a of ATTACKS) assert.ok(lines.some((l) => l.verdict === "ok" && l.text.startsWith(`${a.id}: `)), a.id);
   assert.ok(record.attacks.every((a) => a.onChain.code === a.expected.code));
   assert.ok(record.honest.length > 0);
+});
+
+test("checked deliveries: the committed run's refusals are those of its plan, every code read from the chain", () => {
+  const run = loadAttackRecord(join(REPO_ROOT, "contracts/warrant/evidence/testnet-checked-dec27.json"));
+  assert.equal(run.plan, "checked");
+  assert.deepEqual(failures(run), []);
+  assert.deepEqual(run.attacks.map((a) => a.id).sort(), CHECKED_REFUSALS.map((a) => a.id).sort());
+  for (const a of run.attacks) assert.deepEqual([a.function, a.expected.code, a.onChain.code], [CHECKED_REFUSALS.find((x) => x.id === a.id)!.fn, errorCode(a.expected.name), a.expected.code], a.id);
+  // Sixteen parts were accepted: eight per guardian, whatever the warrant names.
+  assert.equal(run.honest.filter((h) => h.function === "deliver_item").length, 16);
+  // The record of npm run attacks is not judged by this plan, nor the other way round.
+  assert.notDeepEqual(failures({ ...run, plan: undefined } as unknown as AttackRecord), []);
 });
 
 test("attacks: an envelope gives its hash, its signer, its contract and its function, a deployment the contract it makes", () => {

@@ -30,11 +30,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { Account, Operation, TransactionBuilder, rpc, xdr } from "@stellar/stellar-sdk";
-import { TESTNET } from "@warrant/chain";
+import { TESTNET, warrantPins, type WasmPin } from "@warrant/chain";
 
 import { LivePort, PLACEHOLDER_WARRANT, REMURA } from "./check-mainnet.js";
 import { mainnetRent, nonRefundableFee, rentFee, rentRateRange, rentRatePer1Kb, type FeeParams, type RentChange } from "./fees.js";
-import { REPO_ROOT, warrantPin, wasmBytes } from "./infra.js";
+import { REPO_ROOT, wasmBytes } from "./infra.js";
 
 const MAINNET_RPC = "https://mainnet.sorobanrpc.com";
 const MAINNET = "Public Global Stellar Network ; September 2015";
@@ -253,13 +253,25 @@ type Meta = {
 const read = (p: string): unknown => JSON.parse(readFileSync(join(REPO_ROOT, p), "utf8"));
 
 /**
- * The guardian-process evidence in which the operator uploaded the current
- * pinned Warrant wasm: the testnet upload of the current build, its first
- * instance, its key ceremony and its proof of possession. Null if no run
- * uploaded that wasm.
+ * The build whose costs this command measures: the newest instance build not
+ * superseded whose upload a guardian-process run recorded. A later build that
+ * only adds functions (warrant-dec27) has its own figures in docs/COSTS.md.
+ */
+export function measuredPin(root = REPO_ROOT): WasmPin {
+  const pins = warrantPins(root).filter((p) => p.role === "instance" && !p.supersededBy);
+  return pins.filter((p) => uploadSource(p, root) !== null).at(-1) ?? pins.at(-1)!;
+}
+
+/**
+ * The guardian-process evidence in which the operator uploaded the measured
+ * Warrant wasm: its testnet upload, its first instance, its key ceremony and
+ * its proof of possession. Null if no run uploaded that wasm.
  */
 export function currentBuildSource(root = REPO_ROOT): string | null {
-  const pin = warrantPin(root);
+  return uploadSource(measuredPin(root), root);
+}
+
+function uploadSource(pin: { sha256: string }, root: string): string | null {
   const dir = join(root, "contracts/warrant/evidence");
   for (const f of readdirSync(dir).filter((x) => /^testnet-pop-guardians.*\.json$/.test(x)).sort()) {
     const e = JSON.parse(readFileSync(join(dir, f), "utf8")) as { warrant?: { wasmSha256?: string }; transactions?: { what: string }[] };
@@ -308,7 +320,7 @@ const GUARD = "contracts/warrant/evidence/testnet-pop-guardians.json";
 const SILENT = "contracts/warrant/evidence/testnet-pop-silent.json";
 const CUR = currentBuildSource();
 /** The runs of the current build's own upload, first instance, key ceremony and proof of possession, when its evidence holds them. */
-const current = (picks: Pick[]) => (CUR ? [{ run: `guardian processes, ${warrantPin().name} (#983)`, picks }] : []);
+const current = (picks: Pick[]) => (CUR ? [{ run: `guardian processes, ${measuredPin().name} (#983)`, picks }] : []);
 
 /** What a reader asks about, each measured in one or more runs. */
 const GROUPS: { id: string; what: string; extends?: true; runs: { run: string; picks: Pick[] }[] }[] = [
@@ -440,8 +452,8 @@ export async function measure(say: (s: string) => void): Promise<Record<string, 
   say(`mainnet ledger ${m.ledger}: state ${(Number(m.params.stateSize) / 1e9).toFixed(2)} GB, rent rate ${rm} stroops per KB, minimum persistent TTL ${m.params.minPersistentTtl} ledgers`);
 
   // The pinned Warrant wasm, simulated as an upload on the mainnet (unsigned, not sent).
-  const pin = warrantPin();
-  const wasm = wasmBytes("warrant");
+  const pin = measuredPin();
+  const wasm = { sha256: pin.sha256, bytes: readFileSync(join(REPO_ROOT, "wasm/warrant", `warrant-${pin.sha256.slice(0, 8)}.wasm`)) };
   const up = await M.simulateTransaction(unsigned(MAINNET, Operation.uploadContractWasm({ wasm: wasm.bytes })));
   if (rpc.Api.isSimulationError(up)) throw new Error(`mainnet upload simulation failed: ${up.error}`);
   const upRes = up.transactionData.build().resources();

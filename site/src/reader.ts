@@ -15,6 +15,7 @@ import { ERROR_NAMES } from "../../packages/chain/src/errors.js";
 import { NOT_PLAIN_WASM, executableOf, notPlainWasm, wasmOf, type Executable } from "../../packages/chain/src/executable.js";
 import {
   toAuthority,
+  toCheckedDelivery,
   toConfig,
   toDealing,
   toDelivery,
@@ -23,6 +24,8 @@ import {
   toGenerationInfo,
   toGroupKey,
   toGuardians,
+  toPointFaults,
+  toPoints,
   toReshareDealing,
   toReshareState,
   toRevealedScope,
@@ -213,6 +216,10 @@ async function scanOnce(rpc: Rpc, contracts: string[], fromLedger: number | null
 export type CollectReads = Pick<
   WarrantApi,
   | "contractId"
+  | "supportsChecked"
+  | "blindedPoints"
+  | "checkedDelivery"
+  | "pointFaults"
   | "now"
   | "executable"
   | "config"
@@ -301,6 +308,28 @@ export class SimChain implements CollectReads {
   }
   async violations(id: number) {
     return toViolations(await this.read("violations", [u32(id)]));
+  }
+  /** Whether the build has checked deliveries (contracts/warrant/src/checked.rs). */
+  supportsChecked() {
+    return orOlder(
+      this.read("blinded_points", [u32(0)]).then(
+        () => true,
+        (err: unknown) => {
+          if (err instanceof ContractFailure && err.errorName === "UnknownWarrant") return true;
+          throw err;
+        },
+      ),
+      () => false,
+    );
+  }
+  blindedPoints(id: number) {
+    return orOlder(this.read("blinded_points", [u32(id)]).then(toPoints), () => null);
+  }
+  checkedDelivery(id: number, guardian: number) {
+    return orOlder(this.read("checked_delivery", [u32(id), u32(guardian)]).then(toCheckedDelivery), () => null, ["NoDelivery"]);
+  }
+  pointFaults(id: number) {
+    return orOlder(this.read("point_faults", [u32(id)]).then(toPointFaults), () => []);
   }
   generation() {
     return orOlder(

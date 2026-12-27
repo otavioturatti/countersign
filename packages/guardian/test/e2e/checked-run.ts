@@ -112,7 +112,10 @@ await Promise.all([1, 2, 3].map((i) => guardian(i, ["init", "--label", `checked 
 await authority(["init", "--label", AUTHORITY]);
 await submitClassic(issuer, [alice, bob, outsider].map((k) => Operation.createAccount({ destination: k.publicKey(), startingBalance: "300" })), "create accounts");
 const verifier = currentVerifier(run.dir);
-for (const role of ["registry", "token", "warrant"] as const) await ensureWasm(issuer, role);
+for (const role of ["registry", "token", "warrant"] as const) {
+  const w = await ensureWasm(issuer, role);
+  if (w.tx) run.tx("issuer", `${role} wasm ${w.action}`, w.tx);
+}
 const registry = await deployContract(issuer, wasmBytes("registry").sha256, [addrVal(me), addrVal(me)], "deploy auditor registry");
 run.tx("issuer", `auditor registry deployed: ${registry.contractId}`, registry.tx);
 const compliance = xdr.ScVal.scvMap([
