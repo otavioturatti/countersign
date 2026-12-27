@@ -4,7 +4,7 @@ A confidential token on Stellar hides the amount of every transfer, but one audi
 
 **Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) is held by three people, each on their own computer. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), and the same key kept opening: the new guardian [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined. The other two are friends of the author ([who they are, and what is unproven](#guardians)).
 
-**Who it is for, and why they would pay.** Issuers of tokenized funds and bonds, held through banks and brokers, that do not want, or may not have, sight of every balance. The auditor key exists even if nobody uses it, and whoever steals it reads every holder. With Countersign no single key does, and holders see on chain how many warrants were filed and how the guardians voted. No issuer has adopted it yet, and two guardians who collude could still open everything ([limits](#limits-stated-plainly)).
+**Who it is for, and why they would pay.** Issuers of tokenized funds and bonds, held through banks and brokers, that do not want, or may not have, sight of every balance. The auditor key exists even if nobody uses it, and whoever steals it reads every holder. With Countersign no single key does, and holders see on chain how many warrants were filed and how guardians voted. No issuer has adopted it yet, and two guardians who collude could still open everything ([limits](#limits-stated-plainly)).
 
 ## Check it in a minute
 
@@ -20,7 +20,7 @@ npm run demo              # 6 to 8 minutes: the whole story on testnet, cheating
 npm run verify -- --reference   # read-only: rechecks the instance held by three people
 ```
 
-`npm test` runs 916 tests (950 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 130 contract tests. Every command: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 969 tests (1003 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 130 contract tests. Every command: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The project was named Warrant until Dec 27, 2026; commands and folders keep that name.
 
@@ -41,10 +41,10 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The project w
 The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for the auditor key of OpenZeppelin's Confidential Tokens, with no change to the token:
 
 - **A sealed, scoped request.** A warrant names up to 8 transfers. The list and the order stay sealed until a notice date.
-- **Violations on chain.** A guardian that slips another transfer into its official delivery is recorded and suspended once it is published. A delivery nobody can publish avoids this and stays recorded as unpublished.
-- **Requests as courts make them,** by account and period. Guardians check that nothing is missing before voting (for the RPC's last 7 days or so); once published, [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
+- **Violations on chain.** A guardian that slips another transfer into its official delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
+- **Requests as courts make them,** by account and period. Guardians check that nothing is missing before voting (about 7 days back; [older periods have limits](docs/ISSUERS.md#orders-name-an-account-and-a-period)); once published, [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
 - **A seat that changes hands, same key.** The contract checks each dealing and each new guardian's proof; [it happened](#guardians) on the reference instance.
-- **Joint accounts.** The authority can need both a requester's and a court's key; a seat, two officers of an organisation ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
+- **Joint accounts.** The authority can need both a requester's and a court's key, and the court sees what it signs; a seat, two officers of an organisation ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
 Others, in this event too, combine these techniques: [docs/PRIOR_ART.md](docs/PRIOR_ART.md) compares them.
@@ -97,7 +97,7 @@ We sent [18 attacks](docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet);
 
 The [reference instance](reference/testnet.json) is held by three different people, each running `npm run guardian` on their own computer with their own testnet account: Sec.Esp, an outsider the author invited, and kristen and Arthur, two friends of the author. The three wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
-**One power remains:** the author's account that set the instance up is still admin and manager of its auditor registry, and alone could replace the key for future transfers (limit 5).
+**One power remains:** the author's account that set the instance up is still admin and manager of its auditor registry, and alone could replace the key for future transfers (limit 5); `npm run verify` warns of it.
 
 | What they did, Dec 22 and 23, 2026 | Transaction |
 |---|---|
@@ -106,7 +106,7 @@ The [reference instance](reference/testnet.json) is held by three different peop
 | The author left the seat to Sec.Esp; same key | [7a90aa37...](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1) |
 | Warrant 2: Sec.Esp and one other opened that same transfer, made before the swap | [6bd1df2c...](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) |
 
-GitHub runners on Linux, macOS and Windows held another instance's shares in [a public run](https://github.com/otavioturatti/countersign/actions/runs/52151938910) that a fork can repeat ([section 26](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public)).
+GitHub runners on Linux, macOS and Windows held another instance's shares in [a public run](https://github.com/otavioturatti/countersign/actions/runs/52151938910) ([section 26](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public)).
 
 Setup: [packages/guardian](packages/guardian/README.md).
 

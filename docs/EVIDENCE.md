@@ -608,8 +608,12 @@ read, with the output of both checks in
 | `npm run verify -- --reference` and, with no network, `npm run verify -- --snapshot` on the record: 12 facts, 12 ok, 0 warnings, 0 failed. The group key `1fa2029d...7d229362` is `A_10 + A_20 + A_30`, each `K_i` is recomputed from the commitments, and the registry's key for id 21 equals `K` | no transaction |
 
 Those 12 facts are the key ceremony's. Since the warrant of section 19,
-`npm run verify -- --reference` checks 27 facts on this instance, all ok
-(Dec 23, 2026).
+`npm run verify -- --reference` checked 27 facts on this instance, all ok
+(Dec 23, 2026). On Dec 27, with both warrants and the guardian replacement, it
+prints "50 facts checked: 49 ok, 1 warnings, 0 failed", and with `--history`
+"94 facts checked: 93 ok, 1 warnings, 0 failed". The warning: the author's
+account is the registry's admin and a manager, so it can still replace the key
+for future transfers ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin").
 
 The first five ceremony steps paid 0.17 to 22 XLM each and the first two
 confirmations 2.93 XLM each. The third confirmation, which made the key and
@@ -841,7 +845,8 @@ The requester's process opened 12.5 XLM, what the sender's wallet had sent.
 alone. Without `--offline` it also reads the signers, the warrants and the code
 of both contracts from the testnet, and with `--history` it checked 32
 transactions, the 26 of the main run and the 6 handed off, in two of the
-network's history archives: 74 facts, all ok, on Dec 27. The second run's
+network's history archives. On Dec 27 it prints "76 facts checked: 74 ok, 2 warnings, 0 failed": in each
+of the two instances, the test account that set it up can still replace the registry's key. The second run's
 account setup is linked above but is not among those 32, and its record does
 not list its deployment, key ceremony, transfer or guardians' transactions.
 
@@ -849,7 +854,9 @@ What they do not show: one computer played every part, each with its own key
 and folder; two real computers were not tried. In the second run the script
 passed the files and ran `cosign` with `--yes`, so the question it asks a
 person was not exercised, and the script played the guardians through the
-library. In the main run the demo signed for the officers in one process,
+library. The files of that run carried the calls alone: since then the file also
+carries the transfers and the order, and `cosign` recomputes their hashes and
+refuses a mismatch, which tests cover and no recorded run does. In the main run the demo signed for the officers in one process,
 through the library: `npm run guardian` has no hand-off between officers. After
 the main run, a test of the commands registered one more joint authority on
 that instance, labelled "CLI check"
@@ -895,7 +902,8 @@ other two guardians served: [f4578049...](https://stellar.expert/explorer/testne
 
 `npm run attacks -- --check` checks the record with no network.
 `npm run verify -- --attacks --history` found all 51 transactions on the RPC and in
-two of the network's history archives, with the recorded outcomes: 92 facts, all ok, on Dec 27.
+two of the network's history archives, with the recorded outcomes. On Dec 27 it prints "93 facts checked: 92 ok, 1 warnings, 0 failed":
+the test account that set the instance up can still replace the registry's key.
 
 What it does not show: the error codes come from the diagnostic events the
 RPC returned, which it keeps about 7 days; the ledger itself keeps only that
@@ -939,7 +947,8 @@ The review of warrants 1 and 2 said `COMPLETE`. For warrant 3 it said
 and named it, and `approve` refused. The authority opened the nine amounts.
 
 `npm run verify -- --request --history` found the request complete twice, from the
-RPC and from two of the network's history archives: 96 facts, all ok, on Dec 27.
+RPC and from two of the network's history archives. On Dec 27 it prints "97 facts checked: 96 ok, 1 warnings, 0 failed":
+the test account that set the instance up can still replace the registry's key.
 `npm run verify -- --snapshot reference/request-snapshot.json` repeats the
 comparison with no network, against what that file recorded: 70 facts, all ok.
 
@@ -986,7 +995,7 @@ The [authority's job](https://github.com/otavioturatti/countersign/actions/runs/
 opened 17.5 XLM, with 32.5 XLM left to the sender, and the sender's wallet
 said the same. A [fifth job](https://github.com/otavioturatti/countersign/actions/runs/52151938910/job/161271018400)
 then compared the contract's guardians with the addresses the three jobs had
-printed (37 facts, all ok) and ran `npm run verify` on the instance (27 facts, all ok).
+printed (37 facts, all ok) and ran `npm run verify` on the instance (27 facts, all ok; 28 now that it also reads who can replace the registry's key: nobody but the contract, as this registry has our #983 fix).
 
 `npm run machines -- check --offline` checks the record with no network: each
 transaction is signed by the account it names and hashes to its hash. Without
