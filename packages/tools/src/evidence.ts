@@ -41,6 +41,6 @@ export function evidenceFromOpening(contract: string, warrant: number, o: Opened
 
 export function readEvidence(path: string): Evidence {
   const e = JSON.parse(readFileSync(path, "utf8")) as Evidence;
-  if (e.kind !== "warrant-evidence") throw new Error(`${path}: not a Warrant evidence file`);
+  if (e.kind !== "warrant-evidence") throw new Error(`${path}: not a Countersign evidence file`);
   return e;
 }

@@ -110,7 +110,7 @@ export async function runSeparate(tmp: string, shared: SharedSteps): Promise<voi
   const wasmSha256 = wasmBytes("warrant").sha256;
   const d = await deployWarrant(issuer, { wasmHash: wasmSha256, registry: stack.registry, auditorId: 0, cards, profile: DEMO_PROFILE, salt: randomBytes(32) });
   await grantManager(issuer, stack.registry, d.contractId);
-  say(`  Warrant deployed: ${d.contractId}`);
+  say(`  Countersign deployed: ${d.contractId}`);
   const instancePath = join(tmp, "instance.json");
   saveInstance(instancePath, {
     network: "testnet",

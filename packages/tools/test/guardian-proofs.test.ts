@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Keypair } from "@stellar/stellar-sdk";
 import { proofText, signClaim } from "@warrant/chain";
 
-import { checkProofs, exitCode, type RecordedProof } from "../src/guardian-proofs.js";
+import { checkProofs, exitCode, readGithubComment, type RecordedProof } from "../src/guardian-proofs.js";
 
 const contract = "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX";
 const keys = [1, 2, 3].map((i) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, i)));
@@ -34,4 +34,20 @@ test("guardian proofs: posted by someone else, deleted, signed by another key, o
   assert.match(fails(await checkProofs([{ url: url(1), text: all[0]!.text.replace("github: ana", "github: eve") }], reference, null))[0]!, /did NOT sign/);
   assert.match(fails(await checkProofs([proof(1), proof(2, "ana")], reference, null))[0]!, /already stands for another guardian/);
   assert.equal(exitCode(await checkProofs([{ url: "https://example.org/x", text: all[0]!.text }], reference, null)), 1);
+});
+
+test("guardian proofs: a comment is named by the repository's address, the first one or today's, and by no other", async () => {
+  const at = (repo: string) => checkProofs(all.map((p) => ({ ...p, url: p.url.replace("otavioturatti/warrant", repo) })), reference, github(posted));
+  assert.equal(exitCode(await at("otavioturatti/warrant")), 0);
+  assert.equal(exitCode(await at("otavioturatti/countersign")), 0);
+  for (const repo of ["mallory/countersign", "otavioturatti/countersign-2"]) assert.equal(exitCode(await at(repo)), 1, repo);
+  const asked: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) => (asked.push(String(u)), new Response(JSON.stringify({ user: { login: "ana" }, body: "x" })));
+  try {
+    assert.deepEqual(await readGithubComment("101"), { login: "ana", body: "x" });
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(asked, ["https://api.github.com/repos/otavioturatti/countersign/issues/comments/101"]);
 });

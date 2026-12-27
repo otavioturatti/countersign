@@ -106,7 +106,7 @@ const NOT_YET = "The reference instance is not deployed yet. Run git pull when O
 export function parseInstance(json: unknown, source: string): Instance {
   if (json === null || typeof json !== "object") throw new Error(`${source}: not a JSON object`);
   const f = json as InstanceFile;
-  if (f.network !== TESTNET.name) throw new Error(`${source}: network is "${String(f.network)}", but Warrant runs on testnet only`);
+  if (f.network !== TESTNET.name) throw new Error(`${source}: network is "${String(f.network)}", but Countersign runs on testnet only`);
   if (f.networkPassphrase !== undefined && f.networkPassphrase !== TESTNET.passphrase) {
     throw new Error(`${source}: network passphrase is not the testnet's${f.networkPassphrase === MAINNET_PASSPHRASE ? " (it is mainnet)" : ""}`);
   }

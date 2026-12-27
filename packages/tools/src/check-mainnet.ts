@@ -150,7 +150,7 @@ const xlm = (stroops: string) => {
 const mark = { ok: green("ok  "), bad: red("FAIL"), info: dim("info") };
 
 export async function checkMainnet(port: MainnetPort, out: Sink): Promise<number> {
-  out(bold("Warrant check-mainnet") + dim(" (read-only: public mainnet RPC and Horizon; nothing is signed or sent)"));
+  out(bold("Countersign check-mainnet") + dim(" (read-only: public mainnet RPC and Horizon; nothing is signed or sent)"));
   const pass = await port.passphrase();
   if (pass !== MAINNET) {
     out(red(`the RPC answered for "${pass}", not the mainnet; stopping`));
@@ -213,10 +213,10 @@ export async function checkMainnet(port: MainnetPort, out: Sink): Promise<number
 
   const A = admin ?? "<registry admin>";
   out("");
-  out(bold("What Remura would do to adopt Warrant (a plan; nothing here is executed)"));
-  out(yellow("  Warrant is testnet only today: its contract and commands refuse the mainnet, and a mainnet launch needs an external audit first."));
+  out(bold("What Remura would do to adopt Countersign (a plan; nothing here is executed)"));
+  out(yellow("  Countersign is testnet only today: its contract and commands refuse the mainnet, and a mainnet launch needs an external audit first."));
   out(`  1. Three independent guardians each create a key and send a public card (npm run guardian -- init).`);
-  out(`  2. Deploy the Warrant contract (no admin) with registry ${REMURA.registry}, the three cards and a profile; anyone can do this.`);
+  out(`  2. Deploy the Countersign contract (no admin) with registry ${REMURA.registry}, the three cards and a profile; anyone can do this.`);
   out(`  3. The registry admin ${A} signs grant_role(<warrant>, "manager", ${A}) on ${REMURA.registry}${adminText.includes("multisig") ? ", with the multisig's threshold of signatures" : ""}.`);
   out(`  4. The guardians run the key ceremony; the third confirmation writes the group key K into the registry, either`);
   out(`     rotate_key(0, K, <warrant>): every holder registered under id 0 is covered from then on, nothing changes for them; or`);
@@ -226,7 +226,7 @@ export async function checkMainnet(port: MainnetPort, out: Sink): Promise<number
   out(`  5. Transfers made before keep their old encryption: the old id 0 key still reads those, and only those.`);
   const holders = managers.length ? managers.map((m) => (m === admin ? `${m}, the admin itself, with renounce_role` : m)).join("; ") : "none";
   out(`  6. To leave the quorum as the only way in, the admin gives up the power to grant roles:`);
-  out(`     a. revoke_role(<holder>, "manager") for every manager but the Warrant contract (today: ${holders});`);
+  out(`     a. revoke_role(<holder>, "manager") for every manager but the Countersign contract (today: ${holders});`);
   out(`     b. get_role_admin("manager") must be empty, so that no other role can grant it;`);
   out(`     c. renounce_admin. Its manager role alone is not enough: an admin can grant "manager" again and rotate`);
   out(`        the key away (docs/THREAT_MODEL.md, "Registry admin"). This cannot be undone.`);

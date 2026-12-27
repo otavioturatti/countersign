@@ -58,7 +58,7 @@ export const HANDOFF_LIMITS = `Limits of a hand-off:
   - For open, the notice and expiry dates are fixed when the file is made: choose them
     longer than the hand-off.`;
 
-const HELP = `Warrant co-signing (testnet only): the other signature of a joint account
+const HELP = `Countersign co-signing (testnet only): the other signature of a joint account
   npm run cosign -- init [--identity <folder>]
                         make this party's key, in <folder>/cosigner.json (default: WARRANT_HOME or
                         ~/.warrant, mode 600), and print its public half. The key needs no funded account

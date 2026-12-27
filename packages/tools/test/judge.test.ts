@@ -82,7 +82,7 @@ test("judge: what each step measured, read from its own output", () => {
   assert.equal(stepDetail(step("machines-recorded"), "30 facts checked: 30 ok, 0 warnings, 0 failed\n"), "30 facts checked: 30 ok, 0 warnings, 0 failed");
   assert.equal(stepDetail(step("npm-test"), "# tests 726\n# pass 722\n# fail 0\n# skipped 4\n"), "726 tests: 722 passed, 4 skipped, 0 failed");
   assert.equal(stepDetail(step("tests-core"), "\u2139 tests 149\n\u2139 pass 149\n\u2139 fail 0\n\u2139 skipped 0\n"), "149 tests: 149 passed, 0 skipped, 0 failed");
-  assert.equal(stepDetail(step("doctor"), "Warrant doctor\n  ok   Node 22\n  ok   testnet RPC healthy\n  WARN reference: 3 days left\n"), "2 ok, 1 warning, 0 failed");
+  assert.equal(stepDetail(step("doctor"), "Countersign doctor\n  ok   Node 22\n  ok   testnet RPC healthy\n  WARN reference: 3 days left\n"), "2 ok, 1 warning, 0 failed");
   assert.equal(stepDetail(step("tests-core"), "garbage"), undefined);
 });
 

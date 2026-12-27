@@ -300,7 +300,7 @@ export function judgeExitCode(results: StepResult[]): number {
 }
 
 export function formatSummary(results: StepResult[], o: { live: boolean; full: boolean; totalMs: number; logDir?: string }): string[] {
-  const lines: string[] = ["", bold("Warrant judge: summary"), ""];
+  const lines: string[] = ["", bold("Countersign judge: summary"), ""];
   lines.push(`  ${"Result".padEnd(6)}  ${"Time".padStart(10)}  Check (command)`);
   for (const r of results) {
     const status = r.status === "passed" ? green("PASSED") : red("FAILED");
@@ -350,7 +350,7 @@ export function failureLines(output: string): string[] {
 export async function runJudge(o: JudgeOptions, d: JudgeDeps): Promise<number> {
   const steps = d.steps ?? judgeSteps(o);
   const start = d.now();
-  d.out(bold("Warrant judge") + dim(o.live ? " (offline checks, then read-only network checks; signs nothing)" : " (no network; signs nothing)"));
+  d.out(bold("Countersign judge") + dim(o.live ? " (offline checks, then read-only network checks; signs nothing)" : " (no network; signs nothing)"));
   const results: StepResult[] = [];
   let logDir: string | undefined;
   for (const [i, step] of steps.entries()) {

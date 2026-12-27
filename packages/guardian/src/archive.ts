@@ -92,7 +92,7 @@ export function sealArchive(body: Body | ArchiveFile): ArchiveFile {
 
 export function parseArchive(text: string, source: string): ArchiveFile {
   const f = JSON.parse(text) as ArchiveFile;
-  if (f.kind !== "warrant-token-events" || f.version !== 1) throw new Error(`${source}: not a Warrant event archive`);
+  if (f.kind !== "warrant-token-events" || f.version !== 1) throw new Error(`${source}: not a Countersign event archive`);
   if (f.network !== "testnet" || f.networkPassphrase !== TESTNET.passphrase) throw new Error(`${source}: the archive is not of the testnet`);
   if (archiveDigest(f) !== f.sha256) throw new Error(`${source}: the content does not match its sha256 (the archive was changed)`);
   // The digest is computed by whoever writes the file: it says nothing about the fields (verification of 20/12, V4).

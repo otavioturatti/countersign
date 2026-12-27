@@ -463,7 +463,7 @@ async function watch(info: InstanceInfo, a: VerifyArgs, d: VerifyDeps): Promise<
 /** The record of npm run attacks against itself, then each of its transactions against the testnet. */
 async function verifyAttacks(path: string, history: boolean, d: VerifyDeps): Promise<number> {
   const out = d.out;
-  out(bold("Warrant verifier: recorded attacks") + dim(" (read-only: testnet RPC, signs nothing)"));
+  out(bold("Countersign verifier: recorded attacks") + dim(" (read-only: testnet RPC, signs nothing)"));
   const r = loadAttackRecord(path);
   out(`run ${r.run}, contract ${r.contract}`);
   sectionHead(out, "The record against itself");
@@ -485,7 +485,7 @@ async function verifyAttacks(path: string, history: boolean, d: VerifyDeps): Pro
 /** The recorded run with the two joint accounts: from the file, then (unless --offline) against the ledger. */
 async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   const out = d.out;
-  out(bold("Warrant verifier") + dim(a.offline ? " (recorded run, no network)" : " (read-only: testnet RPC, signs nothing)"));
+  out(bold("Countersign verifier") + dim(a.offline ? " (recorded run, no network)" : " (read-only: testnet RPC, signs nothing)"));
   const path = jointRecordPath(d.root);
   if (!existsSync(path)) {
     out(red(`no recorded run at ${path}`));
@@ -513,7 +513,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   if (a.joint) return verifyJoint(a, d);
   const out = d.out;
   if (a.attacks !== undefined) return verifyAttacks(a.attacks, a.history ?? false, d);
-  out(bold("Warrant verifier") + dim(a.snapshot ? " (recorded snapshot, no network)" : " (read-only: testnet RPC, signs nothing)"));
+  out(bold("Countersign verifier") + dim(a.snapshot ? " (recorded snapshot, no network)" : " (read-only: testnet RPC, signs nothing)"));
   let ev: Evidence | undefined;
   if (a.evidence) {
     try {

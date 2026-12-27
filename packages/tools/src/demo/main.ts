@@ -411,13 +411,13 @@ async function stepAdoption(d: Demo): Promise<void> {
       labels: { [d.s.accounts!.authority]: AUTHORITY_LABEL },
     };
     saveInstance(d.home.instance, file);
-    d.link(`Warrant contract deployed: ${r.contractId} (no admin; 3 guardians, 2 needed; profile transparency)`, r.tx.hash);
-  } else d.say(`  Warrant contract ${d.s.contract}`);
+    d.link(`Countersign contract deployed: ${r.contractId} (no admin; 3 guardians, 2 needed; profile transparency)`, r.tx.hash);
+  } else d.say(`  Countersign contract ${d.s.contract}`);
   const grant = async () => {
     if (d.s.granted) return;
     const t = await grantManager(issuer, d.s.registry!, d.s.contract!);
     d.s.granted = true;
-    d.link("the issuer makes the Warrant contract a manager of the registry (one role grant, the only step it signs)", t.hash);
+    d.link("the issuer makes the Countersign contract a manager of the registry (one role grant, the only step it signs)", t.hash);
   };
   const chain = new WarrantClient(d.s.contract, d.s.deployedLedger);
   if (!d.s.keyReady) {
@@ -807,7 +807,7 @@ async function main(): Promise<void> {
   const wasDone = d.s.done === true;
   d.s.runs += 1;
   d.save();
-  d.say(bold(`Warrant demo on the Stellar testnet${d.s.full ? " (--full: with the extension and challenge_item)" : ""}`));
+  d.say(bold(`Countersign demo on the Stellar testnet${d.s.full ? " (--full: with the extension and challenge_item)" : ""}`));
   d.say(dim(`state in ${rel(dir)}; if anything stops, run npm run demo again and it continues (run ${d.s.runs})`));
   if (d.s.done) d.say(green("this demo already finished; showing the result again (npm run demo -- --fresh starts a new one)"));
   try {

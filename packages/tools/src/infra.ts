@@ -56,7 +56,7 @@ export function wasmBytes(role: OzRole | "warrant", root = REPO_ROOT): { bytes: 
       const bytes = readFileSync(p);
       if (sha256hex(bytes) === pin.sha256) return { bytes, sha256: pin.sha256, path: p };
     }
-    throw new Error(`no Warrant wasm with sha256 ${pin.sha256} in wasm/warrant/ or contracts/warrant/target`);
+    throw new Error(`no Countersign wasm with sha256 ${pin.sha256} in wasm/warrant/ or contracts/warrant/target`);
   }
   const path = join(root, "wasm", OZ_WASM[role]);
   const sums = new Map(

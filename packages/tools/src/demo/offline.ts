@@ -47,7 +47,7 @@ export async function replay(o: ReplayOptions): Promise<number> {
   const out = o.out ?? ((l: string) => process.stdout.write(`${l}\n`));
   const dir = o.fixtures ?? FIXTURES;
   const run = JSON.parse(readFileSync(join(dir, "run.json"), "utf8")) as RunFile;
-  out(bold("Warrant demo, recorded run (offline: no network, nothing is sent)"));
+  out(bold("Countersign demo, recorded run (offline: no network, nothing is sent)"));
   out(dim(`recorded on ${run.startedAt} against the Stellar testnet; every link points at the real transaction`));
   for (const l of run.lines) {
     const header = /^\[\d+\/\d+\]/.test(l.text);

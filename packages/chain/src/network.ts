@@ -28,6 +28,6 @@ export const explorerAccount = (id: string): string => `https://stellar.expert/e
 /** Throws unless the passphrase is the testnet's. */
 export function assertTestnet(passphrase: string): void {
   if (passphrase !== TESTNET.passphrase) {
-    throw new Error(`refusing network "${passphrase}": Warrant runs on the Stellar testnet only (${TESTNET.passphrase})`);
+    throw new Error(`refusing network "${passphrase}": Countersign runs on the Stellar testnet only (${TESTNET.passphrase})`);
   }
 }

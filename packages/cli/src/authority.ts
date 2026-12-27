@@ -61,7 +61,7 @@ import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const say = (s = "") => process.stdout.write(`${s}\n`);
 
-const HELP = `Warrant authority (testnet only)
+const HELP = `Countersign authority (testnet only)
   npm run authority -- init --label "<name>"     identity in ~/.warrant/authority.json (WARRANT_HOME)
   npm run authority -- register                  register the key with its proof of possession
   npm run authority -- open --tx <hash>[:<event index>] [--tx ...] --legal-file <path>

@@ -60,7 +60,7 @@ async function createPassphrase(home: string, lang: Lang, io: KeystoreIO, ctx: V
 async function typePassphrase(home: string, lang: Lang, io: KeystoreIO, ctx: VaultContext): Promise<Vault> {
   const pt = lang === "pt";
   for (let tries = 1; ; tries += 1) {
-    const typed = (await io.ask(pt ? "Senha do Warrant (não aparece ao digitar):" : "Warrant passphrase (not shown):")).normalize("NFC");
+    const typed = (await io.ask(pt ? "Senha do Countersign (não aparece ao digitar):" : "Countersign passphrase (not shown):")).normalize("NFC");
     try {
       return openVault(home, { ...ctx, typed });
     } catch (err) {

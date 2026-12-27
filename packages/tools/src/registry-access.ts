@@ -129,7 +129,7 @@ export function registryAccessLines(a: RegistryAccess, contract: string, builds:
         : `${at}the account ${who} can still ${how} without the quorum: it is ${list(what)}. Transfers made after that would be encrypted to a key of its choice; those already made stay under the quorum's key`,
     });
   }
-  if (own.length) lines.push({ verdict: "info", text: `${at}${own.length} other ${own.length === 1 ? "contract holds" : "contracts hold"} the manager role and cannot replace this key: each runs a Warrant build of this repository, which writes only its own auditor id (${[...new Set(own)].sort((x, y) => x - y).join(", ")})` });
+  if (own.length) lines.push({ verdict: "info", text: `${at}${own.length} other ${own.length === 1 ? "contract holds" : "contracts hold"} the manager role and cannot replace this key: each runs a Countersign build of this repository, which writes only its own auditor id (${[...new Set(own)].sort((x, y) => x - y).join(", ")})` });
   if (!lines.some((l) => l.verdict === "warn")) lines.unshift({ verdict: "ok", text: `${at}nobody but the quorum's contract can replace the registry's key of auditor id ${id}: the registry has no admin, and no account holds a role that writes it` });
   return lines;
 }

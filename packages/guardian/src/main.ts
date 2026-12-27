@@ -77,7 +77,7 @@ import { askText, askYesNo, bold, dim, green, okFail, red, say, terminalLine, te
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const INTERACTIVE_WAIT = 60 * 60;
 
-const HELP_EN = `Warrant guardian (Stellar testnet only)
+const HELP_EN = `Countersign guardian (Stellar testnet only)
 
   npm run guardian                      interactive mode: shows the status,
                                         does what is pending and asks before approving
@@ -124,7 +124,7 @@ Files: secrets only in ~/.warrant (WARRANT_HOME overrides), mode 600, encrypted 
 Instance: reference/testnet.json in this repository (WARRANT_INSTANCE overrides); git pull updates it.
 Network: testnet RPC, Horizon and Friendbot only (and the history archives with --history). In PowerShell, use npm.cmd if npm is blocked.`;
 
-const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
+const HELP_PT = `Countersign: guardião (só na testnet da Stellar)
 
   npm run guardian                      modo simples: mostra a situação, faz o que estiver
                                         pendente e pergunta antes de aprovar
@@ -329,7 +329,7 @@ const row = (label: string, value: string, width = 15) => say(`  ${`${label}:`.p
 
 function printStatusHeader(s: Session, lang: Lang): void {
   const pt = lang === "pt";
-  say(bold(pt ? "Warrant: guardião (testnet)" : "Warrant guardian (testnet)"));
+  say(bold(pt ? "Countersign: guardião (testnet)" : "Countersign guardian (testnet)"));
   row(pt ? "pasta" : "home", s.home);
   row(pt ? "endereço" : "address", `${s.identity.address}${s.identity.label ? ` (${terminalLine(s.identity.label)})` : ""}`);
   row(pt ? "instância" : "instance", `${s.instance.contract} ${dim(`(${s.instance.source})`)}`);

@@ -192,14 +192,14 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
   const bothParties: AuthorityIdentity = { ...requester, keypair: new JointSigner(requester.address, [requester.keypair, court]) };
 
   // ------------------------------------------------------------ 2. stack, instance, key ceremony
-  say(bold("\n2. A fresh token and Warrant instance, and the key ceremony"));
+  say(bold("\n2. A fresh token and Countersign instance, and the key ceremony"));
   const stack = await deployStack(issuer);
   const cards = homes.map((h) => parseCard(readFileSync(join(h, "card.txt"), "utf8")));
   const wasmSha256 = wasmBytes("warrant").sha256;
   // Before anything is sent: --record rewrites the committed record, and this run does not play its separate part.
   const complete = toReference ? keepSeparate(existsSync(jointRecordPath()) ? readJointRecord(jointRecordPath()) : null, wasmSha256) : (r: JointRecord) => r;
   const d = await deployWarrant(issuer, { wasmHash: wasmSha256, registry: stack.registry, auditorId: 0, cards, profile: DEMO_PROFILE, salt: randomBytes(32) });
-  await record(`Warrant deployed: ${d.contractId} (the pinned build ${wasmSha256.slice(0, 8)})`, d.tx.hash);
+  await record(`Countersign deployed: ${d.contractId} (the pinned build ${wasmSha256.slice(0, 8)})`, d.tx.hash);
   await grantManager(issuer, stack.registry, d.contractId);
   const file: InstanceFile = {
     network: "testnet",
