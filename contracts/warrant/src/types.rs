@@ -580,7 +580,7 @@ pub enum WarrantState {
     Late,
     /// Scope revealed, some delivery not yet published.
     Revealed,
-    /// Scope revealed and every delivery published.
+    /// Scope revealed and every delivery published (accepted parts are public already).
     Published,
 }
 
@@ -599,6 +599,8 @@ pub struct WarrantStatus {
     pub published: Vec<u32>,
     /// Guardians that delivered but whose bundle is not published.
     pub unpublished: Vec<u32>,
+    /// Checked warrant: approvers with some but not all of their parts in.
+    pub partial: Vec<u32>,
     pub extensions: u32,
     pub violations: u32,
 }

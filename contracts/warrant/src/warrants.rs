@@ -271,12 +271,13 @@ impl WarrantContract {
         let p = config(&e).profile;
         let t = now(&e);
         let missing = unpublished(&e, &w);
+        let partial = partial(&e, id, &w);
         let state = match w.decision {
             Decision::Rejected => WarrantState::Rejected,
             Decision::Pending if t > w.expires_at => WarrantState::Expired,
             Decision::Pending => WarrantState::Open,
             Decision::Approved if w.revealed_at.is_some() => {
-                if !w.delivered.is_empty() && missing.is_empty() {
+                if !(w.delivered.is_empty() && partial.is_empty()) && missing.is_empty() {
                     WarrantState::Published
                 } else {
                     WarrantState::Revealed
@@ -297,6 +298,7 @@ impl WarrantContract {
             delivered: w.delivered,
             published: w.published,
             unpublished: missing,
+            partial,
             extensions: list::<Extension>(&e, &DataKey::Extensions(id)).len(),
             violations: list::<Violation>(&e, &DataKey::Violations(id)).len(),
         }

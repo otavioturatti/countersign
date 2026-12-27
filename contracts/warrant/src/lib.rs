@@ -473,6 +473,18 @@ fn unpublished(e: &Env, w: &Warrant) -> Vec<u32> {
     out
 }
 
+/// Approvers of a checked warrant with some but not all of their parts in:
+/// two of them may already open a transfer.
+fn partial(e: &Env, id: u32, w: &Warrant) -> Vec<u32> {
+    let mut out = Vec::new(e);
+    for g in w.approvals.iter() {
+        if !w.delivered.contains(g) && e.storage().persistent().has(&DataKey::Checked(id, g)) {
+            out.push_back(g);
+        }
+    }
+    out
+}
+
 /// A warrant that still needs its guardians: approved, before its expiry,
 /// delivered by fewer than two guardians, with a delivery still due from an
 /// approver that is not suspended. Two deliveries serve it: an approver that

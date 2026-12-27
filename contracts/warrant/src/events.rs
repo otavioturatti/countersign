@@ -188,7 +188,7 @@ pub struct NoticeExtended {
 
 /// flag_late: nobody revealed the scope by notice + grace. `unpublished`: the
 /// guardians whose delivery is not public; `undelivered`: the approvers that
-/// never delivered.
+/// gave nothing; `partial`: those with some of a checked warrant's parts in.
 #[contractevent(topics = ["warrant_late"])]
 pub struct WarrantLate {
     #[topic]
@@ -196,6 +196,7 @@ pub struct WarrantLate {
     pub notice_at: u64,
     pub unpublished: Vec<u32>,
     pub undelivered: Vec<u32>,
+    pub partial: Vec<u32>,
 }
 
 #[contractevent(topics = ["scope_revealed"])]

@@ -88,8 +88,10 @@ impl WarrantContract {
     /// U = t*H, V = k_i*B + t*A and the proof, verified here against K_i of
     /// the warrant's generation, B and the authority's key A. A part that
     /// does not verify is refused (BadProof). The slots go in any order, each
-    /// once, before expiry; the guardian has delivered when all MAX_ITEMS
-    /// are in. Its parts are public from the moment they are posted, so the
+    /// once, before expiry and before the scope is revealed (a false point is
+    /// recorded once, with the guardians that gave a part for it by then); the
+    /// guardian has delivered when all MAX_ITEMS are in, and until then
+    /// `status` lists it as `partial`. Its parts are public from the moment they are posted, so the
     /// guardian then counts as published too: nothing is left to publish.
     pub fn deliver_item(e: Env, id: u32, guardian: Address, slot: u32, u: BytesN<64>, v: BytesN<64>, proof: BytesN<80>) {
         let i = acting_guardian(&e, &guardian);
@@ -113,6 +115,9 @@ impl WarrantContract {
         let t = now(&e);
         if t > w.expires_at {
             panic_with_error!(&e, Error::Expired);
+        }
+        if w.revealed_at.is_some() {
+            panic_with_error!(&e, Error::AlreadyRevealed);
         }
         let k_i = generation_verification(&e, w.generation).get(i - 1).unwrap();
         let a = load_authority(&e, &w.authority).key;

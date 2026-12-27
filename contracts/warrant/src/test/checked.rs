@@ -54,6 +54,11 @@ fn salt_of(e: &Env, events: &[u8]) -> BytesN<32> {
 }
 
 pub fn open_with(k: &Kit, events: &[u8], points: &Vec<BytesN<64>>) -> u32 {
+    open_until(k, events, points, HOUR)
+}
+
+/// The same with its expiry `expires` seconds from now; the notice date stays a day from now.
+fn open_until(k: &Kit, events: &[u8], points: &Vec<BytesN<64>>, expires: u64) -> u32 {
     let e = &k.e;
     let sh = k.c.scope_hash(&scope(e, events), &salt_of(e, events));
     k.c.open_checked_warrant(
@@ -63,7 +68,7 @@ pub fn open_with(k: &Kit, events: &[u8], points: &Vec<BytesN<64>>) -> u32 {
         &envelope(e, 600),
         points,
         &(k.now() + DAY),
-        &(k.now() + HOUR),
+        &(k.now() + expires),
     )
 }
 
@@ -103,6 +108,7 @@ fn refused(k: &Kit, id: u32, g: u32, slot: u32, p: &Part) -> Error {
         Error::NoSuchItem,
         Error::EarlierGeneration,
         Error::NotChecked,
+        Error::AlreadyRevealed,
     ]
     .into_iter()
     .find(|x| got == soroban_sdk::Error::from_contract_error(*x as u32))
@@ -425,6 +431,98 @@ fn late_names_no_part_as_unpublished() {
     k.c.flag_late(&id);
     assert_eq!(k.event_u32s("warrant_late", "undelivered"), [2u32]);
     assert!(k.event_u32s("warrant_late", "unpublished").is_empty(), "accepted parts are public already");
+}
+
+/// A guardian cut off by the expiry: the authority may already hold a
+/// transfer, so status and LATE name it, and nobody lists it as undelivered.
+#[test]
+fn a_delivery_cut_off_by_the_expiry_shows_as_partial() {
+    let k = Kit::ready();
+    let e = &k.e;
+    let id = approved(&k, &[1]);
+    assert!(k.c.status(&id).partial.is_empty(), "approved, no part yet");
+    k.advance(HOUR);
+    post(&k, id, 2, 0, &part(&k, id, 2, 0));
+    for slot in [7u32, 6, 0] {
+        post(&k, id, 1, slot, &part(&k, id, 1, slot));
+    }
+    k.advance(1);
+    assert_eq!(refused(&k, id, 1, 5, &part(&k, id, 1, 5)), Error::Expired);
+    let st = k.c.status(&id);
+    assert_eq!((st.state, st.delivered.len(), st.unpublished.len()), (WarrantState::Approved, 0, 0));
+    assert_eq!(st.partial, Vec::from_array(e, [1u32, 2]), "in the order they approved");
+    k.advance(DAY);
+    k.c.flag_late(&id);
+    assert_eq!(k.event_u32s("warrant_late", "partial"), [1u32, 2]);
+    assert!(k.event_u32s("warrant_late", "undelivered").is_empty() && k.event_u32s("warrant_late", "unpublished").is_empty());
+    // The parts are public already: with the scope revealed nothing is left to publish.
+    k.reveal(id, &[1]);
+    assert_eq!(k.c.status(&id).state, WarrantState::Published);
+}
+
+#[test]
+fn a_whole_delivery_is_not_partial_and_an_approver_without_parts_is_undelivered() {
+    let k = Kit::ready();
+    let id = approved(&k, &[1]);
+    k.c.approve(&id, &k.g[2]);
+    deliver_all(&k, id, 1);
+    post(&k, id, 2, 7, &part(&k, id, 2, 7));
+    assert_eq!(k.c.status(&id).partial, Vec::from_array(&k.e, [2u32]));
+    k.advance(DAY + HOUR + 1);
+    k.c.flag_late(&id);
+    assert_eq!(k.event_u32s("warrant_late", "partial"), [2u32]);
+    assert_eq!(k.event_u32s("warrant_late", "undelivered"), [3u32]);
+}
+
+/// Expiry and notice date in the same second: a false point challenged before
+/// anyone gave a part for it is recorded once, with no guardian to suspend, so
+/// no part may come after the reveal.
+#[test]
+fn no_part_is_accepted_once_the_scope_is_revealed() {
+    let k = Kit::ready();
+    let e = &k.e;
+    let s = salt_of(e, &[1]);
+    let mut p = points(e, &[1], &s);
+    p.set(0, mul(e, &b_of(&s, 0), &r_e(e, 9)));
+    let id = open_until(&k, &[1], &p, DAY);
+    k.c.approve(&id, &k.g[0]);
+    k.c.approve(&id, &k.g[1]);
+    k.advance(DAY);
+    post(&k, id, 1, 7, &part(&k, id, 1, 7));
+    k.reveal(id, &[1]);
+    assert!(!k.c.challenge_point(&id, &0));
+    assert_eq!(refused(&k, id, 2, 0, &part(&k, id, 2, 0)), Error::AlreadyRevealed);
+    assert_eq!(refused(&k, id, 1, 1, &part(&k, id, 1, 1)), Error::AlreadyRevealed, "nor the rest of a delivery");
+    assert!(k.c.point_faults(&id).get(0).unwrap().guardians.is_empty());
+}
+
+#[test]
+fn a_scope_event_off_the_curve_matches_no_point() {
+    let k = Kit::ready();
+    let e = &k.e;
+    let mut sc = scope(e, &[1]);
+    let mut it = sc.get(0).unwrap();
+    // (1, 1) is on no curve y^2 = x^3 - 17; packages/core/test/checked.test.ts has the same point.
+    let mut off = [0u8; 64];
+    off[31] = 1;
+    off[63] = 1;
+    it.r_e = BytesN::from_array(e, &off);
+    sc.set(0, it);
+    let s = salt_of(e, &[1]);
+    assert_eq!(checked::blind(e, &s, 0, Some(BytesN::from_array(e, &off))).to_array(), [0u8; 64]);
+    let id = k.c.open_checked_warrant(
+        &k.authority,
+        &k.c.scope_hash(&sc, &s),
+        &BytesN::from_array(e, &[0x1b; 32]),
+        &envelope(e, 600),
+        &points(e, &[1], &s),
+        &(k.now() + DAY),
+        &(k.now() + HOUR),
+    );
+    k.advance(DAY);
+    k.c.reveal_scope(&id, &sc, &s);
+    assert!(!k.c.challenge_point(&id, &0));
+    assert!(k.c.challenge_point(&id, &1));
 }
 
 #[test]
