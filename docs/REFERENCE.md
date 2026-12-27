@@ -58,7 +58,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 847 tests (879 in the runner's count, with subtests) and `npm run test:repo` runs 68
+On Dec 27, 2026, `npm test` runs 855 tests (887 in the runner's count, with subtests) and `npm run test:repo` runs 68
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.

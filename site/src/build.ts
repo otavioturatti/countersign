@@ -10,9 +10,21 @@ import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { build, type BuildOptions } from "esbuild";
+import { build, type BuildOptions, type Plugin } from "esbuild";
 
 import { APP_PATH, REPO_ROOT } from "./paths.js";
+import { RECORDS } from "./recorded.js";
+
+/** Puts what the page shows of each committed record in place of the whole file (recorded.ts). */
+const recordsPlugin: Plugin = {
+  name: "records",
+  setup(b) {
+    b.onLoad({ filter: /[\\/](testnet-attacks|joint-testnet)\.json$/ }, ({ path }) => {
+      const record = RECORDS.find((r) => resolve(r.path) === resolve(path));
+      return record ? { contents: JSON.stringify(record.shown()), loader: "json" } : null;
+    });
+  },
+};
 
 export function buildOptions(root = REPO_ROOT): BuildOptions {
   const shim = (f: string) => resolve(root, "site/src/shim", f);
@@ -34,6 +46,7 @@ export function buildOptions(root = REPO_ROOT): BuildOptions {
       "node:crypto": shim("node-crypto.ts"),
     },
     inject: [shim("buffer.ts")],
+    plugins: [recordsPlugin],
     banner: { js: "/* Warrant transparency page: built by npm run site:build from site/src (MIT). Third-party code keeps its license comments. */" },
   };
 }
