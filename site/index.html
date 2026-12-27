@@ -184,6 +184,26 @@ main { padding-bottom: 3rem; }
 .legend dd { margin: 0; max-width: 40em; }
 .legend .dot { width: 0.75rem; height: 0.75rem; align-self: center; }
 
+/* A holder's question (site/src/holder-view.ts). */
+#holder { scroll-margin-top: 1rem; }
+#holder-body { background: var(--sheet); border: 1px solid var(--ink); padding: 1.125rem; }
+.holder-form label { display: block; font-weight: 600; margin-bottom: 0.375rem; }
+.holder-ask { display: flex; flex-wrap: wrap; gap: 0.625rem; }
+.holder-ask input { flex: 1 1 24rem; min-width: 0; font-size: 1rem; color: var(--ink); background: var(--sheet); border: 1px solid var(--ink-2); border-radius: 2px; padding: 0.55rem 0.625rem; }
+.holder-ask input[aria-invalid="true"] { border-color: var(--red); }
+.holder-hint, .holder-asof { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--ink-2); max-width: var(--measure); }
+.holder-status { margin: 1rem 0 0; font-weight: 600; max-width: var(--measure); }
+.holder-status:empty { margin: 0; }
+.holder-list { list-style: none; margin: 1rem 0 0; padding: 0; }
+.holder-warrant { padding: 0.875rem 0 1rem; border-top: 1px solid var(--rule); }
+.holder-warrant h3 { font-size: 1.25rem; }
+.holder-warrant .fields { margin-top: 0.625rem; }
+.holder-warrant dd { overflow-wrap: anywhere; }
+.holder-violation { display: block; }
+.holder-unknown { margin-top: 0.75rem; font-size: 0.9375rem; }
+.holder-unknown ul { margin: 0.5rem 0 0; padding-left: 1.1rem; }
+.holder-unknown li { margin: 0.25rem 0; max-width: 60em; }
+
 /* The index of the case files. */
 .case-index { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 0 2rem; border-top: 1px solid var(--rule); }
 .case-index li { padding: 0.5rem 0; border-bottom: 1px solid var(--rule-soft); display: flex; flex-direction: column; }
@@ -392,6 +412,13 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
       <div><dt><span class="tag tag-bad">Caught</span></dt><dd>the contract caught a guardian delivering something the warrant did not allow, and suspended it: the rule working, not a fault of the page</dd></div>
       <div><dt><span class="tag tag-neutral">Refused</span></dt><dd>two guardians refused the warrant: nothing could be opened</dd></div>
     </dl>
+  </section>
+  <section id="holder" aria-labelledby="holder-title">
+    <div class="section-head">
+      <h2 id="holder-title">Did a warrant name a transfer of yours?</h2>
+      <p>Once a scope is revealed, at its notice date, it lists its transfers in public, and each transfer names its sender and its receiver. Give an account and the page looks for it in every revealed scope it holds. A scope still sealed says nothing about you either way, and the answer counts those apart. From a clone, <span class="mono">npm run holder -- G... --reference</span> asks the reference instance on the testnet.</p>
+    </div>
+    <div id="holder-body"><p>Reading the archive...</p></div>
   </section>
   <section aria-labelledby="cases-title">
     <div class="section-head">

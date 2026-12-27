@@ -23,7 +23,7 @@ import { FakeDocument, FakeElement } from "./fake-dom.js";
 
 const archive = loadArchive()!;
 const html = readFileSync(PAGE_PATH, "utf8");
-const MOUNTS = ["summary", "reference-body", "sources", "docket-body", "cases"];
+const MOUNTS = ["summary", "reference-body", "sources", "docket-body", "holder-body", "cases"];
 
 function pageDocument(): FakeDocument {
   const doc = new FakeDocument();

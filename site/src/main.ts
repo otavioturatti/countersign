@@ -10,6 +10,7 @@ import type { PublishedDocument, SealedDocument } from "../../packages/chain/src
 import { eventsOf, parseArchive, type Archive, type InstanceRecord, type Pin } from "./archive.js";
 import { compareRecords, eventIdentity } from "./compare.js";
 import { replace, useDocument } from "./dom.js";
+import { mountHolder, type HolderView } from "./holder-view.js";
 import { mergeRecord } from "./merge.js";
 import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
@@ -159,6 +160,7 @@ export function boot(o: BootOptions): Page {
     if (old?.parentNode) old.parentNode.replaceChild(fresh, old);
     reveal();
   };
+  let holder: HolderView | null = null;
   const renderAll = () => {
     const state: ReferenceState = entries.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
     const sources = el("sources");
@@ -173,6 +175,7 @@ export function boot(o: BootOptions): Page {
     if (index) replace(index, renderCaseIndex(ordered()));
     const cases = el("cases");
     if (cases) replace(cases, ordered().map((e, i) => renderCase(e, archive, i + 1)));
+    holder?.refresh();
     reveal();
   };
 
@@ -206,6 +209,8 @@ export function boot(o: BootOptions): Page {
   const displayed = (e: Entry): InstanceRecord | null => displayedRecords.get(e.contract) ?? e.archived;
 
   renderAll();
+  const holderBody = el("holder-body");
+  if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });
   const page: Page = { entries, live, archive, done: Promise.resolve(), reveal };
 
   const goLive = async (fetchImpl: typeof fetch) => {
