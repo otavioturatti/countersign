@@ -1,0 +1,243 @@
+/** The three-machines run (src/machines): the rendezvous, the waits, the record and its check, with no network. */
+
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { Keypair } from "@stellar/stellar-sdk";
+
+import { REPO_ROOT } from "../src/infra.js";
+import { boardKeypair, dataOps, decodeBlob, encodeBlob, plain, readBlob, readSlot, readStatus, runLabel, type DataReader } from "../src/machines/board.js";
+import { confirmCode, hashesIn, holdsSecret } from "../src/machines/command.js";
+import { noteProblem, setupProblem } from "../src/machines/guardian-machine.js";
+import { checkMachines, exitCode, parseExpected, parseRecord, summaryMarkdown, type MachinesPort, type MachinesRecord } from "../src/machines/record.js";
+import { Stop, until } from "../src/machines/wait.js";
+
+const G = [1, 2, 3].map((n) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n)).publicKey());
+const COORDINATOR = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9)).publicKey();
+const RUN = runLabel({ repository: "someone/warrant", runId: "123", attempt: "1" });
+const BOARD = boardKeypair(RUN).publicKey();
+
+/** Data entries by account and name. */
+type Ledger = Record<string, Record<string, Uint8Array>>;
+const readerOf = (l: Ledger): DataReader => async (account, names) => names.map((n) => (l[account]?.[n] ? Buffer.from(l[account]![n]!) : null));
+const raw = (address: string) => Keypair.fromPublicKey(address).rawPublicKey();
+/** Hex that gzip cannot shorten: 32 bytes of it per count. */
+const noise = (n: number) => Array.from({ length: n }, (_, i) => createHash("sha256").update(String(i)).digest("hex")).join("");
+const announced = (address: string, role: string): Record<string, Uint8Array> => ({ run: raw(BOARD), role: Buffer.from(role), os: Buffer.from("Linux X64"), x25519: Buffer.alloc(32, 7), status: Buffer.from("ready") });
+
+test("machines: anyone derives the same board from the public run id and attempt, and each run has its own", () => {
+  assert.equal(boardKeypair(RUN).publicKey(), boardKeypair(runLabel({ repository: "someone/warrant", runId: "123", attempt: "1" })).publicKey());
+  const others = [{ repository: "someone/warrant", runId: "123", attempt: "2" }, { repository: "someone/warrant", runId: "124", attempt: "1" }, { repository: "other/warrant", runId: "123", attempt: "1" }];
+  for (const o of others) assert.notEqual(boardKeypair(runLabel(o)).publicKey(), BOARD);
+  assert.throws(() => runLabel({ repository: "a b", runId: "1", attempt: "1" }), /run/);
+});
+
+test("machines: text from the board is reduced to one plain line before it is printed", () => {
+  assert.equal(plain("::error::x\n::add-mask::y"), "error x add-mask y");
+  assert.equal(plain("[a](http://b) `c` <d> | e"), "a http b c d e");
+  assert.equal(plain("x".repeat(200)).length, 64);
+});
+
+test("machines: a slot counts only when the account it names points back at this board and role", async () => {
+  const slot = "guardian-1";
+  const at = (own: Record<string, Uint8Array>, value: Uint8Array = raw(G[0]!)) => readSlot(readerOf({ [BOARD]: { [slot]: value }, [G[0]!]: own }), BOARD, slot);
+  assert.equal((await readSlot(readerOf({}), BOARD, slot)).kind, "empty");
+  assert.equal((await at(announced(G[0]!, slot), Buffer.from("garbage"))).kind, "invalid");
+  assert.equal((await at({})).kind, "invalid", "an account that never announced itself");
+  assert.equal((await at(announced(G[0]!, "guardian-2"))).kind, "invalid", "announced for another role");
+  assert.equal((await at({ ...announced(G[0]!, slot), run: raw(G[1]!) })).kind, "invalid", "announced for another run");
+  assert.equal((await at({ ...announced(G[0]!, slot), x25519: Buffer.alloc(32) })).kind, "invalid", "a zero key");
+  const ok = await at(announced(G[0]!, slot));
+  assert.ok(ok.kind === "ok");
+  assert.equal(ok.address, G[0]);
+  assert.equal(ok.os, "Linux X64");
+});
+
+test("machines: a document survives the trip through 64-byte entries, and a changed or missing piece is refused", async () => {
+  const doc = { contract: "C", text: "é".repeat(700), list: [1, 2, 3], noise: noise(30) };
+  const b = encodeBlob("setup", doc);
+  const entries = Object.fromEntries(b.map((e) => [e.name, e.value]));
+  assert.ok(b.length > 10 && b.every((e) => e.value.length > 0 && e.value.length <= 64));
+  assert.deepEqual(await readBlob(readerOf({ [COORDINATOR]: entries }), COORDINATOR, "setup"), doc);
+  assert.equal(await readBlob(readerOf({}), COORDINATOR, "setup"), null);
+  const first = entries["setup.0"]!;
+  const changed = { ...entries, "setup.0": Buffer.from(first.map((x, i) => (i === 20 ? x ^ 1 : x))) };
+  await assert.rejects(readBlob(readerOf({ [COORDINATOR]: changed }), COORDINATOR, "setup"), /SHA-256/);
+  const { "setup.1": _gone, ...missing } = entries;
+  await assert.rejects(readBlob(readerOf({ [COORDINATOR]: missing }), COORDINATOR, "setup"), /missing/);
+  assert.throws(() => decodeBlob(Buffer.alloc(36, 255), []), /length/);
+  assert.throws(() => encodeBlob("setup", { x: noise(300) }), /too large/);
+});
+
+test("machines: data operations name the account they write to", () => {
+  const ops = dataOps([{ name: "role", value: Buffer.from("guardian-1") }], BOARD);
+  assert.equal(ops.length, 1);
+  assert.ok(ops[0]!.sourceAccount());
+  assert.equal(dataOps([{ name: "role", value: Buffer.from("x") }])[0]!.sourceAccount() ?? null, null);
+});
+
+test("machines: a role that failed says why on its own account", async () => {
+  const l = { [G[0]!]: { status: Buffer.from("failed: Friendbot ::error:: 503") } };
+  assert.equal(await readStatus(readerOf(l), G[0]!), "failed: Friendbot error 503");
+  assert.equal(await readStatus(readerOf({}), G[0]!), null);
+});
+
+test("machines: a wait goes through failed reads, stops at once on a refusal, and names what never came", async () => {
+  let t = 0;
+  const o = { timeoutMs: 100_000, everyMs: 5000, say: () => {}, now: () => t, sleep: async (ms: number) => void (t += ms) };
+  let n = 0;
+  assert.equal(await until("the contract", async () => { n += 1; if (n < 3) throw new Error("fetch failed"); return n < 5 ? null : "C"; }, o), "C");
+  await assert.rejects(until("the contract", async () => { throw new Stop("not our contract"); }, o), /not our contract/);
+  await assert.rejects(until("the contract", async () => null, o), /waited .*the contract/);
+  await assert.rejects(until("the contract", async () => { throw new Error("HTTP 503"); }, o), /HTTP 503/, "the last failure is in the message");
+});
+
+test("machines: the guardian's output gives the confirmation code and the transactions; a line with a secret key is caught", () => {
+  assert.equal(confirmCode("To approve this warrant after reading this screen, run: npm run guardian -- approve 1 --confirm 0a1b2c3d (the code changes if the warrant does)", 1), "0a1b2c3d");
+  assert.equal(confirmCode("npm run guardian -- approve 2 --confirm 0a1b2c3d", 1), undefined);
+  const h = "ab".repeat(32);
+  assert.deepEqual(hashesIn(`  https://stellar.expert/explorer/testnet/tx/${h}`), [h]);
+  assert.equal(holdsSecret(`x ${Keypair.random().secret()} y`), true);
+  assert.equal(holdsSecret(`x ${G[0]} y`), false);
+});
+
+test("machines: a guardian takes part only in a contract that has it, and a warrant only on that contract", () => {
+  const r = record();
+  const me = { index: 1, address: G[0]!, x25519: r.guardians[0]!.x25519 };
+  const slots = new Map(G.map((g, i) => [i + 1, g]));
+  assert.equal(setupProblem(r, me, slots), null);
+  assert.match(setupProblem({ guardians: [r.guardians[1]!, r.guardians[1]!, r.guardians[2]!] }, me, slots)!, /does not have this machine/);
+  assert.match(setupProblem(r, { ...me, x25519: `x25519:${"08".repeat(32)}` }, slots)!, /does not have this machine/, "another encryption key for its address");
+  assert.match(setupProblem(r, me, new Map([[3, COORDINATOR]]))!, /which the board names/);
+  const file = { ...r, labels: { [COORDINATOR]: "Court" } };
+  assert.equal(noteProblem(r, { id: 1, authority: COORDINATOR, file }), null);
+  assert.match(noteProblem(r, { id: 1, authority: COORDINATOR, file: { ...file, token: r.registry } })!, /another instance/);
+  assert.match(noteProblem(r, { id: 0, authority: COORDINATOR, file })!, /warrant id/);
+});
+
+// ---------------------------------------------------------------- the record
+
+const CONTRACT = "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX";
+const FNS: [number, string][] = [
+  ...[1, 2, 3].flatMap((i) => ["post_dkg", "post_dkg_shares", "confirm_dkg"].map((f): [number, string] => [i, f])),
+  ...[1, 3].flatMap((i) => ["pop_commit", "pop_respond"].map((f): [number, string] => [i, f])),
+  ...[2, 3].flatMap((i) => ["approve_authority", "approve", "deliver"].map((f): [number, string] => [i, f])),
+];
+
+function record(): MachinesRecord {
+  return {
+    network: "testnet",
+    networkPassphrase: "Test SDF Network ; September 2015",
+    contract: CONTRACT,
+    deployedLedger: 100,
+    deployTx: "0".repeat(63) + "1",
+    registry: "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+    auditorId: 0,
+    token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO",
+    guardians: G.map((address, i) => ({ index: i + 1, address, x25519: `x25519:${"07".repeat(32)}`, label: `runner ${i + 1}` })),
+    machines: {
+      version: 1,
+      run: { repository: "someone/warrant", id: "123", attempt: "1", url: "https://github.com/someone/warrant/actions/runs/123/attempts/1", commit: "a".repeat(40) },
+      board: BOARD,
+      startedAt: "2026-12-27T00:00:00.000Z",
+      finishedAt: "2026-12-27T00:20:00.000Z",
+      systems: ["Linux X64", "macOS ARM64", "Windows X64"].map((os, i) => ({ index: i + 1, address: G[i]!, os })),
+      coordinator: COORDINATOR,
+      authority: COORDINATOR,
+      warrant: 1,
+      opened: { transfer: "c".repeat(64), amount: "250000000", senderBalance: "250000000", walletAmount: "250000000", walletBalance: "250000000" },
+      transactions: FNS.map(([i, fn], k) => ({ hash: (k + 16).toString(16).padStart(64, "0"), ledger: 110 + k, who: `guardian ${i}`, source: G[i - 1]!, fn })),
+    },
+  };
+}
+
+function port(r: MachinesRecord, o: Partial<MachinesPort> = {}): MachinesPort {
+  return {
+    guardians: async () => r.guardians.map((g) => ({ index: g.index, address: g.address })),
+    warrant: async () => ({ approvals: [2, 3], delivered: [2, 3] }),
+    tx: async (hash) => {
+      const t = r.machines.transactions.find((x) => x.hash === hash);
+      return t ? { source: t.source, fn: t.fn, contract: r.contract, ledger: t.ledger } : null;
+    },
+    history: async () => { throw new Error("not asked"); },
+    ...o,
+  };
+}
+const failsOf = async (r: MachinesRecord, p: MachinesPort, e?: Map<number, string>) => (await checkMachines(r, p, e)).filter((l) => l.verdict === "fail").map((l) => l.text);
+
+test("machines: the check passes a run whose transactions each guardian's own account sent", async () => {
+  const r = record();
+  assert.deepEqual(parseRecord(JSON.parse(JSON.stringify(r)), "x"), r);
+  const lines = await checkMachines(r, port(r), new Map(G.map((g, i) => [i + 1, g])));
+  assert.equal(exitCode(lines), 0, lines.map((l) => `${l.verdict} ${l.text}`).join("\n"));
+});
+
+test("machines: the check fails on other guardians, another sender, a missing step or a vote with no transaction", async () => {
+  const r = record();
+  assert.match((await failsOf(r, port(r, { guardians: async () => [G[1]!, G[0]!, G[2]!].map((address, i) => ({ index: i + 1, address })) }))).join(), /guardian 1/);
+  const stranger = port(r, { tx: async (h) => ({ ...(await port(r).tx(h))!, source: COORDINATOR }) });
+  assert.equal((await failsOf(r, stranger)).filter((t) => /sent by/.test(t)).length, r.machines.transactions.length);
+  const elsewhere = port(r, { tx: async (h) => ({ ...(await port(r).tx(h))!, contract: r.token }) });
+  assert.ok((await failsOf(r, elsewhere)).length > 0, "a call to another contract");
+  const short = record();
+  short.machines.transactions = short.machines.transactions.filter((t) => !(t.fn === "confirm_dkg" && t.who === "guardian 3"));
+  assert.match((await failsOf(short, port(short))).join(), /guardian 3.*confirm_dkg/);
+  assert.match((await failsOf(r, port(r, { warrant: async () => ({ approvals: [1, 2], delivered: [2, 3] }) }))).join(), /approve/);
+  assert.match((await failsOf(r, port(r), new Map([[1, G[0]!], [2, G[2]!], [3, G[1]!]]))).join(), /job/);
+});
+
+test("machines: transactions the RPC forgot are asked of the history archives, and never pass unread", async () => {
+  const r = record();
+  const gone = { tx: async () => null };
+  const confirmed = port(r, { ...gone, history: async (txs) => ({ bytes: 1, results: txs.map((tx) => ({ tx, status: "confirmed" as const, why: "", ledger: tx.ledger, archives: ["a", "b"], unavailable: [] })) }) });
+  assert.equal(exitCode(await checkMachines(r, confirmed)), 0);
+  const seen: (string | undefined)[] = [];
+  await checkMachines(r, port(r, { ...gone, history: async (txs) => { seen.push(...txs.map((t) => t.source)); return { bytes: 0, results: [] }; } }));
+  assert.deepEqual(seen, r.machines.transactions.map((t) => t.source), "the archives are asked for the sender");
+  assert.equal(exitCode(await checkMachines(r, port(r, { ...gone, history: async () => { throw new Error("down"); } }))), 3);
+  const wrong = port(r, { ...gone, history: async (txs) => ({ bytes: 1, results: txs.map((tx) => ({ tx, status: "contradicted" as const, why: "sent by another", archives: ["a", "b"], unavailable: [] })) }) });
+  assert.equal(exitCode(await checkMachines(r, wrong)), 1);
+});
+
+test("machines: a record that is not one is refused", () => {
+  const bad: [string, (r: any) => void][] = [
+    ["mainnet", (r) => (r.network = "public")],
+    ["two machines", (r) => r.machines.systems.pop()],
+    ["another address", (r) => (r.machines.systems[0].address = COORDINATOR)],
+    ["a run url elsewhere", (r) => (r.machines.run.url = "https://evil.example/runs/1")],
+    ["a hash cut short", (r) => (r.machines.transactions[0].hash = "ab")],
+    ["markup in a system", (r) => (r.machines.systems[0].os = "<b>Linux</b>")],
+  ];
+  for (const [name, change] of bad) {
+    const r = record();
+    change(r);
+    assert.throws(() => parseRecord(r, "x"), Error, name);
+  }
+});
+
+test("machines: the addresses the jobs printed are read from the workflow, all three or none", () => {
+  assert.deepEqual([...parseExpected(G.join(","))], G.map((g, i) => [i + 1, g]));
+  assert.throws(() => parseExpected(`${G[0]},,${G[2]}`), /three/);
+});
+
+test("machines: the summary carries the contract, the machines, the hashes and what the run does not show", () => {
+  const r = record();
+  const md = summaryMarkdown(r).join("\n");
+  for (const s of [r.contract, ...G, "Windows X64", "macOS ARM64", "Linux X64", r.machines.run.url!, ...r.machines.transactions.map((t) => t.hash)]) assert.ok(md.includes(s), s);
+  assert.match(md, /three accounts, not three machines/);
+  assert.match(md, /not three independent people/);
+});
+
+test("machines: the workflow uses no secret, keeps nothing private and hands over only public files", () => {
+  const y = readFileSync(join(REPO_ROOT, ".github/workflows/machines.yml"), "utf8");
+  assert.doesNotMatch(y, /secrets\.|github\.token|GITHUB_TOKEN|actions\/cache@/);
+  assert.match(y, /permissions:\n  contents: read\n/);
+  for (const os of ["ubuntu-latest", "macos-", "windows-latest"]) assert.ok(y.includes(os), os);
+  const uploads = [...y.matchAll(/upload-artifact@v4\n([\s\S]*?)(?=\n      - |\n\n|$)/g)].map((m) => m[1]!);
+  assert.equal(uploads.length, 1);
+  assert.match(uploads[0]!, /path: machines-testnet\.json\n/);
+  assert.equal((y.match(/actions\/checkout@v4/g) ?? []).length, (y.match(/persist-credentials: false/g) ?? []).length);
+});

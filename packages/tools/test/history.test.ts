@@ -197,6 +197,15 @@ test("history: another contract or another function than the recorded one is a c
   assert.equal((await one({ hash: hashOf(free), ledger: LEDGER }, serve(same(checkpoint({ [LEDGER]: [{ tx: free }] }))))).status, "confirmed", "nothing recorded, nothing compared");
 });
 
+test("history: a record that names the sender is held to the account the envelope says sent it", async () => {
+  const tx = call(TOKEN);
+  const f = serve(same(checkpoint({ [LEDGER]: [{ tx }] })));
+  assert.equal((await one(rec(tx, { source: SOURCE.publicKey() }), f)).status, "confirmed");
+  const other = await one(rec(tx, { source: Keypair.fromRawEd25519Seed(Buffer.alloc(32, 77)).publicKey() }), f);
+  assert.equal(other.status, "contradicted");
+  assert.match(other.why, new RegExp(`sent by ${SOURCE.publicKey()}`));
+});
+
 test("history: a deploy is held to the contract id its envelope creates", async () => {
   const tx = build(Operation.createCustomContract({ address: Address.fromString(SOURCE.publicKey()), wasmHash: Buffer.alloc(32, 3), salt: Buffer.alloc(32, 4) }));
   const f = serve(same(checkpoint({ [LEDGER]: [{ tx }] })));

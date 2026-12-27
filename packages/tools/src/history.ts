@@ -61,6 +61,8 @@ export interface RecordedTx {
   contract?: string;
   /** The function it must call, or "create contract". */
   fn?: string;
+  /** The account that must have sent it (the inner transaction's, for a fee bump). */
+  source?: string;
   label?: string;
 }
 
@@ -175,6 +177,7 @@ interface Observation {
   code?: string;
   /** Null: no envelope of the ledger hashes to the transaction. */
   call?: { fn: string; contract?: string } | null;
+  source?: string;
 }
 
 type Checkpoint = Record<Category, Map<number, Buffer>>;
@@ -190,7 +193,7 @@ function observe(files: Checkpoint, tx: RecordedTx): Observation {
     const pair = xdr.TransactionHistoryResultEntry.fromXDR(results).txResultSet().results().find((p) => p.transactionHash().toString("hex") === tx.hash);
     if (!pair) continue;
     const env = transactions ? envelopesOf(xdr.TransactionHistoryEntry.fromXDR(transactions)).find((e) => envelopeHash(e) === tx.hash) : undefined;
-    return { ledger, digest, ...outcomeOf(pair.result()), call: env ? callOf(env) : null };
+    return { ledger, digest, ...outcomeOf(pair.result()), call: env ? callOf(env) : null, ...(env && env.switch().name !== "envelopeTypeTxV0" ? { source: describeEnvelope(env).source } : {}) };
   }
   return digest === undefined ? {} : { digest };
 }
@@ -207,6 +210,7 @@ function judge(tx: RecordedTx, o: Observation): Pick<HistoryResult, "status" | "
   const failed = tx.expected === "failed";
   if (o.success === failed) return no(failed ? `it succeeded on chain (${o.code}), and the record says it failed` : `it failed on chain (${o.code})`);
   if (!o.call) return no(`no envelope of ledger ${o.ledger} hashes to it`);
+  if (tx.source !== undefined && tx.source !== o.source) return no(`it was sent by ${o.source ?? "an account not read"}, not by ${tx.source}`);
   if ((tx.fn !== undefined && tx.fn !== o.call.fn) || (tx.contract !== undefined && tx.contract !== o.call.contract)) return no(`its envelope is ${describeCall(o.call)}, not ${describeCall(tx)}`);
   return { status: "confirmed", why: "" };
 }

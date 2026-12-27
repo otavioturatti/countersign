@@ -42,6 +42,7 @@
     "costs": "tsx packages/tools/src/costs-cli.ts",
     "report": "tsx packages/tools/src/report-cli.ts",
     "archive": "tsx packages/tools/src/archive-cli.ts",
+    "machines": "tsx packages/tools/src/machines/main.ts",
     "site:snapshot": "tsx site/src/snapshot-cli.ts",
     "site:build": "tsx site/src/build.ts",
     "prior-work-check": "node scripts/prior-work-check.mjs",

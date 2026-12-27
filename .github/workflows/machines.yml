@@ -1,0 +1,105 @@
+# Three guardians on three operating systems, in public: each guardian job makes its own testnet
+# account and its own share of the key, and the jobs share nothing but the public Stellar testnet
+# (packages/tools/src/machines). No secret, no setup: a fork can run it from its Actions tab.
+# To try again after a failure, re-run all jobs: every attempt is a new run, with new accounts.
+name: machines
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat-runners]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: machines-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  guardian:
+    name: guardian ${{ matrix.index }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      # A machine that fails says so on the testnet, and the others stop by themselves with the reason.
+      fail-fast: false
+      matrix:
+        include:
+          - { index: 1, os: ubuntu-latest }
+          - { index: 2, os: macos-15 }
+          - { index: 3, os: windows-latest }
+    # The public addresses, read only by the last job, after these jobs ended.
+    outputs:
+      guardian_1: ${{ steps.linux.outputs.guardian_1 }}
+      guardian_2: ${{ steps.other.outputs.guardian_2 }}
+      guardian_3: ${{ steps.other.outputs.guardian_3 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      # The share is encrypted at rest as on a guardian's own computer: here by the Secret Service, in a private session.
+      - name: guardian ${{ matrix.index }} (Secret Service)
+        id: linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libsecret-tools gnome-keyring dbus
+          export XDG_DATA_HOME="$RUNNER_TEMP/keyring"
+          dbus-run-session -- sh -c 'printf throwaway | gnome-keyring-daemon --unlock --components=secrets >/dev/null; npm run -s machines -- guardian ${{ matrix.index }}'
+      - name: guardian ${{ matrix.index }} (DPAPI or keychain)
+        id: other
+        if: runner.os != 'Linux'
+        run: npm run -s machines -- guardian ${{ matrix.index }}
+
+  coordinator:
+    name: coordinator and authority
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run -s machines -- coordinator --out machines-testnet.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: machines-testnet
+          path: machines-testnet.json
+          if-no-files-found: error
+
+  verify:
+    name: verify, against the testnet and the three jobs' own addresses
+    needs: [guardian, coordinator]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: machines-testnet
+      - name: the contract's guardians are the addresses the three jobs printed, and sent the transactions
+        env:
+          EXPECTED: ${{ needs.guardian.outputs.guardian_1 }},${{ needs.guardian.outputs.guardian_2 }},${{ needs.guardian.outputs.guardian_3 }}
+        run: npm run -s machines -- check machines-testnet.json --expect "$EXPECTED"
+      - run: npm run -s verify -- --instance machines-testnet.json
