@@ -13,6 +13,7 @@ import type { Archive, InstanceRecord } from "./archive.js";
 import type { Comparison } from "./compare.js";
 import { h, s, type Child } from "./dom.js";
 import { VIOLATION_TEXT, shortHash, utc, type InstanceView, type Step, type Tone, type WarrantView } from "./model.js";
+import type { CheckReport } from "./live-check.js";
 import type { Recheck } from "./recheck.js";
 import { REPO_URL, docLink, explorerAccount, explorerContract, explorerTx, type Run } from "./runs.js";
 
@@ -29,6 +30,9 @@ export interface Entry {
   view: InstanceView;
   /** Where each step's event was read, by step key. */
   sources: Map<string, Source>;
+  /** The checks made on the record shown, each with where its facts came from. */
+  report: CheckReport | null;
+  /** The same lines, as the case file counts them. */
   recheck: Recheck | null;
   /** The recheck ran on a live read whose transfers came from the archive. */
   recheckTransfersFromArchive: boolean;

@@ -5345,12 +5345,26 @@
     const mode = events.some((e) => e.name.startsWith("pop_")) ? "Bound" : "V080";
     return { ...base, format: "older", mode, older, events, gaps };
   }
-  async function readInstances(rpc, items, fromLedger, concurrency = 2) {
+  async function readInstances(rpc, items, fromLedger, concurrency = 2, arrived) {
     const scan = await scanEvents(rpc, items.map((i) => i.contract), fromLedger);
-    const records = await pool(
-      items.map((i) => () => readInstance(rpc, i.contract, { ...i.options, scan })),
+    let failure = null;
+    const read = await pool(
+      items.map((i) => async () => {
+        try {
+          const r = await readInstance(rpc, i.contract, { ...i.options, scan });
+          arrived?.(i.contract, r);
+          return r;
+        } catch (err) {
+          if (!arrived) throw err;
+          failure ??= err instanceof Error ? err : new Error(String(err));
+          arrived(i.contract, err instanceof Error ? err : new Error(String(err)));
+          return null;
+        }
+      }),
       concurrency
     );
+    const records = read.filter((r) => r !== null);
+    if (records.length === 0 && failure) throw failure;
     return { records, scan };
   }
 
@@ -6101,12 +6115,6 @@
       ...s2.warrants.map((w) => ({ title: `Warrant ${w.id}`, lines: warrantChecks(s2, w.id, PAGE_TOKEN_PINS) }))
     ];
   }
-  function recheck(s2, pinned) {
-    const t0 = Date.now();
-    const lines = checkGroups(s2, pinned).flatMap((g) => g.lines);
-    const count2 = (v) => lines.filter((l) => l.verdict === v).length;
-    return { lines, ok: count2("ok"), warn: count2("warn"), fail: count2("fail"), unchecked: count2("unchecked"), info: count2("info"), ms: Date.now() - t0 };
-  }
 
   // site/src/live-check.ts
   function transferSource(rpc, token, archived, onArchive = () => {
@@ -6146,10 +6154,11 @@
       return { ...rest, extensions: w.extensions.map(({ orderText: _o, orderSalt: _p, ...x }) => x) };
     })
   });
-  function marked(s2, pins, archivedKeys, links) {
+  var withoutTransfers = (s2, keys) => ({ ...s2, transfers: s2.transfers.filter((t) => !keys.has(eventKey(t.event))) });
+  function marked(s2, pins, onChain, links) {
     const id = (l) => `${l.verdict} ${l.text}`;
     const linesOf = (x) => checkGroups(x, pins).map((g) => new Set(g.lines.map(id)));
-    const bare = archivedKeys.size > 0 ? linesOf({ ...s2, transfers: s2.transfers.filter((t) => !archivedKeys.has(eventKey(t.event))) }) : null;
+    const bare = onChain ? linesOf(onChain) : null;
     const texts = textLines(s2);
     const known = links && links.events.length > s2.events.length ? checkGroups(links, pins).flatMap((g) => g.lines.map((l) => [`${g.title} ${id(l)}`, l.tx])) : [];
     const txOf = new Map(known.filter(([, tx2]) => tx2 !== void 0));
@@ -6157,7 +6166,7 @@
       title: g.title,
       items: g.lines.map((l) => {
         const tx2 = l.tx ?? txOf.get(`${g.title} ${id(l)}`);
-        return { ...l, ...tx2 ? { tx: tx2 } : {}, from: bare && !bare[i].has(id(l)) ? "archive" : "live", repositoryText: texts.get(g.title)?.has(l.text) ?? false };
+        return { ...l, ...tx2 ? { tx: tx2 } : {}, from: bare && !bare[i]?.has(id(l)) ? "archive" : "live", repositoryText: texts.get(g.title)?.has(l.text) ?? false };
       })
     }));
   }
@@ -6177,14 +6186,28 @@
     const rec = await readInstance(rpc, o.contract, { ...o.options, ...o.archived?.snapshot?.events[0] ? { deployedLedger: o.archived.snapshot.events[0].ledger } : {}, ...token ? { transfers: transferSource(rpc, token, kept, (k) => used.add(k)) } : {} });
     const s2 = rec.snapshot;
     if (!s2) throw new Error(rec.gaps.join("; ") || "the instance could not be read");
-    return { live: true, contract: o.contract, ledger: s2.ledger, at: s2.takenAt, ms: Date.now() - t0, answers, groups: marked(s2, o.pins, used, old) };
+    return { live: true, contract: o.contract, ledger: s2.ledger, at: s2.takenAt, ms: Date.now() - t0, answers, groups: marked(s2, o.pins, used.size > 0 ? withoutTransfers(s2, used) : null, old) };
   }
   function recordedCheck(r, pins) {
     const s2 = r?.snapshot;
     if (!s2) return null;
     const t0 = Date.now();
-    const groups = marked(s2, pins, /* @__PURE__ */ new Set(), null).map((g) => ({ ...g, items: g.items.map((x) => ({ ...x, from: "archive" })) }));
+    const groups = marked(s2, pins, null, null).map((g) => ({ ...g, items: g.items.map((x) => ({ ...x, from: "archive" })) }));
     return { live: false, contract: s2.contract, ledger: s2.ledger, at: s2.takenAt, ms: Date.now() - t0, answers: 0, groups };
+  }
+  function readCheck(shown, live, used, pins) {
+    if (live.format === "unreadable") return recordedCheck(shown, pins);
+    const [s2, l] = [shown.snapshot, live.snapshot];
+    if (!s2 || !l) return null;
+    const t0 = Date.now();
+    const whole = { ...s2, transfers: l.transfers, gaps: l.gaps };
+    const archived = used.size > 0 || s2.events.length > l.events.length;
+    return { live: true, contract: l.contract, ledger: l.ledger, at: l.takenAt, groups: marked(whole, pins, archived ? withoutTransfers(l, used) : null, null), answers: 0, ms: Date.now() - t0 };
+  }
+  function recheckOf(r) {
+    const lines = r.groups.flatMap((g) => g.items);
+    const count2 = (v) => lines.filter((l) => l.verdict === v).length;
+    return { lines, ok: count2("ok"), warn: count2("warn"), fail: count2("fail"), unchecked: count2("unchecked"), info: count2("info"), ms: r.ms };
   }
   function countOf(r) {
     const all = r.groups.flatMap((g) => g.items);
@@ -6206,6 +6229,47 @@
     if (c.skipped.length > 0) more.push(`${checks(c.skipped.length)} could not be made, so this run is not complete.`);
     const head = r.live ? `${checks(c.live.made)} against the Stellar testnet, just now: ${outcome(c.live)}.` : `The same checks on the recorded state: ${checks(c.archive.made)}, ${outcome(c.archive)}.`;
     return { tone, head, more };
+  }
+  var names = (xs) => xs.map((r) => r.name).join("; ");
+  var isAre = (n2) => `${n2} ${n2 === 1 ? "is" : "are"}`;
+  function warningsSentence(warned) {
+    const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
+    const older = warned.filter((x) => /superseded/.test(x.text)).length;
+    const other = warned.length - recorded - older;
+    const kinds = [recorded ? `${isAre(recorded)} misbehaviour or a delay these runs provoked and the contract recorded` : "", older ? `${isAre(older)} a build since replaced` : "", other ? `${isAre(other)} of another kind, named below` : ""].filter(Boolean);
+    return `A warning is not a failed check: ${kinds.join(", ")}.`;
+  }
+  function demosVerdict(results, total, done) {
+    if (results.length === 0 && !done) return { tone: "ok", head: `And ${total} demonstrations: reading them now.`, more: [] };
+    const checked = results.filter((r) => r.report);
+    const counts = checked.map((r) => countOf(r.report));
+    const sum = (of2) => ({ made: counts.reduce((n2, c) => n2 + of2(c).made, 0), passed: counts.reduce((n2, c) => n2 + of2(c).passed, 0), warned: counts.flatMap((c) => of2(c).warned), failed: counts.flatMap((c) => of2(c).failed) });
+    const [live, archive] = [sum((c) => c.live), sum((c) => c.archive)];
+    const skipped = counts.flatMap((c) => c.skipped);
+    const read = checked.filter((r) => r.report.live).length;
+    const of = (n2) => n2 === total ? `${total}` : `${n2} of ${total}`;
+    const more = [];
+    let head;
+    if (!done) head = `And ${total} demonstrations, ${results.length} read so far: ${checks(live.made)}, ${outcome(live)}.`;
+    else if (read > 0) head = `And ${of(read)} demonstrations: ${checks(live.made)}, ${outcome(live)}.`;
+    else head = `The recorded state of ${of(checked.length)} demonstrations: ${checks(archive.made)}, ${outcome(archive)}.`;
+    if ((read > 0 || !done) && archive.made > 0) more.push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${outcome(archive)}.`);
+    const warned = [...live.warned, ...archive.warned];
+    if (warned.length > 0) more.push(warningsSentence(warned));
+    if (skipped.length > 0) more.push(`${checks(skipped.length)} could not be made (${names(checked.filter((_, i) => counts[i].skipped.length > 0))}): the reason is in its result below.`);
+    for (const r of checked) if (r.why) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
+    const left = results.filter((r) => !r.report);
+    for (const why of new Set(left.map((r) => r.why ?? "no reason given"))) {
+      const those = left.filter((r) => (r.why ?? "no reason given") === why);
+      more.push(`${isAre(those.length)} not counted (${names(those)}): ${why}.`);
+    }
+    const bad = live.failed.length + archive.failed.length > 0;
+    return { tone: bad ? "bad" : skipped.length > 0 || done && read === 0 ? "warn" : "ok", head, more };
+  }
+  function demoLine(d2) {
+    if (!d2.report) return `not counted: ${d2.why ?? "no reason given"}`;
+    const c = countOf(d2.report);
+    return [c.live.made ? `${checks(c.live.made)} read live: ${outcome(c.live)}` : "", c.archive.made ? `${checks(c.archive.made)} from the archive: ${outcome(c.archive)}` : "", c.skipped.length ? `${c.skipped.length} not made` : ""].filter(Boolean).join("; ");
   }
   function onceEach(rpc) {
     const asked = /* @__PURE__ */ new Map();
@@ -6281,7 +6345,7 @@
     OutOfScope: "an item for a transfer outside the warrant's scope",
     BadProof: "an item whose delivery proof does not verify"
   };
-  function describe(e, names) {
+  function describe(e, names2) {
     const d2 = data(e);
     const id = topicId(e);
     const g = n(d2.guardian);
@@ -6321,13 +6385,13 @@
       case "pop_silent":
         return { text: `Guardian ${g ?? "?"} committed and never responded: blamed, and a new session opens without it`, tone: "bad" };
       case "authority_proposed":
-        return { text: `${names.authority(String(e.topics[0]))} registers as an authority; the contract checks its proof of possession of its key`, tone: "neutral" };
+        return { text: `${names2.authority(String(e.topics[0]))} registers as an authority; the contract checks its proof of possession of its key`, tone: "neutral" };
       case "authority_approval":
-        return { text: `Guardian ${g ?? "?"} endorses ${names.authority(String(e.topics[0]))}`, tone: "neutral" };
+        return { text: `Guardian ${g ?? "?"} endorses ${names2.authority(String(e.topics[0]))}`, tone: "neutral" };
       case "authority_active":
-        return { text: `${names.authority(String(e.topics[0]))} is active: endorsed by ${guardians(list(d2.approvers))}`, tone: "neutral" };
+        return { text: `${names2.authority(String(e.topics[0]))} is active: endorsed by ${guardians(list(d2.approvers))}`, tone: "neutral" };
       case "warrant_opened":
-        return { text: `${typeof d2.authority === "string" ? names.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc(n(d2.notice_at)) : "?"}`, tone: "neutral" };
+        return { text: `${typeof d2.authority === "string" ? names2.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc(n(d2.notice_at)) : "?"}`, tone: "neutral" };
       case "warrant_vote":
         return d2.approve === false ? { text: `Guardian ${g ?? "?"} votes to reject`, tone: "neutral" } : { text: `Guardian ${g ?? "?"} votes to approve`, tone: "neutral" };
       case "warrant_approved":
@@ -6389,8 +6453,8 @@
     if (e.name === "guardian_suspended") return n(data(e).warrant);
     return null;
   }
-  function step(e, names) {
-    const d2 = describe(e, names);
+  function step(e, names2) {
+    const d2 = describe(e, names2);
     return { key: eventIdentity(e), at: e.closedAt, ledger: e.ledger, txHash: e.txHash, text: d2.text, tone: d2.tone, event: e.name };
   }
   function normalize(r) {
@@ -6497,11 +6561,11 @@
   function instanceView(r, o) {
     const s2 = normalize(r);
     const labels = { ...s2.labels, ...o.labels ?? {} };
-    const names = { authority: (a) => labels[a] ? `${labels[a]} (${shortHash(a)})` : `Authority ${shortHash(a)}` };
+    const names2 = { authority: (a) => labels[a] ? `${labels[a]} (${shortHash(a)})` : `Authority ${shortHash(a)}` };
     const events = eventsOf(r);
     const pin = r.wasmSha256 ? o.pins.find((p) => p.sha256 === r.wasmSha256) : void 0;
     const blamed = new Set(events.filter((e) => e.name === "pop_fault" || e.name === "pop_silent").map((e) => n(data(e).guardian)));
-    const ceremony = events.filter((e) => warrantOf(e) === null).map((e) => step(e, names));
+    const ceremony = events.filter((e) => warrantOf(e) === null).map((e) => step(e, names2));
     const keySet = [...events].reverse().find((e) => e.name === "key_set");
     const keyEpoch = s2.keyEpoch ?? (keySet ? topicId(keySet) : null);
     const confirmedBy = [...s2.confirmedBy.length ? s2.confirmedBy : events.filter((e) => e.name === "dkg_confirmed" && keyEpoch !== null && topicId(e) === keyEpoch).map((e) => n(e.topics[1])).filter((x) => x !== null)].sort((a, b) => a - b);
@@ -6564,7 +6628,7 @@
         checks: evs.filter((e) => e.name === "item_checked").map((e) => ({ guardian: n(data(e).guardian) ?? 0, slot: n(data(e).slot) ?? 0, valid: data(e).valid === true, txHash: e.txHash })),
         extensions,
         late: lateFlaggedAt !== null || lateEvent || state === "Late" ? { flaggedAt: lateFlaggedAt ?? (lateEvent ? Math.floor(Date.parse(lateEvent.closedAt) / 1e3) : null), txHash: lateEvent?.txHash ?? null } : null,
-        steps: evs.map((e) => step(e, names))
+        steps: evs.map((e) => step(e, names2))
       };
     });
     return {
@@ -7541,20 +7605,19 @@
       )
     );
   }
-  function named(r) {
+  function named(r, only = () => true) {
     const c = countOf(r);
-    const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned];
+    const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned].filter(only);
     return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(x, x.verdict, null))) : null;
   }
   function mountCheck(body, o) {
-    let running = false;
+    let running = null;
     const button = h("button", { type: "button", class: "btn", onclick: () => void start() }, "Check it now");
     const status = h("div", { class: "check-status", role: "status", "aria-live": "polite" }, h("p", null, "Your browser reads the key and every warrant of the reference instance from the Stellar testnet, and checks them here: no install, no account."));
     const progress = h("p", { class: "check-progress", "aria-hidden": "true" });
     const rest = h("div", { class: "check-rest" });
-    const start = async () => {
-      if (running) return;
-      running = true;
+    const start = () => running ??= once().finally(() => running = null);
+    const once = async () => {
       button.setAttribute("aria-disabled", "true");
       replace(button, "Checking...");
       replace(status, h("p", null, "Reading the testnet from your browser."));
@@ -7572,7 +7635,6 @@
         if (r) show(r);
         else offline(why, o.recorded());
       } finally {
-        running = false;
         button.setAttribute("aria-disabled", "false");
         replace(button, "Check again");
       }
@@ -7594,7 +7656,25 @@
       );
       replace(rest, r ? [named(r), list2(r)] : null);
     };
-    replace(body, h("p", { class: "check-ask" }, button), status, progress, rest);
+    const demoText = h("div", null);
+    const demoList = h("ul", { class: "demo-list" });
+    const demoAll = h("details", { class: "check-all" }, h("summary", null, "See each demonstration's result"), demoList);
+    const demoBox = h("div", { class: "check-demos" });
+    const demos = (results, total, done) => {
+      const v = demosVerdict(results, total, done);
+      const open = results.map((r) => {
+        const lines = r.report && named(r.report, (x) => x.verdict === "fail");
+        return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;
+      });
+      replace(demoText, h("p", { class: `demo-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "demo-more" }, m)), open);
+      replace(
+        demoList,
+        results.map((r) => h("li", { class: "demo-result" }, h("a", { href: `#case-${r.contract}` }, r.name), `: ${demoLine(r)}.`, r.report ? named(r.report) : null))
+      );
+      replace(demoBox, demoText, results.length ? demoAll : null);
+    };
+    replace(body, h("p", { class: "check-ask" }, button), status, progress, rest, demoBox);
+    return { start, settled: () => running ?? Promise.resolve(), demos };
   }
 
   // packages/tools/src/holder.ts
@@ -7927,9 +8007,9 @@
     organisation: { refused: ["officer 1"], accepted: ["officer 1", "officer 2"] }
   };
   function signersOf(a) {
-    const names = a.names;
+    const names2 = a.names;
     const keys = [...a.masterWeight > 0 ? [a.account] : [], ...a.signers.filter((s2) => s2.weight > 0).map((s2) => s2.key)];
-    const named2 = keys.map((k) => (names[k] ?? k).replace(/ \(.*\)$/, ""));
+    const named2 = keys.map((k) => (names2[k] ?? k).replace(/ \(.*\)$/, ""));
     return a.masterWeight > 0 ? named2 : named2.sort();
   }
   function attempt(who, signed, what, outcome2) {
@@ -8389,6 +8469,7 @@
         comparison: null,
         view: instanceView(archived, viewOptions(pins, opts)),
         sources: sourcesOf(archived, null),
+        report: null,
         recheck: null,
         recheckTransfersFromArchive: false,
         recheckRunning: false
@@ -8449,31 +8530,38 @@
       holder?.refresh();
       reveal();
     };
-    const rechecks = (list3) => new Promise((resolve) => {
-      const todo = list3.filter((e) => (e.live ? displayed(e) : e.archived)?.snapshot);
+    const checkEntry = (e, make) => new Promise((resolve) => {
+      defer(() => {
+        try {
+          e.report = make();
+        } catch (err) {
+          e.report = null;
+          e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;
+        }
+        e.recheck = e.report ? recheckOf(e.report) : null;
+        e.recheckTransfersFromArchive = Boolean(e.report?.live && countOf(e.report).archive.made > 0);
+        e.recheckRunning = false;
+        renderCaseOf(e);
+        resolve();
+      });
+    });
+    const recordedChecks = async () => {
+      const todo = entries.filter((e) => e.archived?.snapshot);
       for (const e of todo) e.recheckRunning = true;
       for (const e of todo) renderCaseOf(e);
-      const next = () => {
-        const e = todo.shift();
-        if (!e) return resolve();
-        defer(() => {
-          const rec = e.live ? displayed(e) : e.archived;
-          try {
-            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins) : null;
-          } catch (err) {
-            e.recheck = null;
-            e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;
-          }
-          e.recheckTransfersFromArchive = Boolean(e.live?.snapshot && rec?.snapshot && rec.snapshot.transfers.length > e.live.snapshot.transfers.length);
-          e.recheckRunning = false;
-          renderCaseOf(e);
-          next();
-        });
-      };
-      next();
-    });
+      for (const e of todo) await checkEntry(e, () => recordedCheck(e.archived, pins));
+    };
     const displayedRecords = /* @__PURE__ */ new Map();
     const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
+    const demoResult = (contract) => {
+      const e = entries.find((x) => x.contract === contract);
+      const name = RUNS.find((r) => r.contract === contract)?.name ?? contract;
+      if (e?.report) return { name, contract, report: e.report, ...e.liveError ? { why: `could not be read just now (${e.liveError})` } : {} };
+      const format = e ? displayed(e)?.format : void 0;
+      const why = format === "older" ? "an older build, whose state has other shapes than these checks read; the case file shows its trail" : e?.liveError ?? (e ? "its state could not be read" : "the archive did not load and the testnet was not read");
+      return { name, contract, report: null, why };
+    };
+    const allDemos = () => check?.demos(RUNS.map((r) => demoResult(r.contract)), RUNS.length, true);
     const attacksBody = el("attacks-body");
     if (attacksBody) replace(attacksBody, renderAttacks());
     const jointBody = el("joint-body");
@@ -8485,81 +8573,107 @@
     renderAll();
     const holderBody = el("holder-body");
     if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });
+    const referenceReady = (async () => {
+      if (o.offline || !o.fetch || !/^https?:/.test(o.href)) return;
+      try {
+        const inRepository = /\/site\/[^/]*$/.test(new URL(o.href).pathname);
+        const res = await o.fetch(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
+        if (res.ok) referenceFile = await res.json();
+      } catch {
+      }
+    })();
+    let check = null;
     const checkBody = el("check-body");
     if (checkBody) {
       const recorded = () => archive?.reference.record && archive.reference.record.contract === referenceFile?.contract ? archive.reference.record : null;
-      mountCheck(checkBody, {
+      check = mountCheck(checkBody, {
         run: async (onAnswer) => {
           if (o.offline) throw new Error("The page was opened with ?offline");
           if (!o.fetch) throw new Error("This browser offers no fetch");
+          await referenceReady;
           if (!referenceFile || typeof referenceFile.contract !== "string") throw new Error("The reference instance's file, reference/testnet.json, did not load");
           const rpc = makeRpc({ fetch: o.fetch, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
           return liveCheck({ rpc, contract: referenceFile.contract, options: referenceOptions(referenceFile), archived: recorded(), pins, onAnswer });
         },
         recorded: () => recordedCheck(recorded(), pins)
       });
+      if (live.state === "reading") check.demos([], RUNS.length, false);
     }
-    const page = { entries, live, archive, done: Promise.resolve(), reveal };
+    const page = { entries, live, archive, done: Promise.resolve(), checked: () => check?.settled() ?? Promise.resolve(), reveal };
     const goLive = async (fetchImpl) => {
-      const rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
-      if (/^https?:/.test(o.href)) {
-        try {
-          const inRepository = /\/site\/[^/]*$/.test(new URL(o.href).pathname);
-          const res = await fetchImpl(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
-          if (res.ok) referenceFile = await res.json();
-        } catch {
-        }
-      }
+      const rpc = onceEach(makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} }));
       const refContract = typeof referenceFile?.contract === "string" ? referenceFile.contract : null;
       const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...RUNS.map((r) => ({ role: "demo", contract: r.contract }))];
       const firstLedgers = entries.map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
       live = { state: "reading", detail: `${items.length} instance(s)` };
       renderAll();
+      const used = new Map(items.map((i) => [i.contract, /* @__PURE__ */ new Set()]));
+      const settled = [];
+      let checking = Promise.resolve();
+      const arrived = (item, got) => {
+        let e = entries.find((x) => x.contract === item.contract);
+        if (got instanceof Error) {
+          if (e) e.liveError = got.message;
+        } else {
+          const opts = readOptionsFor(item.role, item.contract, referenceFile);
+          if (!e) {
+            e = { contract: item.contract, role: item.role, run: RUNS.find((x) => x.contract === item.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(got, viewOptions(pins, opts)), sources: /* @__PURE__ */ new Map(), report: null, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
+            if (item.role === "reference") entries.unshift(e);
+            else entries.push(e);
+          }
+          e.live = got;
+          const shown = e.archived ? mergeRecord(e.archived, got).record : got;
+          displayedRecords.set(e.contract, shown);
+          e.comparison = e.archived ? compareRecords(e.archived, got) : null;
+          e.view = instanceView(shown, viewOptions(pins, opts));
+          e.sources = sourcesOf(e.archived, got);
+        }
+        const entry = e;
+        checking = checking.then(async () => {
+          if (entry && !(got instanceof Error)) await checkEntry(entry, () => readCheck(displayed(entry), got, used.get(item.contract), pins));
+          if (item.role !== "demo") return;
+          settled.push(demoResult(item.contract));
+          if (settled.length < RUNS.length) check?.demos(settled, RUNS.length, false);
+        });
+      };
+      void (async () => {
+        for (const i of items) {
+          const s2 = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
+          if (s2) await askAhead(rpc, s2, readOptionsFor(i.role, i.contract, referenceFile));
+        }
+      })();
       const { records, scan } = await readInstances(
         rpc,
         items.map((i) => {
           const opts = readOptionsFor(i.role, i.contract, referenceFile);
           const kept = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
-          return { contract: i.contract, options: { ...opts, ...opts.token ? { transfers: transferSource(rpc, opts.token, kept?.token === opts.token ? kept.transfers : []) } : {} } };
+          return { contract: i.contract, options: { ...opts, ...opts.token ? { transfers: transferSource(rpc, opts.token, kept?.token === opts.token ? kept.transfers : [], (k) => used.get(i.contract).add(k)) } : {} } };
         }),
         firstLedgers.length ? Math.min(...firstLedgers) : null,
-        3
+        3,
+        (contract, got) => arrived(items.find((i) => i.contract === contract), got)
       );
-      for (const r of records) {
-        const item = items.find((i) => i.contract === r.contract);
-        let e = entries.find((x) => x.contract === r.contract);
-        if (!e) {
-          const opts2 = readOptionsFor(item.role, r.contract, referenceFile);
-          e = { contract: r.contract, role: item.role, run: RUNS.find((x) => x.contract === r.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(r, { pins, ...opts2.labels ? { labels: opts2.labels } : {} }), sources: /* @__PURE__ */ new Map(), recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
-          if (item.role === "reference") entries.unshift(e);
-          else entries.push(e);
-        }
-        e.live = r;
-        const shown = e.archived ? mergeRecord(e.archived, r).record : r;
-        displayedRecords.set(e.contract, shown);
-        e.comparison = e.archived ? compareRecords(e.archived, r) : null;
-        const opts = readOptionsFor(item.role, r.contract, referenceFile);
-        e.view = instanceView(shown, viewOptions(pins, opts));
-        e.sources = sourcesOf(e.archived, r);
-      }
+      await checking;
       live = { state: "done", ledger: scan.to, at: records[0]?.readAt.iso ?? (/* @__PURE__ */ new Date()).toISOString() };
       page.live = live;
       renderAll();
-      await rechecks(entries.filter((e) => e.live));
+      allDemos();
     };
+    const first = check?.start();
     page.done = (async () => {
-      await rechecks(entries);
+      await Promise.all([first, referenceReady]);
+      await recordedChecks();
       if (live.state === "reading" && o.fetch) {
         try {
           await goLive(o.fetch);
+          return;
         } catch (err) {
           live = { state: "failed", error: err instanceof Error ? err.message : String(err) };
           page.live = live;
-          for (const e of entries) if (!e.live) e.liveError = null;
           renderAll();
-          await rechecks(entries);
         }
       }
+      allDemos();
     })();
     return page;
   }

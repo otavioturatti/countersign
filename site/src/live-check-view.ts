@@ -1,11 +1,12 @@
 /**
  * The control at the top of the page (live-check.ts makes the checks): one
  * button, the count in a sentence, every failed or skipped check named next
- * to it, and the whole list one click away. Before it is pressed it claims
- * nothing; with no network it says so and shows the recorded result, dated.
+ * to it, and the whole list one click away. The page starts it when it opens;
+ * before that it claims nothing, and with no network it says so and shows the
+ * recorded result, dated. Under it, a second line counts the demonstrations.
  */
 
-import { countOf, verdictOf, type CheckItem, type CheckReport } from "./live-check.js";
+import { countOf, demoLine, demosVerdict, verdictOf, type CheckItem, type CheckReport, type DemoResult } from "./live-check.js";
 import { h, replace, type Child } from "./dom.js";
 import { checkRow } from "./render.js";
 
@@ -14,6 +15,15 @@ export interface CheckViewOptions {
   run: (onAnswer: (answers: number) => void) => Promise<CheckReport>;
   /** The same checks on the archived state, or null when the page has no archive. */
   recorded: () => CheckReport | null;
+}
+
+export interface CheckView {
+  /** Starts a run, or joins the one under way; resolves when it ends. */
+  start: () => Promise<void>;
+  /** Resolves when the run under way, if any, ends. */
+  settled: () => Promise<void>;
+  /** Draws the demonstrations' line from the ones read so far. */
+  demos: (results: DemoResult[], total: number, done: boolean) => void;
 }
 
 const utcOf = (iso: string): string => iso.replace("T", " ").replace(/(\.\d+)?Z$/, " UTC");
@@ -47,23 +57,23 @@ function list(r: CheckReport): HTMLElement {
 }
 
 /** What went wrong, in full and in the open: failed, then skipped, then warnings. */
-function named(r: CheckReport): Child {
+function named(r: CheckReport, only: (x: CheckItem) => boolean = () => true): Child {
   const c = countOf(r);
-  const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned];
+  const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned].filter(only);
   return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(x, x.verdict, null))) : null;
 }
 
-export function mountCheck(body: HTMLElement, o: CheckViewOptions): void {
-  let running = false;
+export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
+  let running: Promise<void> | null = null;
   const button = h("button", { type: "button", class: "btn", onclick: () => void start() }, "Check it now");
   const status = h("div", { class: "check-status", role: "status", "aria-live": "polite" }, h("p", null, "Your browser reads the key and every warrant of the reference instance from the Stellar testnet, and checks them here: no install, no account."));
   // Changes with every answer, so it is kept out of what a screen reader announces.
   const progress = h("p", { class: "check-progress", "aria-hidden": "true" });
   const rest = h("div", { class: "check-rest" });
 
-  const start = async (): Promise<void> => {
-    if (running) return;
-    running = true;
+  const start = (): Promise<void> => (running ??= once().finally(() => (running = null)));
+
+  const once = async (): Promise<void> => {
     button.setAttribute("aria-disabled", "true");
     replace(button, "Checking...");
     replace(status, h("p", null, "Reading the testnet from your browser."));
@@ -81,7 +91,6 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): void {
       if (r) show(r);
       else offline(why, o.recorded());
     } finally {
-      running = false;
       button.setAttribute("aria-disabled", "false");
       replace(button, "Check again");
     }
@@ -106,5 +115,25 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): void {
     replace(rest, r ? [named(r), list(r)] : null);
   };
 
-  replace(body, h("p", { class: "check-ask" }, button), status, progress, rest);
+  // Drawn once and refilled, so a list the visitor opened stays open while the others arrive.
+  const demoText = h("div", null);
+  const demoList = h("ul", { class: "demo-list" });
+  const demoAll = h("details", { class: "check-all" }, h("summary", null, "See each demonstration's result"), demoList);
+  const demoBox = h("div", { class: "check-demos" });
+  const demos = (results: DemoResult[], total: number, done: boolean): void => {
+    const v = demosVerdict(results, total, done);
+    const open = results.map((r) => {
+      const lines = r.report && named(r.report, (x) => x.verdict === "fail");
+      return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;
+    });
+    replace(demoText, h("p", { class: `demo-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "demo-more" }, m)), open);
+    replace(
+      demoList,
+      results.map((r) => h("li", { class: "demo-result" }, h("a", { href: `#case-${r.contract}` }, r.name), `: ${demoLine(r)}.`, r.report ? named(r.report) : null)),
+    );
+    replace(demoBox, demoText, results.length ? demoAll : null);
+  };
+
+  replace(body, h("p", { class: "check-ask" }, button), status, progress, rest, demoBox);
+  return { start, settled: () => running ?? Promise.resolve(), demos };
 }

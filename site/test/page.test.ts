@@ -145,15 +145,13 @@ test("with ?offline, or no fetch at all, the page asks the network for nothing",
   }
 });
 
-test("pressed with no network, the check at the top shows the recorded result and does not call it live", async () => {
+test("with no network, the check at the top shows the recorded result and does not call it live", async () => {
   const doc = pageDocument();
   const page = boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
   await page.done;
   const body = doc.getElementById("check-body")!;
   const button = body.all().find((e) => e.tagName === "button")!;
-  assert.equal(button.textContent, "Check it now");
-  button.click();
-  while (!/again/.test(button.textContent)) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(button.textContent, "Check again");
   assert.match(body.textContent, /Nothing was checked against the network/);
   assert.match(body.textContent, /49 checks, 49 passed/);
   assert.equal(body.byClass("src-live").length, 0);
@@ -301,10 +299,12 @@ test("on GitHub Pages, where site/ is the root, the page reads the reference fil
 test("the page loads only the archive and the bundle next to it: no CDN, no web font, no remote style", () => {
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(scripts, ["data/archive.js", "app.js"]);
-  assert.doesNotMatch(html, /<link\b[^>]*rel="(stylesheet|preload|preconnect|icon)"/);
+  // One link: the tab's icon, drawn in the page itself, so the browser does not ask for favicon.ico.
+  assert.equal((html.match(/<link\b/g) ?? []).length, 1);
+  assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,[^"]+">/);
   assert.doesNotMatch(html, /@import|@font-face|url\(/);
   assert.doesNotMatch(html, /\bsrc="https?:/);
-  for (const m of html.matchAll(/href="([^"]+)"/g)) assert.match(m[1]!, /^(#|https:\/\/github\.com\/otavioturatti\/countersign)/, m[1]);
+  for (const m of html.matchAll(/href="([^"]+)"/g)) assert.match(m[1]!, /^(#|data:image\/svg\+xml,|https:\/\/github\.com\/otavioturatti\/countersign)/, m[1]);
 });
 
 test("the page's code reaches only the testnet RPC, and links only to stellar.expert and the repository", () => {

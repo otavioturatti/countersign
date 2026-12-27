@@ -1,5 +1,5 @@
 /**
- * "Check it now": the checks npm run verify -- --reference makes, made in the
+ * The live check at the top of the page: the checks npm run verify -- --reference makes, made in the
  * visitor's browser on what it reads from the testnet RPC at that moment.
  * The reads are the page's reader (reader.ts), the checks are the verifier's
  * own functions (recheck.ts), so the lines and the count are the command
@@ -18,7 +18,7 @@ import { warrantChecks, type CheckLine, type Pinned } from "../../packages/tools
 
 import type { InstanceRecord } from "./archive.js";
 import { instanceEntry, lastWrittenAt, readInstance, readTokenWiring, readTransfer, simulateRead, type ReadOptions, type TransferSource } from "./reader.js";
-import { checkGroups } from "./recheck.js";
+import { checkGroups, type Recheck } from "./recheck.js";
 import { pool, type Rpc } from "./rpc.js";
 import { addr, u32, type ScVal } from "./xdr.js";
 
@@ -83,11 +83,14 @@ const withoutTexts = (s: Snapshot): Snapshot => ({
   }),
 });
 
-/** The checks on `s`, each marked by what it needed: a line that changes without the archived transfers needed the archive. */
-function marked(s: Snapshot, pins: readonly Pinned[], archivedKeys: ReadonlySet<string>, links: Snapshot | null): CheckReport["groups"] {
+/** `s` without the transfers named in `keys`. */
+const withoutTransfers = (s: Snapshot, keys: ReadonlySet<string>): Snapshot => ({ ...s, transfers: s.transfers.filter((t) => !keys.has(eventKey(t.event))) });
+
+/** The checks on `s`, each marked by what it needed: a line that `bare`, what the testnet alone gave, does not produce needed the archive. `bare` is null when nothing in `s` is the archive's. */
+function marked(s: Snapshot, pins: readonly Pinned[], onChain: Snapshot | null, links: Snapshot | null): CheckReport["groups"] {
   const id = (l: CheckLine) => `${l.verdict} ${l.text}`;
   const linesOf = (x: Snapshot) => checkGroups(x, pins).map((g) => new Set(g.lines.map(id)));
-  const bare = archivedKeys.size > 0 ? linesOf({ ...s, transfers: s.transfers.filter((t) => !archivedKeys.has(eventKey(t.event))) }) : null;
+  const bare = onChain ? linesOf(onChain) : null;
   const texts = textLines(s);
   // A transaction's link is a pointer, not a fact: past the RPC's window it comes from the archived events.
   const known = links && links.events.length > s.events.length ? checkGroups(links, pins).flatMap((g) => g.lines.map((l) => [`${g.title} ${id(l)}`, l.tx] as const)) : [];
@@ -96,7 +99,7 @@ function marked(s: Snapshot, pins: readonly Pinned[], archivedKeys: ReadonlySet<
     title: g.title,
     items: g.lines.map((l) => {
       const tx = l.tx ?? txOf.get(`${g.title} ${id(l)}`);
-      return { ...l, ...(tx ? { tx } : {}), from: bare && !bare[i]!.has(id(l)) ? "archive" : "live", repositoryText: texts.get(g.title)?.has(l.text) ?? false };
+      return { ...l, ...(tx ? { tx } : {}), from: bare && !bare[i]?.has(id(l)) ? "archive" : "live", repositoryText: texts.get(g.title)?.has(l.text) ?? false };
     }),
   }));
 }
@@ -130,7 +133,7 @@ export async function liveCheck(o: LiveCheckInput): Promise<CheckReport> {
   const rec = await readInstance(rpc, o.contract, { ...o.options, ...(o.archived?.snapshot?.events[0] ? { deployedLedger: o.archived.snapshot.events[0].ledger } : {}), ...(token ? { transfers: transferSource(rpc, token, kept, (k) => used.add(k)) } : {}) });
   const s = rec.snapshot;
   if (!s) throw new Error(rec.gaps.join("; ") || "the instance could not be read");
-  return { live: true, contract: o.contract, ledger: s.ledger, at: s.takenAt, ms: Date.now() - t0, answers, groups: marked(s, o.pins, used, old) };
+  return { live: true, contract: o.contract, ledger: s.ledger, at: s.takenAt, ms: Date.now() - t0, answers, groups: marked(s, o.pins, used.size > 0 ? withoutTransfers(s, used) : null, old) };
 }
 
 /** The same checks on the state the archive recorded, with no network. */
@@ -138,8 +141,31 @@ export function recordedCheck(r: InstanceRecord | null, pins: readonly Pinned[])
   const s = r?.snapshot;
   if (!s) return null;
   const t0 = Date.now();
-  const groups = marked(s, pins, new Set(), null).map((g) => ({ ...g, items: g.items.map((x) => ({ ...x, from: "archive" as const })) }));
+  const groups = marked(s, pins, null, null).map((g) => ({ ...g, items: g.items.map((x) => ({ ...x, from: "archive" as const })) }));
   return { live: false, contract: s.contract, ledger: s.ledger, at: s.takenAt, ms: Date.now() - t0, answers: 0, groups };
+}
+
+/**
+ * The checks on an instance the page has read with the others. `shown` is the live read completed with the archived
+ * events the RPC no longer has (merge.ts); `used` names the archived transfers transferSource gave the read. An
+ * instance whose entries expired is all archive. Null when the build's state is not one the checks can read.
+ */
+export function readCheck(shown: InstanceRecord, live: InstanceRecord, used: ReadonlySet<string>, pins: readonly Pinned[]): CheckReport | null {
+  if (live.format === "unreadable") return recordedCheck(shown, pins);
+  const [s, l] = [shown.snapshot, live.snapshot];
+  if (!s || !l) return null;
+  const t0 = Date.now();
+  // Only the transfers the read accepted: the merged record also keeps one the RPC should have and does not know.
+  const whole: Snapshot = { ...s, transfers: l.transfers, gaps: l.gaps };
+  const archived = used.size > 0 || s.events.length > l.events.length;
+  return { live: true, contract: l.contract, ledger: l.ledger, at: l.takenAt, groups: marked(whole, pins, archived ? withoutTransfers(l, used) : null, null), answers: 0, ms: Date.now() - t0 };
+}
+
+/** A report as the case file shows it: the same lines, so the two never disagree. */
+export function recheckOf(r: CheckReport): Recheck {
+  const lines = r.groups.flatMap((g) => g.items);
+  const count = (v: CheckLine["verdict"]) => lines.filter((l) => l.verdict === v).length;
+  return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: r.ms };
 }
 
 // ---------------------------------------------------------------- the count
@@ -184,10 +210,70 @@ export function verdictOf(r: CheckReport): { tone: "ok" | "warn" | "bad"; head: 
   return { tone, head, more };
 }
 
+// ---------------------------------------------------------------- the demonstrations
+
+export interface DemoResult {
+  name: string;
+  contract: string;
+  /** Null when the checks cannot be made on it: `why` says so. */
+  report: CheckReport | null;
+  /** Why there is no report, or why the report is only the recorded one. */
+  why?: string;
+}
+
+/** Some names hold a comma. */
+const names = (xs: DemoResult[]): string => xs.map((r) => r.name).join("; ");
+const isAre = (n: number): string => `${n} ${n === 1 ? "is" : "are"}`;
+
+/** What the warnings are, by the verifier's own words. */
+function warningsSentence(warned: CheckItem[]): string {
+  const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
+  const older = warned.filter((x) => /superseded/.test(x.text)).length;
+  const other = warned.length - recorded - older;
+  const kinds = [recorded ? `${isAre(recorded)} misbehaviour or a delay these runs provoked and the contract recorded` : "", older ? `${isAre(older)} a build since replaced` : "", other ? `${isAre(other)} of another kind, named below` : ""].filter(Boolean);
+  return `A warning is not a failed check: ${kinds.join(", ")}.`;
+}
+
+/** The second line: the demonstrations read so far (`done` false) or all of them. Only what was read live is in the headline of a live run. */
+export function demosVerdict(results: DemoResult[], total: number, done: boolean): { tone: "ok" | "warn" | "bad"; head: string; more: string[] } {
+  if (results.length === 0 && !done) return { tone: "ok", head: `And ${total} demonstrations: reading them now.`, more: [] };
+  const checked = results.filter((r) => r.report);
+  const counts = checked.map((r) => countOf(r.report!));
+  const sum = (of: (c: Count) => Tally): Tally => ({ made: counts.reduce((n, c) => n + of(c).made, 0), passed: counts.reduce((n, c) => n + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
+  const [live, archive] = [sum((c) => c.live), sum((c) => c.archive)];
+  const skipped = counts.flatMap((c) => c.skipped);
+  const read = checked.filter((r) => r.report!.live).length;
+  const of = (n: number) => (n === total ? `${total}` : `${n} of ${total}`);
+  const more: string[] = [];
+  let head: string;
+  if (!done) head = `And ${total} demonstrations, ${results.length} read so far: ${checks(live.made)}, ${outcome(live)}.`;
+  else if (read > 0) head = `And ${of(read)} demonstrations: ${checks(live.made)}, ${outcome(live)}.`;
+  else head = `The recorded state of ${of(checked.length)} demonstrations: ${checks(archive.made)}, ${outcome(archive)}.`;
+  if ((read > 0 || !done) && archive.made > 0) more.push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${outcome(archive)}.`);
+  const warned = [...live.warned, ...archive.warned];
+  if (warned.length > 0) more.push(warningsSentence(warned));
+  if (skipped.length > 0) more.push(`${checks(skipped.length)} could not be made (${names(checked.filter((_, i) => counts[i]!.skipped.length > 0))}): the reason is in its result below.`);
+  for (const r of checked) if (r.why) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
+  const left = results.filter((r) => !r.report);
+  for (const why of new Set(left.map((r) => r.why ?? "no reason given"))) {
+    const those = left.filter((r) => (r.why ?? "no reason given") === why);
+    more.push(`${isAre(those.length)} not counted (${names(those)}): ${why}.`);
+  }
+  const bad = live.failed.length + archive.failed.length > 0;
+  return { tone: bad ? "bad" : skipped.length > 0 || (done && read === 0) ? "warn" : "ok", head, more };
+}
+
+/** One demonstration's own result, in a sentence. */
+export function demoLine(d: DemoResult): string {
+  if (!d.report) return `not counted: ${d.why ?? "no reason given"}`;
+  const c = countOf(d.report);
+  return [c.live.made ? `${checks(c.live.made)} read live: ${outcome(c.live)}` : "", c.archive.made ? `${checks(c.archive.made)} from the archive: ${outcome(c.archive)}` : "", c.skipped.length ? `${c.skipped.length} not made` : ""].filter(Boolean).join("; ");
+}
+
 // ---------------------------------------------------------------- asking ahead
 
 /** Within one run, the same question about the ledger is asked once; a question that failed can be asked again. */
-function onceEach(rpc: Rpc): Rpc {
+export function onceEach(rpc: Rpc): Rpc {
   const asked = new Map<string, Promise<unknown>>();
   return (method, params) => {
     if (method !== "simulateTransaction" && method !== "getLedgerEntries") return rpc(method, params);
@@ -203,7 +289,7 @@ function onceEach(rpc: Rpc): Rpc {
 }
 
 /** The questions collect() will ask about an instance with the shape the archive recorded, eight at a time instead of one by one. Only the time depends on it: an answer missing here is asked for by collect(). */
-async function askAhead(rpc: Rpc, s: Snapshot, o: ReadOptions): Promise<void> {
+export async function askAhead(rpc: Rpc, s: Snapshot, o: ReadOptions): Promise<void> {
   const c = s.contract;
   const ask = (fn: string, ...args: ScVal[]) => () => simulateRead(rpc, c, fn, args);
   const tasks: (() => Promise<unknown>)[] = [

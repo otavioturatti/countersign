@@ -674,11 +674,25 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
 }
 
 /** Reads several instances with one shared event scan. */
-export async function readInstances(rpc: Rpc, items: { contract: string; options?: ReadOptions }[], fromLedger: number | null, concurrency = 2): Promise<{ records: InstanceRecord[]; scan: EventScan }> {
+export async function readInstances(rpc: Rpc, items: { contract: string; options?: ReadOptions }[], fromLedger: number | null, concurrency = 2, arrived?: (contract: string, got: InstanceRecord | Error) => void): Promise<{ records: InstanceRecord[]; scan: EventScan }> {
   const scan = await scanEvents(rpc, items.map((i) => i.contract), fromLedger);
-  const records = await pool(
-    items.map((i) => () => readInstance(rpc, i.contract, { ...i.options, scan })),
+  let failure: Error | null = null;
+  const read = await pool(
+    items.map((i) => async () => {
+      try {
+        const r = await readInstance(rpc, i.contract, { ...i.options, scan });
+        arrived?.(i.contract, r);
+        return r;
+      } catch (err) {
+        if (!arrived) throw err;
+        failure ??= err instanceof Error ? err : new Error(String(err));
+        arrived(i.contract, err instanceof Error ? err : new Error(String(err)));
+        return null;
+      }
+    }),
     concurrency,
   );
+  const records = read.filter((r): r is InstanceRecord => r !== null);
+  if (records.length === 0 && failure) throw failure;
   return { records, scan };
 }
