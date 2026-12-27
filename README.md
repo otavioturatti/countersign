@@ -8,7 +8,7 @@ A confidential token on Stellar hides the amount of every transfer, but one audi
 
 ## Check it in a minute
 
-**In your browser:** [open one transfer yourself](https://otavioturatti.github.io/countersign/#try), as the court and two guardians (real cryptography, no chain). The [same page](https://otavioturatti.github.io/countersign/) shows every recorded warrant and lets [an account holder](https://otavioturatti.github.io/countersign/#holder) look for theirs. [Video](https://youtu.be/2mzx0N8ev48) (2:37).
+**In your browser:** [the page](https://otavioturatti.github.io/countersign/) checks, on opening, the reference instance against the Stellar testnet, with the code of `npm run verify -- --reference`. [Open one transfer yourself](https://otavioturatti.github.io/countersign/#try) (real cryptography, no chain). [Video](https://youtu.be/2mzx0N8ev48) (2:37).
 
 **From a clone:** Node 22.12 or newer, npm and git; no Rust, Docker, secret or wallet.
 
@@ -20,7 +20,7 @@ npm run demo              # 6 to 8 minutes: the whole story on testnet, cheating
 npm run verify -- --reference   # read-only: rechecks the instance held by three people
 ```
 
-`npm test` runs 969 tests (1003 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 130 contract tests. Every command: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 1000 tests (1034 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 130 contract tests. Every command: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The project was named Warrant until Dec 27, 2026; commands and folders keep that name.
 

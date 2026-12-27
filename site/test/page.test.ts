@@ -23,7 +23,7 @@ import { FakeDocument, FakeElement } from "./fake-dom.js";
 
 const archive = loadArchive()!;
 const html = readFileSync(PAGE_PATH, "utf8");
-const MOUNTS = ["summary", "reference-body", "sources", "docket-body", "holder-body", "attacks-body", "joint-body", "machines-body", "cases"];
+const MOUNTS = ["summary", "people", "check-body", "reference-title", "cases-line", "reference-body", "sources", "docket-body", "holder-body", "attacks-body", "joint-body", "machines-body", "cases"];
 
 function pageDocument(): FakeDocument {
   const doc = new FakeDocument();
@@ -97,6 +97,15 @@ test("opened from disk with no network, the archive alone fills the page and the
   // reference's first warrant is warrant 1 in the hero and in the register, never a number counted across instances.
   const caption = doc.body.byClass("seal-caption")[0]!.textContent;
   assert.match(caption, /^Warrant 2 of the reference instance: /);
+  // Other sections show newer warrants, of other instances: the title says whose latest it is, and when it was opened.
+  assert.equal(doc.getElementById("reference-title")!.textContent, "The reference instance's latest warrant, opened 2026-12-23");
+  assert.doesNotMatch(html, /newest warrant on chain/);
+  // Violations and delays are the demonstrations': the register's line does not leave them looking like faults of the reference.
+  assert.match(doc.getElementById("summary")!.textContent, /^22 warrants\. The reference instance's 2: no violation, none late\. The 20 demonstrations exercise the rules: 5 violations caught, 7 warrants recorded late, 4 refused\.$/);
+  const people = doc.getElementById("people")!;
+  assert.match(people.textContent, /^Three people hold the reference key: Sec\.Esp, kristen and Arthur\./);
+  const proofs = (JSON.parse(readFileSync(join(REPO_ROOT, "reference", "guardian-proofs.json"), "utf8")) as { proofs: { url: string }[] }).proofs;
+  assert.deepEqual(people.all().filter((x) => x.tagName === "a").map((x) => x.getAttribute("href")), proofs.map((p) => `https://github.com/otavioturatti/countersign/issues/1${p.url.slice(p.url.indexOf("#"))}`));
   assert.doesNotMatch(caption, /Guardians [^.]* has not voted/);
   assert.doesNotMatch(text, /No\. \d+/);
   const refLine = doc.getElementById("docket-body")!.byClass("docket-row").find((r) => r.all().some((x) => x.tagName === "a" && x.getAttribute("href") === `#w-${refEntry!.contract}-1`))!;
@@ -133,6 +142,29 @@ test("with ?offline, or no fetch at all, the page asks the network for nothing",
     assert.equal(asked, 0);
     assert.equal(page.live.state, "off");
     assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 22);
+  }
+});
+
+test("with no network, the check at the top shows the recorded result and does not call it live", async () => {
+  const doc = pageDocument();
+  const page = boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+  await page.done;
+  const body = doc.getElementById("check-body")!;
+  const button = body.all().find((e) => e.tagName === "button")!;
+  assert.equal(button.textContent, "Check again");
+  assert.match(body.textContent, /Nothing was checked against the network/);
+  assert.match(body.textContent, /49 checks, 49 ok, 0 warnings, 0 failed\..*Who can still replace the registry's key was not recorded/);
+  assert.equal(body.byClass("src-live").length, 0);
+});
+
+test("the check comes before every other control, and each evidence section is a native disclosure with its result on the closed line", () => {
+  const first = html.indexOf('id="check-body"');
+  assert.ok(first > 0 && first < html.indexOf('href="#try"') && html.indexOf('id="try"') < html.indexOf('id="docket"'));
+  for (const id of ["docket", "holder", "attacks", "joint", "request", "machines", "case-files"]) {
+    const s = new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? "";
+    // <details>, closed, with no script and no hidden attribute: find in page and the keyboard open it.
+    assert.match(s, /^<section[^>]*>\s*<details class="ev">\s*<summary><h2 id="[^"]+">[^<]+<\/h2> <span class="ev-line"[^>]*>[^<]*<\/span><\/summary>/, id);
+    assert.doesNotMatch(s, /\bhidden\b|display:\s*none/);
   }
 });
 
@@ -267,10 +299,12 @@ test("on GitHub Pages, where site/ is the root, the page reads the reference fil
 test("the page loads only the archive and the bundle next to it: no CDN, no web font, no remote style", () => {
   const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(scripts, ["data/archive.js", "app.js"]);
-  assert.doesNotMatch(html, /<link\b[^>]*rel="(stylesheet|preload|preconnect|icon)"/);
+  // One link: the tab's icon, drawn in the page itself, so the browser does not ask for favicon.ico.
+  assert.equal((html.match(/<link\b/g) ?? []).length, 1);
+  assert.match(html, /<link rel="icon" href="data:image\/svg\+xml,[^"]+">/);
   assert.doesNotMatch(html, /@import|@font-face|url\(/);
   assert.doesNotMatch(html, /\bsrc="https?:/);
-  for (const m of html.matchAll(/href="([^"]+)"/g)) assert.match(m[1]!, /^(#|https:\/\/github\.com\/otavioturatti\/countersign)/, m[1]);
+  for (const m of html.matchAll(/href="([^"]+)"/g)) assert.match(m[1]!, /^(#|data:image\/svg\+xml,|https:\/\/github\.com\/otavioturatti\/countersign)/, m[1]);
 });
 
 test("the page's code reaches only the testnet RPC, and links only to stellar.expert and the repository", () => {

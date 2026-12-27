@@ -390,6 +390,12 @@ export class FetchReader implements InstanceReader {
     }
   }
 
+  /** When the registry's key and the contract's generation 1 were last written: it dates the redistributions once the RPC forgot their events, as live.ts does. */
+  async lastWrites(registry: string, auditorId: number): Promise<{ registryKey: number; firstReshare: number } | null> {
+    const [written, closed] = await Promise.all([lastWrittenAt(this.rpc, registry, "Key", auditorId), lastWrittenAt(this.rpc, this.info.contract, "Generation", 1)]);
+    return written !== null && closed !== null ? { registryKey: written, firstReshare: closed } : null;
+  }
+
   published(id: number, guardian: number): Promise<DeliveryItem[] | null> {
     return orNull(this.sim.read("published", [u32(id), u32(guardian)]).then(toDeliveryItems), ["NoDelivery"]);
   }
@@ -468,6 +474,50 @@ async function rolesOf(rpc: Rpc, contract: string): Promise<string[] | null> {
   } catch {
     return null;
   }
+}
+
+/** The ledger the persistent entry `name`(n) of `contract` was last written at, or null (absent, or an answer for another entry). */
+export async function lastWrittenAt(rpc: Rpc, contract: string, name: string, n: number): Promise<number | null> {
+  const res = (await rpc("getLedgerEntries", { keys: [contractDataKey(contract, { t: "vec", v: [sym(name), u32(n)] })] })) as { entries?: { xdr: string; lastModifiedLedgerSeq?: number }[] };
+  const e = res.entries?.[0];
+  if (!e || !Number.isSafeInteger(e.lastModifiedLedgerSeq)) return null;
+  const d = decodeContractData(e.xdr);
+  return d.contract === contract && d.durability === 1 && d.key.t === "vec" && keyName(d.key) === `${name}:${n}` ? e.lastModifiedLedgerSeq! : null;
+}
+
+// ---------------------------------------------------------------- one confidential transfer
+
+/** The event's fields as the token names them, and as the snapshots do. */
+const TRANSFER_FIELDS = { vTilde: "v_tilde", sigma: "sigma", bTilde: "b_tilde", vAudR: "v_tilde_aud_r", rAudR: "r_tilde_aud_r", vAudS: "v_tilde_aud_s", bAudS: "b_tilde_aud_s", rAudS: "r_tilde_aud_s" } as const;
+
+/** The 64 bytes under the symbol `name` in an envelope: the transfer's payload is a map inside a Bytes argument, 4-byte aligned like the rest. */
+function bytes64Under(envelope: Uint8Array, name: string): string | null {
+  const hex = toHex(envelope);
+  const len = (n: number) => n.toString(16).padStart(8, "0");
+  const key = `0000000f${len(name.length)}${toHex(new TextEncoder().encode(name))}${"00".repeat((4 - (name.length % 4)) % 4)}0000000d${len(64)}`;
+  for (let at = hex.indexOf(key); at >= 0; at = hex.indexOf(key, at + 1)) if (at % 8 === 0) return hex.slice(at + key.length, at + key.length + 128);
+  return null;
+}
+
+/** A confidential transfer of `token` read from the RPC: its event, and C_transfer from its envelope. Null when the RPC does not have the transaction, or it has no such event. */
+export async function readTransfer(rpc: Rpc, token: string, ref: EventRef): Promise<TransferJson | null> {
+  const txHash = toHex(ref.txHash);
+  const t = (await rpc("getTransaction", { hash: txHash })) as { status: string; ledger?: number; envelopeXdr?: string };
+  if (t.status !== "SUCCESS" || t.ledger === undefined || !t.envelopeXdr) return null;
+  const res = (await rpc("getEvents", { startLedger: t.ledger, endLedger: t.ledger + 1, filters: [{ type: "contract", contractIds: [token] }], pagination: { limit: 200 } })) as { events: (RawEvent & { id: string })[] };
+  const raw = res.events.find((e) => e.contractId === token && e.txHash === txHash && Number(e.id.split("-")[1]) === ref.eventIndex);
+  const e = raw ? eventJson(raw) : null;
+  if (e?.name !== "transfer") return null;
+  const data = e.data as Record<string, unknown>;
+  const field = (name: string, bytes: number): string => {
+    const v = data[name];
+    if (typeof v !== "string" || v.length !== 2 * bytes) throw new Error(`the transfer event of ${txHash.slice(0, 8)} has no ${name} of ${bytes} bytes`);
+    return v;
+  };
+  const cTransfer = bytes64Under(fromBase64(t.envelopeXdr), "c_transfer");
+  if (cTransfer === null) throw new Error(`the envelope of ${txHash.slice(0, 8)} carries no c_transfer`);
+  const fields = Object.fromEntries(Object.entries(TRANSFER_FIELDS).map(([k, name]) => [k, field(name, 32)])) as Record<keyof typeof TRANSFER_FIELDS, string>;
+  return { event: { txHash, eventIndex: ref.eventIndex }, ledger: t.ledger, transfer: { ledger: t.ledger, txHash, from: String(e.topics[0]), to: String(e.topics[1]), rE: field("r_e_point", 64), ...fields }, cTransfer };
 }
 
 /** What `token` runs and is wired to (its registry, its verifier: code, admin, roles, keys), as chain/token.ts reads it with the SDK. */
@@ -654,11 +704,25 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
 }
 
 /** Reads several instances with one shared event scan. */
-export async function readInstances(rpc: Rpc, items: { contract: string; options?: ReadOptions }[], fromLedger: number | null, concurrency = 2): Promise<{ records: InstanceRecord[]; scan: EventScan }> {
+export async function readInstances(rpc: Rpc, items: { contract: string; options?: ReadOptions }[], fromLedger: number | null, concurrency = 2, arrived?: (contract: string, got: InstanceRecord | Error) => void): Promise<{ records: InstanceRecord[]; scan: EventScan }> {
   const scan = await scanEvents(rpc, items.map((i) => i.contract), fromLedger);
-  const records = await pool(
-    items.map((i) => () => readInstance(rpc, i.contract, { ...i.options, scan })),
+  let failure: Error | null = null;
+  const read = await pool(
+    items.map((i) => async () => {
+      try {
+        const r = await readInstance(rpc, i.contract, { ...i.options, scan });
+        arrived?.(i.contract, r);
+        return r;
+      } catch (err) {
+        if (!arrived) throw err;
+        failure ??= err instanceof Error ? err : new Error(String(err));
+        arrived(i.contract, err instanceof Error ? err : new Error(String(err)));
+        return null;
+      }
+    }),
     concurrency,
   );
+  const records = read.filter((r): r is InstanceRecord => r !== null);
+  if (records.length === 0 && failure) throw failure;
   return { records, scan };
 }

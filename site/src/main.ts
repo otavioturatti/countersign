@@ -1,7 +1,8 @@
 /**
  * The page's entry point (bundled into site/app.js). It shows the archive at
- * once, rechecks its proofs in the browser, then reads the testnet live,
- * compares the two and shows what the chain says now. Opened from disk with
+ * once, checks the reference instance on the testnet with nobody asking, then
+ * reads every instance live, compares it with the archive, checks it and
+ * shows what the chain says now. Opened from disk with
  * no network, the archive alone fills the page.
  */
 
@@ -10,14 +11,17 @@ import type { PublishedDocument, SealedDocument } from "../../packages/chain/src
 import { eventsOf, parseArchive, type Archive, type InstanceRecord, type Pin } from "./archive.js";
 import { compareRecords, eventIdentity } from "./compare.js";
 import { replace, useDocument } from "./dom.js";
+import { askAhead, countOf, liveCheck, onceEach, readCheck, recheckOf, recordedCheck, transferSource, type CheckReport, type DemoResult } from "./live-check.js";
+import { mountCheck, type CheckView } from "./live-check-view.js";
 import { mountHolder, type HolderView } from "./holder-view.js";
 import { mergeRecord } from "./merge.js";
 import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
-import { PAGE_PINS, recheck } from "./recheck.js";
+import { PAGE_PINS } from "./recheck.js";
+import { accessLines, askRegistryAhead } from "./registry.js";
 import { renderAttacks, renderJoint, renderMachines, renderRequest } from "./recorded-view.js";
-import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, renderSummary, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
+import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, caseLine, heroTitle, registerLine, renderPeople, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
 import { mountTrial } from "./trial-view.js";
@@ -44,6 +48,8 @@ export interface Page {
   archive: Archive | null;
   /** Resolves when the live read and every recheck are done. */
   done: Promise<void>;
+  /** Resolves when the check at the top, if one is running, ends. */
+  checked: () => Promise<void>;
   /** Opens the collapsed parts that hold the URL's fragment; returns the element it names, if any. */
   reveal: () => Element | null;
 }
@@ -57,20 +63,24 @@ function sourcesOf(archived: InstanceRecord | null, live: InstanceRecord | null)
   return out;
 }
 
+/** What reference/testnet.json says about its instance, for the reader. `deployedLedger` is left out: the page's shared scan starts where the archive does. */
+export function referenceOptions(file: Record<string, unknown>): ReadOptions {
+  const guardians = (v: unknown) => namedGuardians(v as { index: number; address: string; x25519: string; label?: string }[])!;
+  return {
+    ...(typeof file.registry === "string" ? { registry: file.registry } : {}),
+    ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
+    ...(typeof file.token === "string" ? { token: file.token } : {}),
+    ...(Array.isArray(file.guardians) ? { guardians: guardians(file.guardians) } : {}),
+    ...(Array.isArray(file.previousGuardians) ? { previousGuardians: guardians(file.previousGuardians) } : {}),
+    ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
+    ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
+    ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),
+    ...(file.publishedDocuments ? { publishedDocuments: file.publishedDocuments as Record<string, PublishedDocument> } : {}),
+  };
+}
+
 function readOptionsFor(role: "reference" | "demo", contract: string, file: Record<string, unknown> | null): ReadOptions {
-  if (role === "reference" && file) {
-    return {
-      ...(typeof file.registry === "string" ? { registry: file.registry } : {}),
-      ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
-      ...(typeof file.token === "string" ? { token: file.token } : {}),
-      ...(Array.isArray(file.guardians) ? { guardians: namedGuardians(file.guardians as { index: number; address: string; x25519: string; label?: string }[])! } : {}),
-      ...(Array.isArray(file.previousGuardians) ? { previousGuardians: namedGuardians(file.previousGuardians as { index: number; address: string; x25519: string; label?: string }[])! } : {}),
-      ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
-      ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
-      ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),
-      ...(file.publishedDocuments ? { publishedDocuments: file.publishedDocuments as Record<string, PublishedDocument> } : {}),
-    };
-  }
+  if (role === "reference" && file) return referenceOptions(file);
   const run = RUNS.find((r) => r.contract === contract);
   return {
     ...(run?.token ? { token: run.token } : {}),
@@ -121,6 +131,7 @@ export function boot(o: BootOptions): Page {
       comparison: null,
       view: instanceView(archived, viewOptions(pins, opts)),
       sources: sourcesOf(archived, null),
+      report: null,
       recheck: null,
       recheckTransfersFromArchive: false,
       recheckRunning: false,
@@ -162,14 +173,26 @@ export function boot(o: BootOptions): Page {
     reveal();
   };
   let holder: HolderView | null = null;
+  let drawn = false;
   const renderAll = () => {
     const state: ReferenceState = entries.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
     const sources = el("sources");
     if (sources) replace(sources, renderSources(archive, live), archiveError ? `The archive could not be read: ${archiveError}.` : null);
     const summary = el("summary");
-    if (summary) replace(summary, renderSummary(entries, state));
+    if (summary) replace(summary, registerLine(entries));
+    const casesLine = el("cases-line");
+    if (casesLine) replace(casesLine, caseLine(entries, state));
+    const people = el("people");
+    if (people) replace(people, renderPeople(entries, archive));
+    const title = el("reference-title");
+    if (title) replace(title, heroTitle(entries));
     const reference = el("reference-body");
-    if (reference) replace(reference, renderHero(entries, archive, state));
+    if (reference) {
+      // The seal fades in once: redrawn when the live read starts and ends, it stands in full colour.
+      if (drawn) reference.setAttribute("class", "seal-still");
+      replace(reference, renderHero(entries, archive, state));
+    }
+    drawn = true;
     const docket = el("docket-body");
     if (docket) replace(docket, renderDocket(entries, archive));
     const index = el("case-index");
@@ -180,34 +203,44 @@ export function boot(o: BootOptions): Page {
     reveal();
   };
 
-  /** Rechecks the shown record of each entry, one at a time. */
-  const rechecks = (list: Entry[]) =>
+  /** Makes the checks on an entry and draws its case file with them. Yields first, so the page stays responsive. */
+  const checkEntry = (e: Entry, make: () => CheckReport | null) =>
     new Promise<void>((resolve) => {
-      const todo = list.filter((e) => (e.live ? displayed(e) : e.archived)?.snapshot);
-      for (const e of todo) e.recheckRunning = true;
-      for (const e of todo) renderCaseOf(e);
-      const next = () => {
-        const e = todo.shift();
-        if (!e) return resolve();
-        defer(() => {
-          const rec = e.live ? displayed(e) : e.archived;
-          try {
-            e.recheck = rec?.snapshot ? recheck(rec.snapshot, pins) : null;
-          } catch (err) {
-            e.recheck = null;
-            e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;
-          }
-          e.recheckTransfersFromArchive = Boolean(e.live?.snapshot && rec?.snapshot && rec.snapshot.transfers.length > e.live.snapshot.transfers.length);
-          e.recheckRunning = false;
-          renderCaseOf(e);
-          next();
-        });
-      };
-      next();
+      defer(() => {
+        try {
+          e.report = make();
+        } catch (err) {
+          e.report = null;
+          e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;
+        }
+        e.recheck = e.report ? recheckOf(e.report) : null;
+        e.recheckTransfersFromArchive = Boolean(e.report?.live && countOf(e.report).archive.made > 0);
+        e.recheckRunning = false;
+        renderCaseOf(e);
+        resolve();
+      });
     });
+  /** The checks on the archived state of every entry, one at a time. */
+  const recordedChecks = async () => {
+    const todo = entries.filter((e) => e.archived?.snapshot);
+    for (const e of todo) e.recheckRunning = true;
+    for (const e of todo) renderCaseOf(e);
+    for (const e of todo) await checkEntry(e, () => recordedCheck(e.archived, pins));
+  };
 
   const displayedRecords = new Map<string, InstanceRecord>();
   const displayed = (e: Entry): InstanceRecord | null => displayedRecords.get(e.contract) ?? e.archived;
+
+  /** What the second line says of a demonstration. */
+  const demoResult = (contract: string): DemoResult => {
+    const e = entries.find((x) => x.contract === contract);
+    const name = RUNS.find((r) => r.contract === contract)?.name ?? contract;
+    if (e?.report) return { name, contract, report: e.report, ...(e.liveError ? { why: `could not be read just now (${e.liveError})` } : {}) };
+    const format = e ? displayed(e)?.format : undefined;
+    const why = format === "older" ? "an older build, whose state has other shapes than these checks read; the case file shows its trail" : e?.liveError ?? (e ? "its state could not be read" : "the archive did not load and the testnet was not read");
+    return { name, contract, report: null, why };
+  };
+  const allDemos = () => check?.demos(RUNS.map((r) => demoResult(r.contract)), RUNS.length, true);
 
   // Three sections come from records built into the page: they need neither the archive nor the network, and never change.
   const attacksBody = el("attacks-body");
@@ -221,68 +254,118 @@ export function boot(o: BootOptions): Page {
   renderAll();
   const holderBody = el("holder-body");
   if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });
-  const page: Page = { entries, live, archive, done: Promise.resolve(), reveal };
+  // Served over the web: from the repository, the reference file is next to the site folder; on GitHub Pages, where the site
+  // folder is the root, pages.yml publishes it inside. Everything read live waits for it.
+  const referenceReady = (async () => {
+    if (o.offline || !o.fetch || !/^https?:/.test(o.href)) return;
+    try {
+      const inRepository = /\/site\/[^/]*$/.test(new URL(o.href).pathname);
+      const res = await o.fetch(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
+      if (res.ok) referenceFile = (await res.json()) as Record<string, unknown>;
+    } catch {
+      // Not served from the repository root: the archived copy stands.
+    }
+  })();
+  let check: CheckView | null = null;
+  const checkBody = el("check-body");
+  if (checkBody) {
+    const recorded = () => (archive?.reference.record && archive.reference.record.contract === referenceFile?.contract ? archive.reference.record : null);
+    check = mountCheck(checkBody, {
+      run: async (onAnswer) => {
+        if (o.offline) throw new Error("The page was opened with ?offline");
+        if (!o.fetch) throw new Error("This browser offers no fetch");
+        await referenceReady;
+        if (!referenceFile || typeof referenceFile.contract !== "string") throw new Error("The reference instance's file, reference/testnet.json, did not load");
+        const rpc = makeRpc({ fetch: o.fetch, attempts: 3, ...(o.sleep ? { sleep: o.sleep } : {}) });
+        return liveCheck({ rpc, contract: referenceFile.contract, options: referenceOptions(referenceFile), archived: recorded(), pins, onAnswer });
+      },
+      recorded: () => recordedCheck(recorded(), pins),
+    });
+    if (live.state === "reading") check.demos([], RUNS.length, false);
+  }
+  const page: Page = { entries, live, archive, done: Promise.resolve(), checked: () => check?.settled() ?? Promise.resolve(), reveal };
 
   const goLive = async (fetchImpl: typeof fetch) => {
-    const rpc: Rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...(o.sleep ? { sleep: o.sleep } : {}) });
-    // Served over the web: from the repository, the reference file is next to the site folder; on GitHub Pages, where the site
-    // folder is the root, pages.yml publishes it inside.
-    if (/^https?:/.test(o.href)) {
-      try {
-        const inRepository = /\/site\/[^/]*$/.test(new URL(o.href).pathname);
-        const res = await fetchImpl(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
-        if (res.ok) referenceFile = (await res.json()) as Record<string, unknown>;
-      } catch {
-        // Not served from the repository root: the archived copy stands.
-      }
-    }
+    const rpc: Rpc = onceEach(makeRpc({ fetch: fetchImpl, attempts: 3, ...(o.sleep ? { sleep: o.sleep } : {}) }));
     const refContract = typeof referenceFile?.contract === "string" ? referenceFile.contract : null;
     const items: { role: "reference" | "demo"; contract: string }[] = [...(refContract ? [{ role: "reference" as const, contract: refContract }] : []), ...RUNS.map((r) => ({ role: "demo" as const, contract: r.contract }))];
     const firstLedgers = entries.map((e) => (e.archived ? eventsOf(e.archived)[0]?.ledger : undefined)).filter((x): x is number => x !== undefined);
     live = { state: "reading", detail: `${items.length} instance(s)` };
     renderAll();
+    // The archived transfers each read had to use.
+    const used = new Map(items.map((i) => [i.contract, new Set<string>()]));
+    const settled: DemoResult[] = [];
+    let checking = Promise.resolve();
+    /** One instance has arrived, or could not be read: its case file and the demonstrations' line follow. */
+    const arrived = (item: (typeof items)[number], got: InstanceRecord | Error) => {
+      let e = entries.find((x) => x.contract === item.contract);
+      if (got instanceof Error) {
+        if (e) e.liveError = got.message;
+      } else {
+        const opts = readOptionsFor(item.role, item.contract, referenceFile);
+        if (!e) {
+          e = { contract: item.contract, role: item.role, run: RUNS.find((x) => x.contract === item.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(got, viewOptions(pins, opts)), sources: new Map(), report: null, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
+          if (item.role === "reference") entries.unshift(e);
+          else entries.push(e);
+        }
+        e.live = got;
+        const shown = e.archived ? mergeRecord(e.archived, got).record : got;
+        displayedRecords.set(e.contract, shown);
+        e.comparison = e.archived ? compareRecords(e.archived, got) : null;
+        e.view = instanceView(shown, viewOptions(pins, opts));
+        e.sources = sourcesOf(e.archived, got);
+      }
+      const entry = e;
+      const access = !(got instanceof Error) && got.snapshot ? accessLines(rpc, item.contract, pins) : Promise.resolve([]);
+      checking = checking.then(async () => {
+        const roles = await access;
+        if (entry && !(got instanceof Error)) await checkEntry(entry, () => readCheck(displayed(entry)!, got, used.get(item.contract)!, pins, roles));
+        if (item.role !== "demo") return;
+        settled.push(demoResult(item.contract));
+        if (settled.length < RUNS.length) check?.demos(settled, RUNS.length, false);
+      });
+    };
+    // While the shared scan of events runs, the state of each instance is asked for, one instance after the other; the reads below find the answers.
+    void (async () => {
+      for (const i of items) {
+        const s = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
+        if (s) await Promise.all([askAhead(rpc, s, readOptionsFor(i.role, i.contract, referenceFile)), askRegistryAhead(rpc, s.registry)]);
+      }
+    })();
     const { records, scan } = await readInstances(
       rpc,
-      items.map((i) => ({ contract: i.contract, options: readOptionsFor(i.role, i.contract, referenceFile) })),
+      items.map((i) => {
+        const opts = readOptionsFor(i.role, i.contract, referenceFile);
+        const kept = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
+        return { contract: i.contract, options: { ...opts, ...(opts.token ? { transfers: transferSource(rpc, opts.token, kept?.token === opts.token ? kept.transfers : [], (k) => used.get(i.contract)!.add(k)) } : {}) } };
+      }),
       firstLedgers.length ? Math.min(...firstLedgers) : null,
       3,
+      (contract, got) => arrived(items.find((i) => i.contract === contract)!, got),
     );
-    for (const r of records) {
-      const item = items.find((i) => i.contract === r.contract)!;
-      let e = entries.find((x) => x.contract === r.contract);
-      if (!e) {
-        const opts = readOptionsFor(item.role, r.contract, referenceFile);
-        e = { contract: r.contract, role: item.role, run: RUNS.find((x) => x.contract === r.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(r, { pins, ...(opts.labels ? { labels: opts.labels } : {}) }), sources: new Map(), recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
-        if (item.role === "reference") entries.unshift(e);
-        else entries.push(e);
-      }
-      e.live = r;
-      const shown = e.archived ? mergeRecord(e.archived, r).record : r;
-      displayedRecords.set(e.contract, shown);
-      e.comparison = e.archived ? compareRecords(e.archived, r) : null;
-      const opts = readOptionsFor(item.role, r.contract, referenceFile);
-      e.view = instanceView(shown, viewOptions(pins, opts));
-      e.sources = sourcesOf(e.archived, r);
-    }
+    await checking;
     live = { state: "done", ledger: scan.to, at: records[0]?.readAt.iso ?? new Date().toISOString() };
     page.live = live;
     renderAll();
-    await rechecks(entries.filter((e) => e.live));
+    allDemos();
   };
 
+  // The check at the top starts by itself, and the other instances are read, and the recorded ones checked, once it has its answer: nothing else competes with the first line.
+  const first = check?.start();
   page.done = (async () => {
-    await rechecks(entries);
+    await Promise.all([first, referenceReady]);
+    await recordedChecks();
     if (live.state === "reading" && o.fetch) {
       try {
         await goLive(o.fetch);
+        return;
       } catch (err) {
         live = { state: "failed", error: err instanceof Error ? err.message : String(err) };
         page.live = live;
-        for (const e of entries) if (!e.live) e.liveError = null;
         renderAll();
-        await rechecks(entries);
       }
     }
+    allDemos();
   })();
   return page;
 }

@@ -72,9 +72,9 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 983 tests (1018 in the runner's count, with subtests) and `npm run test:repo` runs 69
+On Dec 27, 2026, `npm test` runs 1018 tests (1053 in the runner's count, with subtests) and `npm run test:repo` runs 69
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
-`cargo test --release` runs 146 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
+`cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
 
 **A holder's question.** `npm run holder -- <G...> --reference` tells an account holder which warrants name a
@@ -141,8 +141,12 @@ events, the key ceremony, warrants 1 and 2 and the guardian replacement, two fai
 (`reference/archive/`); with `--attacks` or `--joint`, every transaction of that record. The archives hold no transaction meta, so contract events, return values and contract error
 codes are not confirmed. All the archives are run by the SDF, and the ledger header chain is not recomputed.
 
-[site/index.html](../site/index.html) opens in a browser with no command. It reads the testnet from your browser and an
-archive kept in `site/data/`, and rechecks what `npm run verify` checks.
+[site/index.html](../site/index.html) opens in a browser with no command. When it opens, your browser reads the
+reference instance from the testnet and checks it with the functions `npm run verify -- --reference` runs, who can
+still replace the registry's key included; then it does the same for the other recorded instances. Each check says
+whether it was read live or came from the archive kept in the repository (`site/data/`), which stands in for transfers
+the RPC no longer has (about 7 days). With no network the page says so and shows the archived result with its date. It cannot
+read the history archives: `npm run verify -- --reference --history` does.
 
 ## How each step works
 
@@ -342,7 +346,7 @@ packages/cli/              npm run authority, npm run cosign and npm run operato
 packages/tools/            npm run demo, demo:joint, verify, holder, doctor, check-mainnet, report, archive and costs
 examples/gate/, gate/      the gate runs of Dec 15, with their logs and deployment records; examples/pop/: npm run demo:pop
 examples/sealed-records/   npm run example:records: a sealed register opened one record per warrant
-site/, scripts/            the transparency page and its testnet archive; the build check, npm run prior-work-check and prior-work-prize
+site/, scripts/            the transparency page, which checks the testnet live, and its archive; the build check, npm run prior-work-check and prior-work-prize
 upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/ the registry built from them
 vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, MIT, not audited (VENDORED.md)
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build

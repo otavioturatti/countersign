@@ -383,8 +383,8 @@ quorum key.
 the author's (`GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5`), is the admin of its registry and one of the
 17 members of the `manager` role; the instance is another, and the other 15 are contracts. So that account alone
 can put another key on auditor id 21 and read the transfers made from then on. It cannot open the ones already made.
-`npm run verify`, when it checks the setup live, reads the registry's code, admin and managers and warns when anyone but the quorum's
-contract can replace the key. Here it names that account, and says that the 15 contracts cannot: each runs one of our
+`npm run verify`, when it checks the setup live, and the page read the registry's code, admin and managers and warn when anyone but the quorum's
+contract can replace the key. Here they name that account, and say that the 15 contracts cannot: each runs one of our
 builds, which writes only its own auditor id. A warning is not a failure: the command still exits 0. A recorded snapshot does not hold these roles.
 
 Our fix for OpenZeppelin #983 removes this in `Bound` mode: the manager binds
@@ -415,7 +415,7 @@ every proof of knowledge, `K` as the sum of the dealers' commitments, each
 `K_i`, each delivery proof against the revealed scope. Everything else they
 read from the contract's storage through one RPC, the public testnet RPC
 (`https://soroban-testnet.stellar.org`, the page and the command alike):
-votes, deliveries, violations, the group key, the registry's key, its admin and managers (the command only), the events,
+votes, deliveries, violations, the group key, the registry's key, its admin and managers, the events,
 the hash of the wasm, and the time of the latest ledger. An RPC that answers
 with a whole, coherent and false instance passes the recomputation, which only
 shows that the data agree with each other. This version has no option to read
