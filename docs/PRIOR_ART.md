@@ -11,10 +11,34 @@ What Warrant builds on, what already exists, and what differs. The short version
 - A draft [Stellar Ecosystem Proposal](sep/sep-draft-quorum-auditor-key.md) specifies the formats, the contract interface (every function, event and error code), the flows and the security limits, so another team can build a compatible quorum from the document alone; `npm run test:repo` checks it against the contract and its deterministic vectors.
 - **Guardians replaced, same key.** Redistributing the shares while the public key stays is classic (Desmedt and Jajodia, 1997; [Herzberg et al., 1995](https://doi.org/10.1007/3-540-44750-4_27); [CHURP, 2019](https://eprint.iacr.org/2019/017)) and runs in [drand](https://docs.drand.love/docs/security-model/) and the [Internet Computer](https://docs.internetcomputer.org/concepts/chain-key-cryptography/). Warrant checks it on chain, in Soroban, for the key OpenZeppelin's registry already uses, without calling the registry, so it also works in `Bound` mode and after the admin renounced: two guardians approve, the current ones deal their own shares, and the contract checks each dealer against its verification key, computes the new ones and checks each new guardian's proof that it holds its share ([docs/PROTOCOL.md](PROTOCOL.md), section 15). On testnet, on the current build, guardian 3 was replaced by a guardian 4 and guardians 1 and 4 opened a transfer from before ([third confirmation](https://stellar.expert/explorer/testnet/tx/9123f7d71dd7a613a21b6e39b27d3e4f163892fa2774a75ed78492a6dc72915e); [docs/EVIDENCE.md](EVIDENCE.md), section 17); on the reference instance, the author's own seat passed to someone outside the project ([Guardians](../README.md#guardians)).
 
+## The other Warrant
+
+Another entry to Stellar Hacks: Full Orbit has the same name and the same goal:
+[OoJae/warrant](https://github.com/OoJae/warrant), threshold custody of the auditor key of
+OpenZeppelin's Confidential Tokens. We read its repository on Dec 27, 2026, at commit `636ecac`,
+and did not run it. Our first commit is of Dec 15, 2026 and its first is of Dec 16; as far as
+we can tell the two were built separately.
+
+Both split the key among three custodians in a ceremony checked on chain, open a named transfer
+with two partials, leave the token unmodified, can keep a warrant's scope sealed until a notice
+deadline, and hand the key to a new set of custodians without changing it. It does more than
+this repository in several places, and this table says where.
+
+| | The other Warrant | This repository |
+|---|---|---|
+| Who held the shares in the published runs | By its own account, "in the demo one machine ran all three" | Three people, each on their own computer with their own account, and one seat passed from one person to another ([README](../README.md#guardians)). Our automated demo also runs on one machine |
+| Who may ask | A requester and a court on an allow-list must both sign each warrant | One authority, endorsed by two guardians, who read the order themselves |
+| When a partial is checked | By the contract, as each share is posted, on a blinded point | By the authority on receipt; by the contract when the delivery is published and an item is challenged. An item outside the scope is a violation and suspends the guardian |
+| What one warrant names | One transfer; orders over an account and a period, and cases of several transfers, in further contracts | Up to 8 transfers in one sealed scope |
+| A seat held by an organisation | A contract whose members must approve | Not here |
+| Around the core | Eleven further contracts: several judges, passkeys, holder consent, a court file with time-locked notice, bonds, freeze orders and others | One contract, and a [second use](../examples/sealed-records/README.md) of it |
+| After the RPC forgets a run | Reads every transaction from the network's history archives | Reads an archive of events kept in this repository |
+
 ## Related work
 
-Most submissions to the event are not public. Of those we could see (Vire and
-NeonZK, below), none does threshold opening; others may exist that we cannot see.
+Most submissions to the event are not public. Of those we could see, one does threshold
+opening, [the other Warrant](#the-other-warrant); Vire and NeonZK, below, do not, and others
+may exist that we cannot see.
 The first eight rows were read on Dec 17, 2026; quotes are from the linked page.
 
 | Work | What it does | Runs today? | What is the same, and what differs |

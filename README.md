@@ -42,7 +42,7 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
 ## What is new
 
-What is new in Warrant is the deployment, not the cryptography. The techniques are known. We did not find them combined elsewhere on Stellar (searched December 2026):
+What is new in Warrant is the deployment, not the cryptography. The techniques are known, and another Full Orbit entry, also named Warrant, combines them ([how the two differ](docs/PRIOR_ART.md#the-other-warrant)). Ours:
 
 - **A quorum as the auditor key of OpenZeppelin's Confidential Tokens**, with openings identical to the SDK's and no change to the token.
 - **One warrant, one scope.** A guardian that slips another transfer into its official delivery is recorded on chain and suspended once that delivery is published.
