@@ -1,7 +1,7 @@
 # Guardian terms: a proposal
 
 **This is a proposal for discussion. No guardian has signed it, and no
-guardian of any Warrant instance is paid.** It sketches what an agreement
+guardian of any Countersign instance is paid.** It sketches what an agreement
 between an issuer and each of its three guardians could say. The figures are
 ranges we propose as a starting point, not market prices we measured. Not
 legal advice.
@@ -21,7 +21,7 @@ legal advice.
 - Able to run `npm run guardian` on a computer it controls, and to read a
   court order in the issuer's language.
 
-The reference instance on testnet had the author of Warrant as guardian 1
+The reference instance on testnet had the author of Countersign as guardian 1
 until Dec 23, 2026, when a person from outside the project took the seat
 ([EVIDENCE.md](EVIDENCE.md), section 21). The author chose the three guardians, and two of
 them are the author's friends: it shows three people on three computers, not
@@ -40,7 +40,8 @@ vote on a notice date extension, or on a replacement of the guardians.
 
 A review means reading an order, checking that the authority is the one the
 instance names, that the scope matches the order and that the dates fit, then
-voting. We assume one to three hours of a compliance professional's time per
+voting. For an order by account and period the review compares the scope with the network by itself, for what the
+RPC still keeps (about 7 days). We assume one to three hours of a compliance professional's time per
 court order. The fee is per order, not per warrant: an order that names an
 account over a long period becomes one warrant per 8 transfers
 ([ISSUERS.md](ISSUERS.md)), but its text is read once. From that assumption:

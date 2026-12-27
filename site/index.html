@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>Warrant: the public register of warrants on the Stellar testnet</title>
-<meta name="description" content="Every Warrant instance and every warrant on the Stellar testnet: who asked, which guardians approved and delivered, what the contract caught. Read live and from an archive kept in the repository.">
+<title>Countersign: the public register of warrants on the Stellar testnet</title>
+<meta name="description" content="Every Countersign instance and every warrant on the Stellar testnet: who asked, which guardians approved and delivered, what the contract caught. Read live and from an archive kept in the repository.">
 <style>
 :root {
   --paper: #e9ecea;
@@ -46,7 +46,7 @@ summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text
 
 .wrap { max-width: 72rem; margin: 0 auto; padding: 0 1.5rem; }
 
-/* Top: what Warrant is, the live check, and the reference instance's latest warrant as a seal. */
+/* Top: what Countersign is, the live check, and the reference instance's latest warrant as a seal. */
 .masthead .wrap { padding-top: 1.5rem; padding-bottom: 2.25rem; }
 .topline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1.5rem; margin: 0; font-size: 0.875rem; color: var(--ink-2); border-bottom: 1px solid var(--rule); padding-bottom: 0.5rem; }
 .topline a { color: var(--ink-2); }
@@ -461,7 +461,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
 <a class="skip" href="#docket">Skip to the register of warrants</a>
 <header class="masthead">
   <div class="wrap">
-    <p class="topline"><span>Warrant, the public register of warrants on the Stellar testnet</span><a href="https://github.com/otavioturatti/warrant" rel="noopener" target="_blank">Source code on GitHub</a></p>
+    <p class="topline"><span>Countersign, the public register of warrants on the Stellar testnet</span><a href="https://github.com/otavioturatti/countersign" rel="noopener" target="_blank">Source code on GitHub</a></p>
     <div class="hero">
       <div class="hero-intro">
         <h1>One guardian alone opens nothing.</h1>
@@ -525,7 +525,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
     <summary><h2 id="attacks-title">Attacks the contract refused</h2> <span class="ev-line">18 of 18 refused, each a real transaction on the testnet that failed.</span></summary>
     <div class="section-head">
       <p>We sent 18 attacks to the testnet as real transactions. The network applied each one, and each failed because the contract refused it. They are the attacks we thought of, not a proof that no other works.</p>
-      <p>The names of the errors come from diagnostic events the RPC returned at the time and keeps for about a week; the ledger itself keeps only that the call failed. The transfers named in these scopes are synthetic. The <a href="https://github.com/otavioturatti/warrant/blob/main/contracts/warrant/evidence/testnet-attacks.json" rel="noopener" target="_blank">full record</a> and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet" rel="noopener" target="_blank">the evidence document</a> are in the repository; from a clone, <span class="mono cmd-inline">npm run verify -- --attacks --history</span> checks it again.</p>
+      <p>The names of the errors come from diagnostic events the RPC returned at the time and keeps for about a week; the ledger itself keeps only that the call failed. The transfers named in these scopes are synthetic. The <a href="https://github.com/otavioturatti/countersign/blob/main/contracts/warrant/evidence/testnet-attacks.json" rel="noopener" target="_blank">full record</a> and <a href="https://github.com/otavioturatti/countersign/blob/main/docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet" rel="noopener" target="_blank">the evidence document</a> are in the repository; from a clone, <span class="mono cmd-inline">npm run verify -- --attacks --history</span> checks it again.</p>
     </div>
     <div id="attacks-body"></div>
     </details>
@@ -541,7 +541,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
       <li>A lone attempt is refused before it enters a ledger, so there is no failed transaction to link. What anyone can read on chain is the reason: each account's signers and thresholds.</li>
       <li>The officers authorize what the seat sends, but one computer still holds the seat's whole key share.</li>
       <li>One computer played every part in both runs, each with its own key.</li>
-      <li>The <a href="https://github.com/otavioturatti/warrant/blob/main/reference/joint-testnet.json" rel="noopener" target="_blank">full record</a> keeps the refused attempts and the network's answers, and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat" rel="noopener" target="_blank">the evidence document</a> describes both runs; from a clone, <span class="mono cmd-inline">npm run verify -- --joint --history</span> checks it again.</li>
+      <li>The <a href="https://github.com/otavioturatti/countersign/blob/main/reference/joint-testnet.json" rel="noopener" target="_blank">full record</a> keeps the refused attempts and the network's answers, and <a href="https://github.com/otavioturatti/countersign/blob/main/docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat" rel="noopener" target="_blank">the evidence document</a> describes both runs; from a clone, <span class="mono cmd-inline">npm run verify -- --joint --history</span> checks it again.</li>
     </ul>
     </details>
   </section>
@@ -554,7 +554,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
     <div id="request-body"></div>
     <ul class="limits">
       <li>Complete means what the network shows for one account and one token. The person may hold other accounts.</li>
-      <li>The accounts, the order and the guardians of this run are tests, on one computer. The <a href="https://github.com/otavioturatti/warrant/blob/main/contracts/warrant/evidence/testnet-request-dec27.json" rel="noopener" target="_blank">full record</a> and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants" rel="noopener" target="_blank">the evidence document</a> are in the repository; from a clone, <span class="mono cmd-inline">npm run verify -- --request --history</span> checks it again.</li>
+      <li>The accounts, the order and the guardians of this run are tests, on one computer. The <a href="https://github.com/otavioturatti/countersign/blob/main/contracts/warrant/evidence/testnet-request-dec27.json" rel="noopener" target="_blank">full record</a> and <a href="https://github.com/otavioturatti/countersign/blob/main/docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants" rel="noopener" target="_blank">the evidence document</a> are in the repository; from a clone, <span class="mono cmd-inline">npm run verify -- --request --history</span> checks it again.</li>
     </ul>
     </details>
   </section>
@@ -568,7 +568,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
     <ul class="limits">
       <li>The ledger shows three accounts, not three machines. Which machine made each account is what the job logs say, and GitHub keeps them for a limited time and asks you to sign in to read them.</li>
       <li>The three machines ran one script from one repository and belong to one company, so this is not three independent people. For that, see the reference instance, held by three people on their own computers.</li>
-      <li>The <a href="https://github.com/otavioturatti/warrant/blob/main/reference/machines-testnet.json" rel="noopener" target="_blank">full record</a> keeps the signed transactions, and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public" rel="noopener" target="_blank">the evidence document</a> describes the run; from a clone, <span class="mono cmd-inline">npm run machines -- check --history</span> checks it again.</li>
+      <li>The <a href="https://github.com/otavioturatti/countersign/blob/main/reference/machines-testnet.json" rel="noopener" target="_blank">full record</a> keeps the signed transactions, and <a href="https://github.com/otavioturatti/countersign/blob/main/docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public" rel="noopener" target="_blank">the evidence document</a> describes the run; from a clone, <span class="mono cmd-inline">npm run machines -- check --history</span> checks it again.</li>
     </ul>
     </details>
   </section>
@@ -595,9 +595,9 @@ npm run site:snapshot -- --check</pre>
     </div>
     <div>
       <h2>About this page</h2>
-      <p>Warrant splits the auditor key of an OpenZeppelin confidential token among three guardians. The contract records who asked, under which order, who approved, who delivered, and which guardian it caught breaking the rules. This page reads that record.</p>
+      <p>Countersign splits the auditor key of an OpenZeppelin confidential token among three guardians. The contract records who asked, under which order, who approved, who delivered, and which guardian it caught breaking the rules. This page reads that record.</p>
       <p>It reads the Soroban RPC of the testnet straight from your browser, and an archive kept in the repository (<span class="mono">site/data/archive.js</span>, written by <span class="mono">npm run site:snapshot</span>) because the public RPC forgets events after about 7 days. Nothing is sent but read requests; no account, no cookie, no third-party script.</p>
-      <p>The runs behind each demonstration are told in <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md" rel="noopener" target="_blank">docs/EVIDENCE.md</a>.</p>
+      <p>The runs behind each demonstration are told in <a href="https://github.com/otavioturatti/countersign/blob/main/docs/EVIDENCE.md" rel="noopener" target="_blank">docs/EVIDENCE.md</a>.</p>
     </div>
   </div>
 </footer>

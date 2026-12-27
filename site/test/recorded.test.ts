@@ -211,7 +211,7 @@ test("the attacks' introduction gives the record's count and says what the ledge
   assert.match(t, /the ledger itself keeps only that the call failed/);
   assert.match(t, /synthetic/);
   assert.match(t, /npm run verify -- --attacks --history/);
-  assert.ok(section("attacks").includes("https://github.com/otavioturatti/warrant/blob/main/contracts/warrant/evidence/testnet-attacks.json"));
+  assert.ok(section("attacks").includes("https://github.com/otavioturatti/countersign/blob/main/contracts/warrant/evidence/testnet-attacks.json"));
 });
 
 test("the closed lines of the recorded sections say what the records say", () => {
@@ -246,7 +246,7 @@ test("the sections are linked at the top, and their links into the repository na
   const nav = /<nav class="hero-links"[\s\S]*?<\/nav>/.exec(html)![0];
   for (const id of ["holder", "attacks", "joint", "request", "machines"]) assert.ok(nav.includes(`href="#${id}"`), id);
   const headings = new Set([...readFileSync(join(REPO_ROOT, "docs/EVIDENCE.md"), "utf8").matchAll(/^#{1,6} (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-")));
-  const links = [...(section("attacks") + section("joint") + section("request") + section("machines")).matchAll(/href="https:\/\/github\.com\/otavioturatti\/warrant\/blob\/main\/([^"#]+)(?:#([^"]+))?"/g)];
+  const links = [...(section("attacks") + section("joint") + section("request") + section("machines")).matchAll(/href="https:\/\/github\.com\/otavioturatti\/countersign\/blob\/main\/([^"#]+)(?:#([^"]+))?"/g)];
   assert.ok(links.length >= 4);
   for (const [, path, anchor] of links) {
     assert.ok(existsSync(join(REPO_ROOT, path!)), path);

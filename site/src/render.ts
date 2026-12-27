@@ -219,8 +219,10 @@ export function renderPeople(entries: Entry[], archive: Archive | null): Child {
   const labels = referenceLabels(e, archive);
   const people = e.view.guardians.map((g) => {
     const url = proofsFile.proofs.find((p) => p.text.includes(`contract: ${e.contract}\n`) && p.text.includes(`account: ${g.address}\n`))?.url;
+    // The record keeps the address the notes were posted at, under the repository's earlier name.
+    const note = url ? `${REPO_URL}${url.slice(url.indexOf("/issues/"))}` : null;
     const name = labels[g.address];
-    return url && name ? h("a", { href: url, rel: "noopener", target: "_blank" }, name) : null;
+    return note && name ? h("a", { href: note, rel: "noopener", target: "_blank" }, name) : null;
   });
   if (people.length !== 3 || people.some((p) => p === null)) return null;
   return [h("strong", null, "Three people hold the reference key"), ": ", people[0], ", ", people[1], " and ", people[2], ". Each name opens a note signed with that guardian's key and posted from their own GitHub account."];

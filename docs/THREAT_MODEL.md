@@ -1,6 +1,6 @@
 # Threat model
 
-What Warrant defends against and what it does not. The cryptography is in
+What Countersign defends against and what it does not. The cryptography is in
 `docs/PROTOCOL.md`. "Built" means implemented and tested in this repository;
 "run on testnet" means a recorded transaction shows it.
 
@@ -13,10 +13,10 @@ What Warrant defends against and what it does not. The cryptography is in
   asks for extensions, receives encrypted deliveries. Its account can need two
   keys, a requester's and a court's ("Joint accounts", in "Known limits").
 - **Registry admin**: the admin of the OpenZeppelin v0.8.0 auditor registry
-  that grants Warrant the `manager` role, or, in `Bound` mode, the manager of
+  that grants Countersign the `manager` role, or, in `Bound` mode, the manager of
   the registry with our fix for OpenZeppelin #983, which binds the auditor id
-  to the Warrant contract once.
-- **Issuer**: deploys the token and adopts Warrant; keeps the event archive.
+  to the Countersign contract once.
+- **Issuer**: deploys the token and adopts Countersign; keeps the event archive.
 - **Everyone else**: reads the chain.
 
 ## Assumptions
@@ -39,7 +39,7 @@ What Warrant defends against and what it does not. The cryptography is in
   ChaCha20-Poly1305 is a secure AEAD under that key, with a fresh ephemeral
   key and a random nonce for every box. ChaCha20-Poly1305 is not
   key-committing, so an envelope with several recipients could open to
-  different plaintexts for different readers. Warrant does not depend on key
+  different plaintexts for different readers. Countersign does not depend on key
   commitment: every reader compares what it opened with a hash on chain
   (`scope_hash` for a scope, `bundle_hash` for a bundle, the salted
   commitment `legal_basis_hash` or `order_hash` for a court order text), and
@@ -146,7 +146,7 @@ What Warrant defends against and what it does not. The cryptography is in
 
 ## Threats
 
-| Threat | What Warrant does | Status | What remains |
+| Threat | What Countersign does | Status | What remains |
 |---|---|---|---|
 | One party reads every transfer with one key | The key is split 2-of-3 by a DKG; the contract checks each proof of knowledge and computes `K` itself; no code sums the shares | Built, run on testnet | Not provable from outside that no one held the whole key |
 | A guardian forges the group key in the DKG (rogue key) | Proof of knowledge of `a_j0` checked on chain in `post_dkg` | Built, run on testnet | Joint-Feldman bias of `K`, without effect on the secrecy of `k` |
@@ -162,8 +162,8 @@ What Warrant defends against and what it does not. The cryptography is in
 | Another account copies a warrant's sealed scope into a warrant of its own | The scope envelope is sealed with an `info` that names the instance, the authority and the legal basis commitment, so the copy does not open; so are the sealed copies of the legal basis, whose `info` names the authority too; `review` is clean only for an authority whose name is in the instance file (the authority's own claim, row above) and a legal basis whose copy sealed to the guardian opens and matches its commitment on chain | Built, tested | Any account can still propose itself and open warrants that the guardians then see and refuse (section "Known limits") |
 | A guardian suspended while a warrant is pending | Only votes and endorsements of guardians not suspended count, so the two guardians left still decide | Built, tested | |
 | One guardian opens an event alone | One partial is not `k·R_e`; combination needs two valid partials | Built, tested | |
-| An opening for one event is reused on another | Each event's `R_e = r_e·H` comes from the sender's wallet, which draws a fresh `r_e` per operation (the SDK does); delivery proofs are bound to the event, the warrant and the guardian | Built, tested | A fresh `r_e` is the sender's wallet's responsibility: Warrant does not check that two events carry different `R_e` (neither the contract nor `review` compares them). A wallet that reused `r_e` would make the opening of one of its events open the other |
-| The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer event of the token. The token is not taken from the instance file alone: the guardian reads on chain that it runs the pinned code of OpenZeppelin's confidential token (`wasm/SHA256SUMS`), that it is wired to the registry of the Warrant contract's own `config()`, and that its verifier is one pinned by address with the record of its whole history (`deployments/confidential-token.json`), runs the pinned verifier code, has no admin and no account in any role, and holds the SDK's verification keys; the file's registry and auditor id must match that config. A transfer is read from the RPC or, only when it is older than the RPC keeps, from the archive, where the entry must be a `confidential_transfer` to the token, signed by the sender, whose event carries the `r_e_point`, the recipient and the ciphertexts the sender signed, and which the testnet's Horizon confirms as successful, at the same ledger, with the same envelope; the review says which source it used | Built, run on testnet (the RPC path); token and archive checks tested offline, and the token check read against the reference instance's token | The contract itself cannot read the token. What the token's verifier held in the past rests on the recorded history of the pinned verifiers (the assumption above). The archive path trusts the SDF's Horizon as the RPC path trusts the SDF's RPC; if Horizon forgets a transaction, the transfer is refused, never accepted |
+| An opening for one event is reused on another | Each event's `R_e = r_e·H` comes from the sender's wallet, which draws a fresh `r_e` per operation (the SDK does); delivery proofs are bound to the event, the warrant and the guardian | Built, tested | A fresh `r_e` is the sender's wallet's responsibility: Countersign does not check that two events carry different `R_e` (neither the contract nor `review` compares them). A wallet that reused `r_e` would make the opening of one of its events open the other |
+| The authority puts a false `R_e` in the scope, or cites a transfer that never entered a ledger | Each guardian's `review` checks every `R_e` against the transfer event of the token. The token is not taken from the instance file alone: the guardian reads on chain that it runs the pinned code of OpenZeppelin's confidential token (`wasm/SHA256SUMS`), that it is wired to the registry of the Countersign contract's own `config()`, and that its verifier is one pinned by address with the record of its whole history (`deployments/confidential-token.json`), runs the pinned verifier code, has no admin and no account in any role, and holds the SDK's verification keys; the file's registry and auditor id must match that config. A transfer is read from the RPC or, only when it is older than the RPC keeps, from the archive, where the entry must be a `confidential_transfer` to the token, signed by the sender, whose event carries the `r_e_point`, the recipient and the ciphertexts the sender signed, and which the testnet's Horizon confirms as successful, at the same ledger, with the same envelope; the review says which source it used | Built, run on testnet (the RPC path); token and archive checks tested offline, and the token check read against the reference instance's token | The contract itself cannot read the token. What the token's verifier held in the past rests on the recorded history of the pinned verifiers (the assumption above). The archive path trusts the SDF's Horizon as the RPC path trusts the SDF's RPC; if Horizon forgets a transaction, the transfer is refused, never accepted |
 | A guardian delivers an item outside the scope, or labels another event's point as an event in scope | Committed bundle; at publication the contract records `OutOfScope` or `WrongPoint` and suspends the guardian | Built, run on testnet (both kinds) | Recorded at publication, not prevented at delivery. This deters misuse of the official delivery channel only: a guardian that sends its partial through a side channel instead is undetectable (section "Collusion") |
 | A guardian delivers a wrong partial with an invalid proof | The authority's `verifyDelivery` fails before combining; after publication anyone sends `challenge_item` and the contract records `BadProof` and suspends the guardian | Built, run on testnet | Not checked at delivery, on purpose (it would reveal the event before the notice date) |
 | Guardians and authority sit on the trail | `LATE` after `notice_at + grace` while the scope is sealed, recorded by anyone with `flag_late`, naming the guardians whose bundles are unpublished and the approvers that never delivered; any one guardian can publish every bundle it can open | Built, run on testnet | Section "LATE" below |
@@ -175,7 +175,7 @@ What Warrant defends against and what it does not. The cryptography is in
 | A guardian warns the target of a warrant it reviewed | Nothing cryptographic: the guardian must read the order and the scope to review them | Inherent | Section "Tipping off" below |
 | Two guardians collude outside the contract | Nothing on chain can see it | Inherent | Section "Collusion" below |
 | The registry admin re-grants `manager` and rotates the key | `npm run verify` fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
-| The registry manager swaps the auditor key (#983) | `Bound` mode: the fixed registry binds the id to the Warrant contract and accepts a key only with a proof of possession, which the quorum produces without forming `k` | Built, run on testnet (`npm run demo:pop`, and three guardian processes with `npm run guardian`) | The fix is not in an OpenZeppelin release |
+| The registry manager swaps the auditor key (#983) | `Bound` mode: the fixed registry binds the id to the Countersign contract and accepts a key only with a proof of possession, which the quorum produces without forming `k` | Built, run on testnet (`npm run demo:pop`, and three guardian processes with `npm run guardian`) | The fix is not in an OpenZeppelin release |
 | A nonce reused in the proof of possession leaks a share | The contract refuses any nonce point it has seen before in the epoch; the guardian command writes each response, with the session and signer set it answers, into the nonce file and erases the nonces in the same atomic write before the response goes out, so a nonce pair answers one challenge, also across runs and whatever the RPC shows (audit of Dec 18, K3) | Built, tested | The signer must keep nonces secret; each nonce hashes 32 fresh random bytes with the share (RFC 9591, section 4.1), so a weak random generator alone does not repeat or expose one |
 | A signer steers the group commitment of the proof of possession (the last to commit, or many sessions at once: Drijvers et al., ROS) | Binding factors of RFC 9591, section 4.4, full size, over `K`, the message and every commitment; one session at a time | Built, run on testnet (`warrant-rfc9591`) | The challenge is the registry's, not RFC 9591's `H2`, and no proof covers that change; instances of `warrant-phase3` and `warrant-phase4` keep 128-bit binding factors (`docs/PROTOCOL.md`, section 9) |
 | Static Diffie-Hellman oracle on a guardian's share | Answers only for `R_e` of real transfers in an approved warrant, at most 8 per warrant; every such `R_e` has a logarithm `r_e` its sender knows (the transfer proof binds it), so the sender could compute `k_i·R_e = r_e·K_i` itself | Built | Argument from the knowledge soundness of the transfer proof and the correctness of the on-chain verifier, not a formal proof. It holds on the RPC path and on the archive path, where Horizon must confirm that the transaction succeeded (so the token's verifier accepted its proof), for a token whose code, registry and verifier the guardian checked on chain; the sealed-records example has no proof of knowledge of `r`. Grumpkin's `q - 1` has divisors that help these attacks, but they need one approved warrant per chained query (`docs/PROTOCOL.md`, section 13) |
@@ -212,9 +212,9 @@ CRYPTO 2024, [eprint 2024/405](https://eprint.iacr.org/2024/405)) and
 threshold traitor tracing (Boneh, Partap and Rotem, CRYPTO 2024,
 [eprint 2023/1724](https://eprint.iacr.org/2023/1724)) identify parties whose
 shares end up in a decryption box. They are future work here, not built.
-What Warrant adds is narrower: an opening that did not go
+What Countersign adds is narrower: an opening that did not go
 through a warrant has no on-chain commitment, no approval and no trail, so it
-is not Warrant evidence, and a court can ask for the trail.
+is not Countersign evidence, and a court can ask for the trail.
 
 The on-chain violations (`OutOfScope`, `WrongPoint`, `BadProof`) do not change
 this. They are public, attributable proof of misconduct inside the official
@@ -227,9 +227,9 @@ nothing on chain can see it. The mitigation is organizational: guardians in diff
 organizations and on different machines, with no reporting line between
 them (`docs/ADOPTION.md`; `docs/ISSUERS.md` says why at least two seats should
 be within reach of the issuer's courts, and what that costs). The demo and the recorded runs use three accounts on
-one machine, except the key ceremonies, the first warrant and the guardian swap of the
+one machine, except the key ceremonies, the two warrants and the guardian swap of the
 reference instance (three people, each on their own computer; two of them
-approved and delivered that warrant, and the author's seat then passed to a person from outside the project)
+approved and delivered each warrant, and between the two the author's seat passed to a person from outside the project)
 and one public run on three machines that GitHub operates;
 they show the protocol, not that separation.
 
@@ -319,7 +319,7 @@ items travel to the other guardians.
 
 The contract never reads the token, so a guardian checks each `R_e` against
 the transfer event through the RPC, which keeps events for about 7 days. A
-warrant about an older transfer could not be reviewed. `npm run archive` reads
+warrant about an older transfer could not be reviewed from it alone. `npm run archive` reads
 the window the RPC still has and appends the token's events, with the signed
 envelope of each transfer, to a file that carries its SHA-256 and the hash of
 its previous version. The guardian's `review` and
@@ -348,7 +348,7 @@ external anchor of its hash yet, and someone (the issuer, or the operator of
 an instance) has to run it every day.
 
 For the reference instance the same command also records the transactions of
-the Warrant contract itself: hash, ledger, outcome, and the contract and
+the Countersign contract itself: hash, ledger, outcome, and the contract and
 function called. It finds them by the events they emitted, so a failed
 transaction, which emits none, is recorded only when it is named (`--tx`).
 `npm run verify -- --reference --history` checks these, the deploy, the role
@@ -366,17 +366,22 @@ the RPC while it has them, and on this repository's records after that.
 ## Registry admin
 
 With the OpenZeppelin v0.8.0 registry, adoption is a `grant_role` of `manager`
-to the Warrant contract. The registry's admin keeps the power to re-grant
+to the Countersign contract. The registry's admin keeps the power to re-grant
 `manager` to anyone and have them rotate the key of the id away from the
 quorum, unless it renounces its admin role. Future transfers would then be
-encrypted to the new key. This cannot be prevented from Warrant's side. It is
+encrypted to the new key. This cannot be prevented from Countersign's side. It is
 visible: the rotation is an on-chain event, `npm run verify` fails when the
 registry key is not the group key, and `npm run verify -- --watch` prints the
 change as it happens. Transfers made before the rotation stay under the
 quorum key.
 
+**On the reference instance nobody renounced.** Read on the testnet on Dec 27, 2026: the account that deployed it,
+the author's (`GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5`), is the admin of its registry and one of the
+17 members of the `manager` role; the instance is another, and the other 15 are contracts. So that account alone
+can put another key on auditor id 21 and read the transfers made from then on. It cannot open the ones already made.
+
 Our fix for OpenZeppelin #983 removes this in `Bound` mode: the manager binds
-the id to the Warrant contract once (`bind_auditor`), after which only that
+the id to the Countersign contract once (`bind_auditor`), after which only that
 contract can register or rotate the key, and only with a proof of possession.
 On testnet the manager's own `rotate_key`, with a valid proof for a key it
 holds, was refused (`npm run demo:pop`): the registry asks for the bound
@@ -386,14 +391,14 @@ the v0.8.0 limit applies to every live deployment. What renouncing costs in reco
 **The token's admin.** The confidential token keeps its own admin, the
 issuer's: OpenZeppelin v0.8.0's token exports `freeze` and `unfreeze`,
 `set_compliance_config`, `grant_role` and `clawback`, and a two-step admin
-handover. Those powers are the issuer's and outside what Warrant guarantees,
+handover. Those powers are the issuer's and outside what Countersign guarantees,
 which is who can read the amounts under its auditor id. None of them rewires
 the token's auditor or verifier (its code has no setter for either and no
 upgrade), and `clawback` takes a proof whose private witness is the whole
 auditor secret key (constraint CB1 of OpenZeppelin v0.8.0's clawback
 circuit, `K_aud = k_aud·H`, with `K_aud` read from the registry under the
 account's auditor id), which no one holds under the quorum, so it is not
-available under a Warrant key ([ISSUERS.md](ISSUERS.md), "Freeze yes, seize
+available under a Countersign key ([ISSUERS.md](ISSUERS.md), "Freeze yes, seize
 no").
 
 ## What the verifier and the page trust
@@ -415,7 +420,9 @@ the SDF's history archives, two of which must agree on each recorded
 transaction (section "RPC window"). `verify` also asks them without the flag
 when a transfer had to come from this repository's event archive. With
 `--attacks` or `--joint` it does the same for every transaction of those
-recorded runs and, without `--history`, for those the RPC no longer has. That
+recorded runs and, without `--history`, for those the RPC no longer has; with
+`--request` it reads the account's transfers of the period there and compares
+the request with them. That
 confirms the recorded calls entered the ledger with their outcomes. It does
 not confirm the storage the verifier reads (votes, deliveries, keys), nor
 events. It is not independent of the SDF, which runs all the archives and the
@@ -591,7 +598,7 @@ and accepted for this version:
   three operating systems were the guardians of one testnet instance
   ([EVIDENCE.md](EVIDENCE.md), section 26). The ledger shows three accounts,
   not three machines: which runner made each account is what the job logs
-  say, and GitHub keeps them for a limited time. The runners follow one script
+  say, and GitHub shows them only to a signed-in user and for a limited time. The runners follow one script
   from one repository and belong to one company: whoever controls either
   could reach all three shares. The script approves without a person's
   judgement and prints the sealed order in a public log. The runners find each
@@ -654,7 +661,7 @@ and accepted for this version:
   the non-ZK UltraHonk flavour, stellar-contracts#996).
 - Transfers encrypted to an old single key before adoption: they stay readable
   by whoever holds that key.
-- Clawback and auditor-side disclosure proofs for accounts under a Warrant key
+- Clawback and auditor-side disclosure proofs for accounts under a Countersign key
   (they need one prover holding `k`); mixed mode keeps them under another
   `auditor_id`.
 - Legal validity of a warrant. Profiles are illustrative, not legal advice.

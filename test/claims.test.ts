@@ -90,7 +90,7 @@ test("the README and ADOPTION say what an opening reveals beyond the amount, and
   assert.doesNotMatch(read("packages/tools/src/demo/plan.ts"), /and only transfer 1/, "the demo step title promises only the transfer");
 });
 
-test("the key is described as designed never to be assembled, and novelty is claimed for the deployment, not the cryptography", () => {
+test("the key is described as designed never to be assembled, and what is ours is the protocol around the cryptography, never the cryptography", () => {
   const readme = flat("README.md");
   assert.doesNotMatch(readme, /key that is never assembled/);
   assert.match(readme, /designed never to be assembled/);
@@ -100,7 +100,7 @@ test("the key is described as designed never to be assembled, and novelty is cla
     assert.doesNotMatch(src, /code search|source scan/i, `${path} presents a source search as evidence`);
   }
   for (const doc of PROSE) assert.doesNotMatch(flat(doc), /source scan|code search|scans the source/i, `${doc} presents a source search as evidence`);
-  // What is new is the deployment, not the cryptography (adversarial review of Dec 17, 2026):
+  // What is ours is the protocol, not the cryptography (adversarial review of Dec 17, 2026):
   // these claims are contradicted by Concordium, Silent Protocol, ARLEAS, eprint 2024/794,
   // the Sting Framework and verifiable redistribution.
   const overclaims = [
@@ -116,7 +116,10 @@ test("the key is described as designed never to be assembled, and novelty is cla
   for (const doc of [...PROSE, "docs/sep/sep-draft-quorum-auditor-key.md"].filter(exists)) {
     for (const re of overclaims) assert.doesNotMatch(flat(doc), re, `${doc} overclaims novelty`);
   }
-  assert.match(flat("README.md"), /What is new in Warrant is the deployment, not the cryptography/);
+  const ours = section("README.md", "What is new");
+  assert.match(ours, /The cryptography is standard and \[cited\]\(docs\/PRIOR_ART\.md#where-the-techniques-come-from\)\. What this project contributes is the protocol around it/);
+  assert.match(ours, /Others, in this event too, combine these techniques: \[docs\/PRIOR_ART\.md\]/);
+  assert.doesNotMatch(ours, /\b(first|novel|unique)\b/i, "README.md, What is new, claims to be first");
 });
 
 test("on-chain violations are described by what they deter and what they cannot catch", () => {
@@ -155,7 +158,7 @@ test("LATE, the reuse of R_e and the offline replay are described exactly", () =
   assert.match(late, /does not name the authority/);
   const threat = flat("docs/THREAT_MODEL.md");
   assert.match(threat, /sender's wallet/);
-  assert.match(threat, /Warrant does not check/);
+  assert.match(threat, /Countersign does not check/);
   const fixtures = flat("fixtures/demo/README.md");
   assert.doesNotMatch(fixtures, /tampered file fails/i);
   assert.match(fixtures, /inconsistent/);
@@ -191,7 +194,7 @@ test("the README is organized for a first reader", () => {
     assert.ok(i >= 0, `README.md needs the section "## ${h}"`);
     return i;
   };
-  assert.ok(at("Try it") < at("Who it is for"));
+  assert.ok(at("Check it in a minute") < at("Who it is for"));
   assert.ok(at("Who it is for") < at("What is new"));
   assert.ok(at("What is new") < at("How it works"));
   assert.ok(at("How it works") < at("Guardians"));
@@ -217,11 +220,11 @@ test("the README is organized for a first reader", () => {
 
 test("what the issuer stops reading, who may be a guardian and what adoption cannot restrict are said the same way everywhere", () => {
   // Three judges' readings of Dec 24, 2026: a transfer with one side under the issuer's key is still read by it; the seats
-  // table named the issuer's own officer against the terms; and an account's id is neither movable nor restricted by Warrant.
+  // table named the issuer's own officer against the terms; and an account's id is neither movable nor restricted by Countersign.
   const issuer = section("README.md", "For a regulated issuer");
-  assert.match(issuer, /[Ww]hen both sides are under Warrant the issuer reads no amount without a warrant/);
+  assert.match(issuer, /[Ww]hen both sides are under Countersign the issuer reads no amount without a warrant/);
   assert.match(issuer, /when one side is under its own key, it still reads that transfer/);
-  assert.match(flat("docs/ISSUERS.md"), /both sides are under the Warrant id/);
+  assert.match(flat("docs/ISSUERS.md"), /both sides are under the Countersign id/);
   assert.match(section("README.md", "Who it is for"), /an account cannot change id later, and a rule on who may pick which id needs a hook/);
   assert.match(flat("docs/GUARDIAN-TERMS.md"), /outside the issuer's team/);
   assert.doesNotMatch(flat("docs/ADOPTION.md"), /\| 1 \| The issuer's/);
@@ -322,4 +325,17 @@ test("the threat model says only the guardian's files in a copy of ~/.warrant ne
   assert.doesNotMatch(tm, /A copy of `~\/\.warrant` opens only in that account/);
   assert.doesNotMatch(tm, /protects copies of `~\/\.warrant`/);
   assert.match(tm, /The guardian's encrypted files in a copy of `~\/\.warrant` open only in that account on that computer/);
+});
+
+// The project was renamed on Dec 27, 2026; its reader must not take it for the other entry named Warrant.
+test("the README opens with the new name, the people and the customer, and says once what the project was called", () => {
+  const readme = read("README.md");
+  assert.match(readme, /^# Countersign\n/);
+  const opening = readme.slice(0, readme.indexOf("\n## "));
+  const people = opening.indexOf("Three people hold the key");
+  assert.ok(people > 0 && people < opening.indexOf("Who it is for"), "the people come before the customer");
+  assert.doesNotMatch(readme, /OoJae/, "the comparison stays in docs/PRIOR_ART.md");
+  for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.match(flat(doc), /(The|This) project was named Warrant until Dec 27, 2026/, `${doc} must say the old name`);
+  assert.match(read("docs/PRIOR_ART.md"), /<a id="the-other-warrant"><\/a>/, "older links to the comparison must keep working");
+  assert.match(section("README.md", "Guardians"), /still admin and manager of its auditor registry, and alone could replace the key for future transfers/);
 });

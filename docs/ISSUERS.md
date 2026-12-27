@@ -1,15 +1,15 @@
-# Warrant for a regulated issuer
+# Countersign for a regulated issuer
 
 **The short answer.** Anti-money-laundering monitoring of a customer's
 transfers is done by the regulated intermediary that builds them: the
 exchange, bank or custodian that runs the customer's wallet knows the amounts
-whatever the auditor key. Warrant removes the issuer's own reading of the
+whatever the auditor key. Countersign removes the issuer's own reading of the
 amounts and balances of confidential transfers for the accounts under the
 quorum, so the issuer cannot monitor those transfers continuously; it does not
 remove the intermediary's monitoring. So put under the quorum the accounts
 such an intermediary serves, and keep a standing reader of the issuer's own
 for self-custodied accounts (mixed mode). That loss of the issuer's view is
-what Warrant is for, not a gap a later version will close. It also loses
+what Countersign is for, not a gap a later version will close. It also loses
 seizure from one account, which rules out, today, an issuer of US payment
 stablecoins (below). Testnet only; this page is not legal advice.
 
@@ -19,7 +19,7 @@ stablecoins (below). Testnet only; this page is not legal advice.
 |---|---|---|
 | Who builds the transfers, and so knows the amounts | The intermediary, which has its own anti-money-laundering duties | The holder only |
 | Who monitors them if the issuer cannot | The intermediary | Nobody: the auditor key is the only other reader |
-| Suggested auditor id | The Warrant id | The issuer's own id, with a standing reader |
+| Suggested auditor id | The Countersign id | The issuer's own id, with a standing reader |
 
 This inverts the split this page suggested before (retail under the quorum,
 institutions under the issuer's key). A risk-based approach keeps the standing
@@ -33,8 +33,8 @@ The token lets each account choose its id when it registers, and
 OpenZeppelin's specification says a deployment that must restrict that choice
 does it in its `Hooks::on_register`
 ([register](https://github.com/OpenZeppelin/stellar-contracts/blob/v0.8.0/packages/confidential/docs/protocol/operations/register.md)).
-A rule that only intermediary-served accounts may pick the Warrant id needs
-such a hook, reading a list the issuer keeps; Warrant ships no hook. An
+A rule that only intermediary-served accounts may pick the Countersign id needs
+such a hook, reading a list the issuer keeps; Countersign ships no hook. An
 account's id is fixed when it registers (v0.8.0 refuses a second `register`),
 so an account that leaves its intermediary for self-custody opens a new
 account under the issuer's id.
@@ -45,7 +45,7 @@ One token can have several auditor ids, and each account picks one when it
 registers. The issuer keeps its own key under one id and gives another id to
 the quorum.
 
-| | Accounts under the issuer's own id | Accounts under the Warrant id |
+| | Accounts under the issuer's own id | Accounts under the Countersign id |
 |---|---|---|
 | Amounts and balances of every confidential transfer, continuously | Yes | No: only the transfers a warrant names, up to 8 per warrant, with two guardians' approval |
 | Clawback and the auditor-side disclosure proofs (D-auditor) | Yes: they need one prover holding the whole key | No ([PROTOCOL.md](PROTOCOL.md), section 11) |
@@ -71,24 +71,24 @@ and the test "testnet mixed transfer" in
 checks it on the recorded transfer.
 
 **What it loses:** the issuer's own view of transfers where both sides are
-under the Warrant id. There the issuer asks case by case, by design, and the
+under the Countersign id. There the issuer asks case by case, by design, and the
 intermediaries keep monitoring their customers.
 
 ## Freeze yes, seize no
 
 What a lawful order can still get from the token for an account under the
-Warrant id, read in OpenZeppelin's
+Countersign id, read in OpenZeppelin's
 [compliance specification](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/compliance.md)
 (commit `a3725b8`, read on Dec 17, 2026):
 
-| The order asks to | Under the Warrant id | Why |
+| The order asks to | Under the Countersign id | Why |
 |---|---|---|
 | Freeze an account | Yes | `freeze` and `unfreeze` are gated by the token's access control and name only the account; a frozen account "cannot send, receive, deposit, or withdraw". No auditor key is involved |
 | Screen addresses (sanctions lists) | Yes | The optional policy contract is asked `is_authorized` for each named account; addresses are public |
 | Read the account's transfers | Per warrant | Up to 8 transfers per warrant, two guardians approve (next section) |
 | Seize from one account (clawback), or burn its balance | No | Clawback needs a proof made with the auditor's secret key (the circuit's constraint CB1, "auditor key ownership"): "Neither party can act alone: the admin cannot produce the proof, and the auditor cannot pass the admin gate." Nobody holds the quorum's key, and a clawback at the underlying asset "drains the pool as a whole and debits every holder" |
 
-These are the token admin's powers, the issuer's, outside what Warrant
+These are the token admin's powers, the issuer's, outside what Countersign
 guarantees ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin").
 
 Freezing needs the compliance configuration set at deployment and a holder of
@@ -112,12 +112,12 @@ same capability (Sec. 3(b)(2) and Sec. 8(a)(1)). The FinCEN and OFAC
 [proposed rule of Apr 10, 2026](https://www.govinfo.gov/content/pkg/FR-2026-04-10/html/2026-06963.htm)
 restates it.
 
-Under a Warrant id the issuer keeps the freeze and the transfer block (table
+Under a Countersign id the issuer keeps the freeze and the transfer block (table
 above), but loses seizure and the burning of one account's balance, which go
 through the clawback proof only the whole key can make. A lawful order can
 name any account, so keeping some accounts under the issuer's own id (mixed
-mode) does not cover the others. As Warrant stands, an issuer under the Act
-cannot put accounts under a Warrant id.
+mode) does not cover the others. As Countersign stands, an issuer under the Act
+cannot put accounts under a Countersign id.
 
 The first fit is issuers outside that regime: tokenized real-world assets,
 and issuers outside the United States whose tokens are not offered there.
@@ -129,29 +129,36 @@ is not designed yet.
 ## Orders name an account and a period
 
 An order for financial records usually names an account and a period, not a
-list of transfers. A warrant names up to 8 transfers (`MAX_ITEMS` in
-[types.rs](../contracts/warrant/src/types.rs)). What works today: who
-transacts and when is public, so the authority lists that account's transfers
-in the period from the token's events (the daily archive keeps them past the
-RPC's 7 days) and opens one warrant per 8 of them
-(`npm run authority -- open --tx <hash> --tx ...`), each with the same order
-text sealed to the guardians. Two guardians review and approve each one, and
-each costs its own fees (one transfer: an estimated 1.85 to 1.98 XLM on the
-mainnet), so six months of an active account can mean dozens of warrants. In
-`review` a guardian sees each scoped transfer's ledger, sender and recipient
-next to the order text; nothing checks automatically that the scope is
-exactly that account's transfers in that period.
+list of transfers, and that is how an authority can ask:
 
-Not built: a command that splits an order by account and period into
-warrants, and a review check that the scope matches the order. A later
-contract version could take a scope defined by account and period, which the
-guardians would check against the archive; that is a new build and a new
-instance.
+- **Asking.** `npm run authority -- request --account <G...> --from <date> --until <date> --legal-file <path>`
+  finds every confidential transfer of the token that the account sent or received in the period, and opens one
+  warrant per 8 of them (`MAX_ITEMS` in [types.rs](../contracts/warrant/src/types.rs)). Every part's sealed order
+  ends with the same statement: account, period, number of transfers and the hash of each part.
+- **Before the vote.** Each guardian's `review` compares the request with the network. A transfer missing, repeated,
+  of another account or outside the period fails the review, and `approve` refuses.
+- **After the notice date.** Anyone repeats the comparison with `npm run verify`.
+
+It ran on testnet on Dec 27, 2026: nine transfers became two warrants, and two guardians refused a third warrant whose
+statement left one transfer out ([EVIDENCE.md](EVIDENCE.md), section 25).
+
+What it does not do:
+
+- **Older periods.** The review reads only the RPC, which keeps about 7 days. For an older period it says
+  `CANNOT TELL`, which does not block the approval, and the command itself refuses an older start unless `--partial`.
+  `npm run verify` can read older ledgers in the network's history archives, up to about a day of them at a time.
+  Orders often concern facts weeks or months old, so today the guardian has no automatic answer for those.
+- **The contract does not enforce it.** It does not know that several warrants form one request. The guardians'
+  programs and the verifier check it.
+- **Transfers made through a spender** cannot be opened, and an account that has one never reads as complete.
+- **Cost.** Two guardians approve each part, and each part pays its own fees (an estimated 1.85 to 1.98 XLM on the
+  mainnet for one transfer, 3.93 to 4.02 for eight), so six months of an active account can mean dozens of warrants.
+  About 45 parts fit in one request.
 
 ## Options, and what each changes
 
 1. **Split by who monitors**, as above: accounts a regulated intermediary
-   serves under the Warrant id, self-custodied accounts under the issuer's id.
+   serves under the Countersign id, self-custodied accounts under the issuer's id.
    A threshold can only use what the issuer sees (the customer's
    intermediary at onboarding, public deposits and withdrawals), since the
    confidential volume of an account under the quorum is hidden from it.
@@ -170,7 +177,9 @@ instance.
    only an authority the instance file names. The desk then files warrants on
    alerts it raises from public data (`npm run authority -- open`), each
    approved by two guardians and kept in the trail. Monitoring becomes a
-   request per case, priced below.
+   request per case, priced below. The desk's account can also need a second key, a court's for example: the
+   network then refuses a transaction signed by one alone ([EVIDENCE.md](EVIDENCE.md), section 23). The court signs
+   with `npm run cosign`, which shows it the scope only as a hash.
 4. **No public trail, where tipping-off rules forbid telling the customer
    ever.** `npm run operator -- deploy ... --profile br_judicial` sets
    `public_trail: false`: the contract refuses scope reveals, published
@@ -184,7 +193,7 @@ instance.
 5. **A seat for the supervisor.** The three guardian cards are chosen at
    deployment, so an instance can seat the issuer's compliance officer (with the cost of option 2), the
    supervisor and one independent organization, with the default profile and
-   no code change; it was not run. Neither the issuer nor the supervisor alone
+   no code change; it was not run. A seat can also be an account of the organisation that needs two of its officers to sign (run on testnet: [EVIDENCE.md](EVIDENCE.md), section 23). Neither the issuer nor the supervisor alone
    opens anything; the two together open a transfer through a warrant, which
    matches access the law may already give a supervisor (in Brazil, bank
    secrecy "não pode ser oposto ao Banco Central do Brasil", cannot be
@@ -211,7 +220,7 @@ guardian's contract.
 shows who asks, the order text sealed to it, the scoped transfers and the
 dates, and it should refuse what is not a valid order: an authority it cannot
 identify, a text that does not match its commitment, a scope beyond the order,
-dates outside it. Refusing a valid order is not its role, and in many places
+dates outside it. When the order names an account and a period, the review compares the scope with the network by itself (above). Refusing a valid order is not its role, and in many places
 it is an offence (in Brazil, disobeying a legal order of a public official,
 [Penal Code](https://www.planalto.gov.br/ccivil_03/decreto-lei/del2848compilado.htm),
 art. 330). Two guardians who refuse a valid order block it on chain, and that
@@ -232,7 +241,7 @@ collude.
 
 ## If the guardians do not answer
 
-The court's order binds the issuer, which under a Warrant key can no longer answer it alone. If one guardian fails, the
+The court's order binds the issuer, which under a Countersign key can no longer answer it alone. If one guardian fails, the
 third can approve and deliver in its place before the warrant expires, and any two can replace it. If two fail, nobody
 opens anything under that key: not the issuer, and not the court. What is left is the holder's own wallet, which reads
 its own transfers, and the intermediary's records. So the issuer should have the duty to answer, the response times
@@ -266,7 +275,7 @@ on whether the issuer is itself a virtual asset service provider (VASP).
 - **Recommendation 10, customer due diligence**, includes ongoing due
   diligence: scrutiny of transactions over the business relationship. For an
   account an intermediary serves, that scrutiny is the intermediary's, and it
-  continues under Warrant; what Warrant removes is the issuer's own
+  continues under Countersign; what Countersign removes is the issuer's own
   continuous view. For self-custodied accounts, keep the issuer's reader:
   nobody else sees their amounts. The split is a risk-based choice the issuer
   has to justify to its supervisor.
@@ -276,11 +285,11 @@ on whether the issuer is itself a virtual asset service provider (VASP).
 - **Recommendation 16, the travel rule**
   ([revised in June 2025](https://www.fatf-gafi.org/en/publications/Fatfrecommendations/update-Recommendation-16-payment-transparency-june-2025.html)):
   originator and beneficiary information travels between the providers that
-  serve each side, off chain. Warrant changes the auditor channel on chain,
+  serve each side, off chain. Countersign changes the auditor channel on chain,
   not that exchange, and a provider that runs a customer's wallet builds that
   customer's transfers, so it still knows them.
 - **Recommendation 11, record keeping, and Recommendation 31, the powers of
-  authorities to obtain records**: under Warrant the ledger keeps the records
+  authorities to obtain records**: under Countersign the ledger keeps the records
   encrypted, and an authority obtains them per order through two guardians,
   with a trail. Whether that is fast enough is a question for the supervisor.
 
@@ -294,18 +303,19 @@ of each fee is rent, whose rate follows the network's state.
 
 | What | Who pays | Mainnet, XLM |
 |---|---|---|
-| Upload the Warrant wasm, once per network, shared by every issuer | anyone | about 110.4 |
+| Upload the Countersign wasm, once per network, shared by every issuer | anyone | about 110.4 |
 | Deploy an instance, then grant the role or bind the id, once | issuer | 0.32 to 0.35 |
 | Create the key, once | guardians | 0.45 to 0.85 |
 | Proof of possession (#983 registry only), once per key | two guardians | 0.23 to 0.33 |
 | Register an authority, once | authority, guardians | 0.11 to 0.12 |
 | One warrant of one transfer, no extension or violation | the authority about 0.81 to 0.91, each guardian about 0.53 | 1.85 to 1.98 |
+| One warrant of eight transfers, the most a warrant names | authority, two guardians | 3.93 to 4.02 |
 | Move a notice date | authority, guardians | 0.16 to 0.18 |
 | Keep the instance alive 30 more days | anyone | 0.05 |
 | Keep the wasm alive 30 more days, shared by every instance | anyone | about 27.6 |
 
 Users pay what they paid before: registering, depositing and transferring do
-not change with Warrant.
+not change with Countersign.
 
 ## How to adopt
 
@@ -319,5 +329,5 @@ not change with Warrant.
    rules out recovering from two lost shares; guardians can still be
    replaced, keeping the key ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)).
 
-Warrant runs on testnet only; `npm run check-mainnet` says that a mainnet
+Countersign runs on testnet only; `npm run check-mainnet` says that a mainnet
 launch needs an external audit first.
