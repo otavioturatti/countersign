@@ -5,6 +5,8 @@
  * came from: the live testnet, the archive in the repository, or both.
  */
 
+import proofsFile from "../../reference/guardian-proofs.json" with { type: "json" };
+import type { CheckLine } from "../../packages/tools/src/checks.js";
 import { namedKeyHex } from "../../packages/tools/src/collect.js";
 
 import type { Archive, InstanceRecord } from "./archive.js";
@@ -182,25 +184,46 @@ export type ReferenceState = "shown" | "not deployed" | "not loaded";
 
 const REFERENCE_NOT_LOADED = "The reference instance could not be loaded: reload the page, or read reference/testnet.json in the repository.";
 
-export function renderSummary(entries: Entry[], reference: ReferenceState): HTMLElement {
-  const demos = entries.filter((e) => e.role === "demo");
-  const ws = entries.flatMap((e) => e.view.warrants);
-  const violations = ws.reduce((a, w) => a + w.violations.length, 0);
-  const late = ws.filter((w) => w.late).length;
-  const rejected = ws.filter((w) => w.state === "Rejected").length;
-  const parts = [
-    `${demos.length} demonstration instance${demos.length === 1 ? "" : "s"} on the testnet`,
-    `${ws.length} warrant${ws.length === 1 ? "" : "s"}`,
-    `${violations} guardian violation${violations === 1 ? "" : "s"} caught and recorded by the contract`,
-    `${late} warrant${late === 1 ? "" : "s"} recorded late`,
-    `${rejected} warrant${rejected === 1 ? "" : "s"} refused by two guardians`,
-  ];
-  return h(
-    "p",
-    { class: "summary" },
-    `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
-    reference === "shown" ? "The reference instance, named in reference/testnet.json, is listed first." : reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED,
-  );
+/** The register in one line: the reference instance's warrants apart from the demonstrations', whose violations and delays are the rules at work. */
+export function registerLine(entries: Entry[]): string {
+  const of = (role: Entry["role"]) => entries.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
+  const [ref, demo] = [of("reference"), of("demo")];
+  const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
+  const violations = (ws: WarrantView[]) => ws.reduce((a, w) => a + w.violations.length, 0);
+  const late = (ws: WarrantView[]) => ws.filter((w) => w.late).length;
+  if (ref.length + demo.length === 0) return "No warrant could be loaded yet.";
+  const own = `${violations(ref) ? n(violations(ref), "violation") : "no violation"}, ${late(ref) || "none"} late`;
+  return [
+    `${n(ref.length + demo.length, "warrant")}.`,
+    ref.length ? `The reference instance's ${ref.length}: ${own}.` : "",
+    demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n(violations(demo), "violation")} caught, ${n(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : "",
+  ].filter(Boolean).join(" ");
+}
+
+/** The case files in one line. */
+export function caseLine(entries: Entry[], reference: ReferenceState): string {
+  const n = entries.filter((e) => e.role === "demo").length;
+  const demos = `${n} demonstration${n === 1 ? "" : "s"}`;
+  return reference === "shown" ? `The reference instance, named in reference/testnet.json, is listed first, then ${demos}.` : `${reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED} Listed: ${demos}.`;
+}
+
+// ---------------------------------------------------------------- the people
+
+/**
+ * Who holds the reference key: the guardians the chain has now whose name the reference file gives, each linked to the
+ * note they signed and posted (reference/guardian-proofs.json). Nothing is said unless all three have one.
+ */
+export function renderPeople(entries: Entry[], archive: Archive | null): Child {
+  const e = entries.find((x) => x.role === "reference");
+  if (!e) return null;
+  const labels = referenceLabels(e, archive);
+  const people = e.view.guardians.map((g) => {
+    const url = proofsFile.proofs.find((p) => p.text.includes(`contract: ${e.contract}\n`) && p.text.includes(`account: ${g.address}\n`))?.url;
+    const name = labels[g.address];
+    return url && name ? h("a", { href: url, rel: "noopener", target: "_blank" }, name) : null;
+  });
+  if (people.length !== 3 || people.some((p) => p === null)) return null;
+  return [h("strong", null, "Three people hold the reference key"), ": ", people[0], ", ", people[1], " and ", people[2], ". Each name opens a note signed with that guardian's key and posted from their own GitHub account."];
 }
 
 // ---------------------------------------------------------------- order and numbering
@@ -400,6 +423,14 @@ function keyLine(e: Entry): string {
 
 // ---------------------------------------------------------------- the hero: the newest warrant
 
+/** The title over the seal: whose latest warrant it is, and when it was opened. */
+export function heroTitle(entries: Entry[]): string {
+  const list = numbered(entries);
+  const pick = list.filter((x) => x.e.role === "reference").pop() ?? list.pop();
+  if (!pick) return "The latest warrant";
+  return `${pick.e.role === "reference" ? "The reference instance's latest warrant" : "A demonstration's warrant"}${pick.w.openedAt !== null ? `, opened ${utc(pick.w.openedAt).slice(0, 10)}` : ""}`;
+}
+
 /**
  * The top of the page: the newest warrant of the reference instance, or, while it has none, the newest warrant on the
  * page, said plainly to be a demonstration. Under it, the reference instance's key in one line.
@@ -536,6 +567,12 @@ function buildCaveat(caveat: string): Child {
   return h("details", { class: "caveat" }, h("summary", null, h("span", { class: "o-warn" }, current ? `Older build, superseded by ${current}` : "Not the current build")), h("p", null, caveat));
 }
 
+/** One line of the verifier: its verdict, what it checked and the transaction it is about. `shown`: "wait" for a ceremony still under way. */
+export function checkRow(l: CheckLine, shown: CheckLine["verdict"] | "wait", after: Child): HTMLElement {
+  const word = { ok: "ok", warn: "warning", fail: "failed", wait: "waiting", unchecked: "not checked", info: "note" }[shown];
+  return h("li", { class: `check check-${shown}` }, h("span", { class: "verdict" }, word), " ", l.text, " ", l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx, undefined, l.text) : null, after ? [" ", after] : null);
+}
+
 /** The recheck line: what the browser checked. A ceremony still collecting its rounds is waiting, not failing. */
 function recheckBlock(e: Entry, r: Recheck): HTMLElement {
   const fails = r.lines.filter((l) => l.verdict === "fail");
@@ -549,21 +586,11 @@ function recheckBlock(e: Entry, r: Recheck): HTMLElement {
   return h(
     "details",
     { class: "recheck" },
-    h("summary", null, head, e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""),
+    h("summary", null, head, e.recheckTransfersFromArchive ? " Some transfers' points come from the archive: the RPC no longer has those transfers." : ""),
     h(
       "ul",
       { class: "check-lines" },
-      r.lines.map((l) =>
-        h(
-          "li",
-          { class: `check check-${waiting && l.verdict === "fail" ? "wait" : l.verdict}` },
-          h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? (waiting ? "waiting" : "failed") : l.verdict === "unchecked" ? "not checked" : "note"),
-          " ",
-          l.text,
-          " ",
-          l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx, undefined, l.text) : null,
-        ),
-      ),
+      r.lines.map((l) => checkRow(l, waiting && l.verdict === "fail" ? "wait" : l.verdict, null)),
     ),
   );
 }

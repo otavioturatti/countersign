@@ -10,6 +10,8 @@ import type { PublishedDocument, SealedDocument } from "../../packages/chain/src
 import { eventsOf, parseArchive, type Archive, type InstanceRecord, type Pin } from "./archive.js";
 import { compareRecords, eventIdentity } from "./compare.js";
 import { replace, useDocument } from "./dom.js";
+import { liveCheck, recordedCheck, transferSource } from "./live-check.js";
+import { mountCheck } from "./live-check-view.js";
 import { mountHolder, type HolderView } from "./holder-view.js";
 import { mergeRecord } from "./merge.js";
 import { instanceView, type ViewOptions } from "./model.js";
@@ -17,7 +19,7 @@ import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
 import { PAGE_PINS, recheck } from "./recheck.js";
 import { renderAttacks, renderJoint, renderMachines, renderRequest } from "./recorded-view.js";
-import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, renderSummary, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
+import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, caseLine, heroTitle, registerLine, renderPeople, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
 import { mountTrial } from "./trial-view.js";
@@ -57,20 +59,24 @@ function sourcesOf(archived: InstanceRecord | null, live: InstanceRecord | null)
   return out;
 }
 
+/** What reference/testnet.json says about its instance, for the reader. `deployedLedger` is left out: the page's shared scan starts where the archive does. */
+export function referenceOptions(file: Record<string, unknown>): ReadOptions {
+  const guardians = (v: unknown) => namedGuardians(v as { index: number; address: string; x25519: string; label?: string }[])!;
+  return {
+    ...(typeof file.registry === "string" ? { registry: file.registry } : {}),
+    ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
+    ...(typeof file.token === "string" ? { token: file.token } : {}),
+    ...(Array.isArray(file.guardians) ? { guardians: guardians(file.guardians) } : {}),
+    ...(Array.isArray(file.previousGuardians) ? { previousGuardians: guardians(file.previousGuardians) } : {}),
+    ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
+    ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
+    ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),
+    ...(file.publishedDocuments ? { publishedDocuments: file.publishedDocuments as Record<string, PublishedDocument> } : {}),
+  };
+}
+
 function readOptionsFor(role: "reference" | "demo", contract: string, file: Record<string, unknown> | null): ReadOptions {
-  if (role === "reference" && file) {
-    return {
-      ...(typeof file.registry === "string" ? { registry: file.registry } : {}),
-      ...(typeof file.auditorId === "number" ? { auditorId: file.auditorId } : {}),
-      ...(typeof file.token === "string" ? { token: file.token } : {}),
-      ...(Array.isArray(file.guardians) ? { guardians: namedGuardians(file.guardians as { index: number; address: string; x25519: string; label?: string }[])! } : {}),
-      ...(Array.isArray(file.previousGuardians) ? { previousGuardians: namedGuardians(file.previousGuardians as { index: number; address: string; x25519: string; label?: string }[])! } : {}),
-      ...(file.labels ? { labels: file.labels as Record<string, string> } : {}),
-      ...(file.documents ? { documents: file.documents as Record<string, string> } : {}),
-      ...(file.sealedDocuments ? { sealedDocuments: file.sealedDocuments as Record<string, SealedDocument> } : {}),
-      ...(file.publishedDocuments ? { publishedDocuments: file.publishedDocuments as Record<string, PublishedDocument> } : {}),
-    };
-  }
+  if (role === "reference" && file) return referenceOptions(file);
   const run = RUNS.find((r) => r.contract === contract);
   return {
     ...(run?.token ? { token: run.token } : {}),
@@ -167,7 +173,13 @@ export function boot(o: BootOptions): Page {
     const sources = el("sources");
     if (sources) replace(sources, renderSources(archive, live), archiveError ? `The archive could not be read: ${archiveError}.` : null);
     const summary = el("summary");
-    if (summary) replace(summary, renderSummary(entries, state));
+    if (summary) replace(summary, registerLine(entries));
+    const casesLine = el("cases-line");
+    if (casesLine) replace(casesLine, caseLine(entries, state));
+    const people = el("people");
+    if (people) replace(people, renderPeople(entries, archive));
+    const title = el("reference-title");
+    if (title) replace(title, heroTitle(entries));
     const reference = el("reference-body");
     if (reference) replace(reference, renderHero(entries, archive, state));
     const docket = el("docket-body");
@@ -221,6 +233,20 @@ export function boot(o: BootOptions): Page {
   renderAll();
   const holderBody = el("holder-body");
   if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });
+  const checkBody = el("check-body");
+  if (checkBody) {
+    const recorded = () => (archive?.reference.record && archive.reference.record.contract === referenceFile?.contract ? archive.reference.record : null);
+    mountCheck(checkBody, {
+      run: async (onAnswer) => {
+        if (o.offline) throw new Error("The page was opened with ?offline");
+        if (!o.fetch) throw new Error("This browser offers no fetch");
+        if (!referenceFile || typeof referenceFile.contract !== "string") throw new Error("The reference instance's file, reference/testnet.json, did not load");
+        const rpc = makeRpc({ fetch: o.fetch, attempts: 3, ...(o.sleep ? { sleep: o.sleep } : {}) });
+        return liveCheck({ rpc, contract: referenceFile.contract, options: referenceOptions(referenceFile), archived: recorded(), pins, onAnswer });
+      },
+      recorded: () => recordedCheck(recorded(), pins),
+    });
+  }
   const page: Page = { entries, live, archive, done: Promise.resolve(), reveal };
 
   const goLive = async (fetchImpl: typeof fetch) => {
@@ -243,7 +269,11 @@ export function boot(o: BootOptions): Page {
     renderAll();
     const { records, scan } = await readInstances(
       rpc,
-      items.map((i) => ({ contract: i.contract, options: readOptionsFor(i.role, i.contract, referenceFile) })),
+      items.map((i) => {
+        const opts = readOptionsFor(i.role, i.contract, referenceFile);
+        const kept = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
+        return { contract: i.contract, options: { ...opts, ...(opts.token ? { transfers: transferSource(rpc, opts.token, kept?.token === opts.token ? kept.transfers : []) } : {}) } };
+      }),
       firstLedgers.length ? Math.min(...firstLedgers) : null,
       3,
     );

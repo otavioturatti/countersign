@@ -48,10 +48,18 @@ export interface Recheck {
   ms: number;
 }
 
+/** The lines under the setup, then under each warrant, in the order npm run verify prints them. */
+export function checkGroups(s: Snapshot, pinned?: readonly Pinned[]): { title: string; lines: CheckLine[] }[] {
+  return [
+    { title: "Guardians, key creation, registry", lines: setupChecks(s, pinned && pinned.length > 0 ? pinned : PAGE_PINS, PAGE_TOKEN_PINS) },
+    ...s.warrants.map((w) => ({ title: `Warrant ${w.id}`, lines: warrantChecks(s, w.id, PAGE_TOKEN_PINS) })),
+  ];
+}
+
 /** `pinned`: the builds to compare the code with; none given (or an empty list), the ones built into the page. */
 export function recheck(s: Snapshot, pinned?: readonly Pinned[]): Recheck {
   const t0 = Date.now();
-  const lines = [...setupChecks(s, pinned && pinned.length > 0 ? pinned : PAGE_PINS, PAGE_TOKEN_PINS), ...s.warrants.flatMap((w) => warrantChecks(s, w.id, PAGE_TOKEN_PINS))];
+  const lines = checkGroups(s, pinned).flatMap((g) => g.lines);
   const count = (v: CheckLine["verdict"]) => lines.filter((l) => l.verdict === v).length;
   return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: Date.now() - t0 };
 }

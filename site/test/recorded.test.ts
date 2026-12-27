@@ -214,6 +214,16 @@ test("the attacks' introduction gives the record's count and says what the ledge
   assert.ok(section("attacks").includes("https://github.com/otavioturatti/warrant/blob/main/contracts/warrant/evidence/testnet-attacks.json"));
 });
 
+test("the closed lines of the recorded sections say what the records say", () => {
+  const line = (id: string) => /<span class="ev-line">([^<]*)</.exec(section(id))![1]!;
+  assert.equal(line("attacks"), `${attacks.attacks.length} of ${attacks.attacks.length} refused, each a real transaction on the testnet that failed.`);
+  assert.ok(attacks.attacks.every((a) => a.onChain.code === a.expected.code));
+  assert.match(line("joint"), /^One signature was refused, two were accepted, for the authority and for a guardian's seat\.$/);
+  assert.equal(line("request"), `One account's ${request.transfers.list.filter((t) => t.named).length} transfers in a period, all named across two warrants. A third that hid one was refused.`);
+  assert.equal(line("machines"), "Linux, macOS and Windows held one part each. Two answered, and the 17.5 XLM opened is what the sender's wallet says.");
+  assert.deepEqual(publicRun.machines.systems.map((s) => /ubuntu|linux/i.test(s.os) ? "Linux" : /mac/i.test(s.os) ? "macOS" : "Windows"), ["Linux", "macOS", "Windows"]);
+});
+
 test("the joint accounts' section states its limits", () => {
   const t = text(section("joint"));
   assert.match(t, /before it enters a ledger/);
@@ -232,7 +242,7 @@ test("the three machines' section states its limits", () => {
 });
 
 test("the sections are linked at the top, and their links into the repository name real files and headings", () => {
-  assert.match(/<p class="hero-try">[\s\S]*?<\/p>/.exec(html)![0], /class="btn" href="#try"/, "one main action");
+  assert.match(/<p class="hero-try">[\s\S]*?<\/p>/.exec(html)![0], /class="btn btn-quiet" href="#try"/, "the main action is the check above it");
   const nav = /<nav class="hero-links"[\s\S]*?<\/nav>/.exec(html)![0];
   for (const id of ["holder", "attacks", "joint", "request", "machines"]) assert.ok(nav.includes(`href="#${id}"`), id);
   const headings = new Set([...readFileSync(join(REPO_ROOT, "docs/EVIDENCE.md"), "utf8").matchAll(/^#{1,6} (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-")));

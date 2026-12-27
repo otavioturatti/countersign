@@ -1,17 +1,22 @@
 /**
  * Writes the RPC recordings the site tests replay (site/test/fixtures):
  * one instance on the current build in V080 mode, one in Bound mode with a
- * proof of possession, and one on an older build. Read-only.
+ * proof of possession, one on an older build, and the reference instance as
+ * the page's "Check it now" reads it. Read-only.
  *
- *   npx tsx site/test/record.ts
+ *   npx tsx site/test/record.ts [--reference]   (--reference: that one only)
  */
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { liveCheck } from "../src/live-check.js";
+import { referenceOptions } from "../src/main.js";
 import { readInstance } from "../src/reader.js";
 import { makeRpc } from "../src/rpc.js";
 import { RUNS } from "../src/runs.js";
+import { PAGE_PINS } from "../src/recheck.js";
+import { loadArchive } from "../src/snapshot-cli.js";
 
 import { FIXTURES, recording, type Recording } from "./rpc-fixture.js";
 
@@ -23,7 +28,7 @@ export const RECORDED = [
 
 async function main(): Promise<void> {
   const rpc = makeRpc();
-  for (const r of RECORDED) {
+  for (const r of process.argv.includes("--reference") ? [] : RECORDED) {
     const run = RUNS.find((x) => x.contract === r.contract);
     if (!run) throw new Error(`${r.contract} is not in site/src/runs.ts`);
     const calls: Record<string, unknown> = {};
@@ -33,6 +38,12 @@ async function main(): Promise<void> {
     writeFileSync(join(FIXTURES, r.file), `${JSON.stringify(rec, null, 1)}\n`);
     process.stdout.write(`${r.file}: ${Object.keys(calls).length} calls\n`);
   }
+  const { file, record } = loadArchive()!.reference;
+  const calls: Record<string, unknown> = {};
+  await liveCheck({ rpc: recording(rpc, calls), contract: record!.contract, options: referenceOptions(file), archived: record, pins: PAGE_PINS });
+  const rec: Recording = { note: "Soroban testnet RPC answers to the page's live check of the reference instance, recorded by site/test/record.ts; replayed by the site tests.", contract: record!.contract, recordedAt: new Date().toISOString(), calls };
+  writeFileSync(join(FIXTURES, "rpc-reference.json"), `${JSON.stringify(rec, null, 1)}\n`);
+  process.stdout.write(`rpc-reference.json: ${Object.keys(calls).length} calls\n`);
 }
 
 main().catch((err: unknown) => {
