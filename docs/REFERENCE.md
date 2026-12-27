@@ -46,7 +46,7 @@ npm run authority -- joint --cosigner <G...>     # makes the authority's account
 npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, extend and publish
 npm run cosign -- <file>  # the other party reads the call, signs and sends it (npm run cosign -- init makes its key)
 npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, about 13 minutes
-npm run machines -- check <record>   # read-only: that run's guardians and the sender of each transaction, on the testnet (--history)
+npm run machines -- check # read-only: the public run on three machines, its guardians and the sender of each transaction (--offline, --history)
 npm run guardian-proofs   # each guardian's account signed its GitHub name, and posted it from there
 npm test                  # every package, the page and the example, no network
 npm run typecheck
@@ -94,11 +94,12 @@ looks up in the history archives, and reports as NOT checked if they cannot be r
 committed record alone. The transfers in the scopes are synthetic.
 
 **Three machines.** `npm run machines -- local` runs three guardians and a coordinator as four processes that share
-only the testnet. `.github/workflows/machines.yml` runs the same roles on Linux, macOS and Windows runners, without
-repository secrets. They find each other through an account whose key anyone can derive from the run's public id: an
-outsider who writes there can make the run fail, and the run checks what it reads. `npm run machines -- check <record>`
-compares a run's record with the testnet: the contract's guardians, and the account that sent each transaction;
-`--history` reads the transactions from the history archives. The ledger shows three accounts, not three machines, and
+only the testnet. `.github/workflows/machines.yml`, started by hand from the Actions tab, runs the same roles on Linux,
+macOS and Windows runners, without repository secrets; [docs/EVIDENCE.md](EVIDENCE.md), section 25, has one such run. They find each other through an account whose key anyone can derive from the run's public id: an
+outsider who writes there can make the run fail, and the run checks what it reads. `npm run machines -- check`
+compares its record (or another, given as a file) with the testnet: the contract's guardians, and the account that sent
+each transaction; `--history` reads the transactions from the history archives, and `--offline` checks only that each
+recorded transaction is signed by its account. The ledger shows three accounts, not three machines, and
 runners that follow one script are not three independent people.
 
 **The history archives.** With `--history`, two SDF history archives must agree that each recorded transaction is in its

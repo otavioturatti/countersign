@@ -26,7 +26,7 @@ this repository in several places, and this table says where.
 
 | | The other Warrant | This repository |
 |---|---|---|
-| Who held the shares in the published runs | By its own account, "in the demo one machine ran all three" | Three people, each on their own computer with their own account, and one seat passed from one person to another ([README](../README.md#guardians)). Our automated demo also runs on one machine |
+| Who held the shares in the published runs | By its own account, "in the demo one machine ran all three" | Three people, each on their own computer with their own account, and one seat passed from one person to another ([README](../README.md#guardians)). Weaker evidence, apart from that: one public run where three GitHub machines, with three operating systems, each made and held one share, all following one script ([EVIDENCE.md](EVIDENCE.md), section 25). Our automated demo also runs on one machine |
 | Who may ask | A requester and a court on an allow-list must both sign, enforced by the contract; under a standing warrant the court signs once for several openings | One authority, endorsed by two guardians, who read the order themselves. Its account can need two keys, a requester's and a court's: the network's signature check enforces that, not our contract, which sees one account |
 | When a partial is checked | By the contract, as each share is posted, on a blinded point | By the authority on receipt; by the contract when the delivery is published and an item is challenged. An item outside the scope is a violation and suspends the guardian |
 | What one warrant names | One transfer; orders over an account and a period, and cases of several transfers, in further contracts | Up to 8 transfers in one sealed scope |

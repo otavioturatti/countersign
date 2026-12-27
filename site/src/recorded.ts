@@ -1,7 +1,7 @@
 /**
- * What the page shows of two committed records (Node only: npm run site:build
- * and the tests): the attacks sent to the testnet and the run of the joint
- * accounts. The build puts these few fields into site/app.js in place of the
+ * What the page shows of three committed records (Node only: npm run site:build
+ * and the tests): the attacks sent to the testnet, the run of the joint
+ * accounts and the public run on three machines. The build puts these few fields into site/app.js in place of the
  * whole files, whose envelopes and events the page does not show, and stops
  * at a record whose own checks fail.
  */
@@ -9,6 +9,7 @@
 import { ATTACKS_RECORD, loadAttackRecord, recordChecks, type AttackRecord } from "../../packages/tools/src/attacks/record.js";
 import type { CheckLine } from "../../packages/tools/src/checks.js";
 import { jointRecordChecks, jointRecordPath, readJointRecord, type JointAccount, type JointRecord } from "../../packages/tools/src/joint-record.js";
+import { machinesRecordChecks, machinesRecordPath, readMachinesRecord, type MachinesRecord } from "../../packages/tools/src/machines/record.js";
 
 function mustAgree(what: string, lines: CheckLine[]): void {
   const bad = lines.filter((l) => l.verdict === "fail").map((l) => l.text);
@@ -41,11 +42,30 @@ export function trimJoint(r: JointRecord) {
   };
 }
 
+export function trimMachines(r: MachinesRecord) {
+  mustAgree("the record of the three machines", machinesRecordChecks(r));
+  const { run, systems, finishedAt, warrant, opened, transactions } = r.machines;
+  if (!run.url || run.jobs?.length !== 5) throw new Error("the record of the three machines is not of a public run with its five jobs");
+  return {
+    contract: r.contract,
+    machines: {
+      run: { url: run.url, jobs: run.jobs.map((j) => ({ name: j.name, url: j.url })) },
+      finishedAt,
+      systems: systems.map((s) => ({ index: s.index, address: s.address, os: s.os })),
+      warrant,
+      opened: { transfer: opened.transfer, amount: opened.amount, walletAmount: opened.walletAmount },
+      transactions: transactions.filter((t) => t.fn === "deliver").map((t) => ({ hash: t.hash, source: t.source, fn: t.fn })),
+    },
+  };
+}
+
 export type AttacksShown = ReturnType<typeof trimAttacks>;
 export type JointShown = ReturnType<typeof trimJoint>;
+export type MachinesShown = ReturnType<typeof trimMachines>;
 
 /** The records the page's code imports and what the build puts in their place. */
-export const RECORDS: { path: string; shown: () => AttacksShown | JointShown }[] = [
+export const RECORDS: { path: string; shown: () => AttacksShown | JointShown | MachinesShown }[] = [
   { path: ATTACKS_RECORD, shown: () => trimAttacks(loadAttackRecord()) },
   { path: jointRecordPath(), shown: () => trimJoint(readJointRecord(jointRecordPath())) },
+  { path: machinesRecordPath(), shown: () => trimMachines(readMachinesRecord(machinesRecordPath())) },
 ];

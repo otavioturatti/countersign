@@ -6,7 +6,8 @@
  *                                    (npm run demo -- --offline --fast), npm run verify on the
  *                                    recorded snapshot and evidence package and on the recorded
  *                                    run with joint accounts (--joint --offline), the recorded
- *                                    attacks (npm run attacks -- --check), the core tests
+ *                                    attacks (npm run attacks -- --check) and the recorded run on
+ *                                    three machines (npm run machines -- check --offline), the core tests
  *                                    and the repository checks (npm run test:repo)
  *   npm run judge -- --live          also the read-only network checks: npm run verify -- --reference,
  *                                    npm run doctor (without --fix) and npm run check-mainnet
@@ -128,6 +129,14 @@ export function judgeSteps(o: Pick<JudgeOptions, "live" | "full">, root = REPO_R
       title: "Recorded attacks, refused on chain",
       proves: "each recorded attack is a signed transaction whose hash, call and refusal by the contract agree; npm run verify -- --attacks asks the testnet",
       command: npmStep("attacks", ["--check"]),
+      network: "none",
+      timeoutMs: 5 * MIN,
+    },
+    {
+      id: "machines-recorded",
+      title: "Three machines, recorded",
+      proves: "in the recorded GitHub run each guardian's own account signed its ceremony, approval and delivery; npm run machines -- check asks the testnet",
+      command: npmStep("machines", ["check", "--offline"]),
       network: "none",
       timeoutMs: 5 * MIN,
     },
@@ -256,6 +265,7 @@ export function stepDetail(s: JudgeStep, output: string): string | undefined {
       return verdict ? `${facts}; evidence ${verdict}` : facts;
     }
     case "attacks-recorded":
+    case "machines-recorded":
       return factsLine(text);
     case "tests-core":
     case "npm-test":

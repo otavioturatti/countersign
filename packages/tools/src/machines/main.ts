@@ -9,7 +9,8 @@
  *                                           to compare with the addresses the jobs printed, and
  *                                           --history to read every transaction from the network's
  *                                           history archives, which it does by itself for those the
- *                                           RPC forgot, after about 7 days)
+ *                                           RPC forgot, after about 7 days; --offline reads no
+ *                                           network: the record against its own signed transactions)
  *   npm run machines -- local               the same run as four processes on this computer, about 15 minutes
  *   npm run machines -- guardian <1|2|3>    one guardian machine
  *   npm run machines -- coordinator         the fourth machine: issuer, sender's wallet and authority
@@ -38,9 +39,7 @@ import { plain } from "./board.js";
 import { coordinatorRole } from "./coordinator.js";
 import { guardianRole } from "./guardian-machine.js";
 import { cleanUp, machine, type Machine } from "./machine.js";
-import { NOT_SHOWN, checkMachines, exitCode, parseExpected, parseRecord, type MachinesPort, type MachinesRecord } from "./record.js";
-
-const RECORD = join(REPO_ROOT, "reference", "machines-testnet.json");
+import { NOT_SHOWN, checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, readMachinesRecord, type MachinesPort, type MachinesRecord } from "./record.js";
 
 function option(argv: string[], name: string): string | undefined {
   const i = argv.indexOf(name);
@@ -66,19 +65,25 @@ const livePort = (r: MachinesRecord, fromArchives: boolean): MachinesPort => {
 
 async function check(argv: string[]): Promise<number> {
   const expect = option(argv, "--expect");
-  const h = argv.indexOf("--history");
-  if (h >= 0) argv.splice(h, 1);
-  const path = argv[0] ? resolve(argv[0]) : RECORD;
+  const flag = (name: string): boolean => {
+    const i = argv.indexOf(name);
+    if (i >= 0) argv.splice(i, 1);
+    return i >= 0;
+  };
+  const [history, offline] = [flag("--history"), flag("--offline")];
+  if (offline && (history || expect !== undefined)) throw new Error("--offline reads only the record: use it without --history and --expect");
+  const path = argv[0] ? resolve(argv[0]) : machinesRecordPath();
   if (argv.length > 1) throw new Error(`unexpected argument ${argv[1]}`);
   if (!existsSync(path)) throw new Error(`no record at ${path}`);
-  const r = parseRecord(JSON.parse(readFileSync(path, "utf8")), path);
-  stdout(bold("Three machines: the record against the testnet") + dim(" (read-only)"));
+  const r = readMachinesRecord(path);
+  stdout(offline ? bold("Three machines: the record alone") + dim(" (no network)") : bold("Three machines: the record against the testnet") + dim(" (read-only)"));
   stdout(`  contract ${r.contract}; ${r.machines.run.url ?? "four processes on one computer, no GitHub run"}`);
-  const lines = await checkMachines(r, livePort(r, h >= 0), expect === undefined ? undefined : parseExpected(expect));
+  const lines = offline ? machinesRecordChecks(r) : await checkMachines(r, livePort(r, history), expect === undefined ? undefined : parseExpected(expect));
   for (const l of lines) stdout(checkLine(l));
   for (const s of NOT_SHOWN) stdout(dim(`  ${s}`));
   const count = (v: string) => lines.filter((l) => l.verdict === v).length;
-  stdout(`${lines.length} facts: ${count("ok")} ok, ${count("fail")} failed, ${count("unchecked")} not checked`);
+  const skipped = count("unchecked");
+  stdout(`${lines.length} facts checked: ${count("ok")} ok, 0 warnings, ${count("fail")} failed${skipped ? `; ${skipped} NOT checked` : ""}`);
   return exitCode(lines);
 }
 

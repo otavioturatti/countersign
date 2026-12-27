@@ -229,7 +229,8 @@ them (`docs/ADOPTION.md`; `docs/ISSUERS.md` says why at least two seats should
 be within reach of the issuer's courts, and what that costs). The demo and the recorded runs use three accounts on
 one machine, except the key ceremonies, the first warrant and the guardian swap of the
 reference instance (three people, each on their own computer; two of them
-approved and delivered that warrant, and the author's seat then passed to a person from outside the project);
+approved and delivered that warrant, and the author's seat then passed to a person from outside the project)
+and one public run on three machines that GitHub operates;
 they show the protocol, not that separation.
 
 ## Tipping off
@@ -570,6 +571,17 @@ and accepted for this version:
   diagnostic events the RPC keeps about 7 days; the ledger and the history
   archives keep only that the call trapped, so afterwards the codes rest on
   this repository's record. The transfers in those scopes are synthetic.
+- **What the public run on three machines shows.** Three GitHub runners with
+  three operating systems were the guardians of one testnet instance
+  ([EVIDENCE.md](EVIDENCE.md), section 25). The ledger shows three accounts,
+  not three machines: which runner made each account is what the job logs
+  say, and GitHub keeps them for a limited time. The runners follow one script
+  from one repository and belong to one company: whoever controls either
+  could reach all three shares. The script approves without a person's
+  judgement and prints the sealed order in a public log. The runners find each
+  other through an account whose key anyone can derive, so an outsider can
+  make a run fail; each machine checks what it reads there, and stops if the
+  contract does not have it as a guardian.
 - **A share is as safe as the guardian's account.** The encryption at rest
   protects the guardian's files in copies of `~/.warrant` and from other
   accounts, not malware or another

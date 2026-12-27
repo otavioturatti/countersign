@@ -1,6 +1,7 @@
 /**
- * The page's two recorded sections, "Attacks the contract refused" and
- * "Two keys to ask, two officers to answer": everything they show is read
+ * The page's three recorded sections, "Attacks the contract refused", "Two
+ * keys to ask, two officers to answer" and "Three machines, three operating
+ * systems": everything they show is read
  * from the committed records, in the sources and in the bundle a visitor
  * runs, and the page says what the records do not show.
  */
@@ -16,15 +17,17 @@ import { TESTNET, describeCall, signedBy } from "@warrant/chain";
 
 import { loadAttackRecord, recordChecks } from "../../packages/tools/src/attacks/record.js";
 import { jointRecordChecks, jointRecordPath, readJointRecord } from "../../packages/tools/src/joint-record.js";
+import { machinesRecordPath, readMachinesRecord } from "../../packages/tools/src/machines/record.js";
 import { boot } from "../src/main.js";
 import { APP_PATH, PAGE_PATH, REPO_ROOT } from "../src/paths.js";
 import { JOINT_SIGNERS } from "../src/recorded-view.js";
-import { trimAttacks, trimJoint } from "../src/recorded.js";
+import { trimAttacks, trimJoint, trimMachines } from "../src/recorded.js";
 
 import { FakeDocument, type FakeElement } from "./fake-dom.js";
 
 const attacks = loadAttackRecord();
 const joint = readJointRecord(jointRecordPath());
+const publicRun = readMachinesRecord(machinesRecordPath());
 const html = readFileSync(PAGE_PATH, "utf8");
 const text = (s: string) => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
 const section = (id: string) => new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? "";
@@ -34,7 +37,7 @@ const hrefs = (el: FakeElement) => el.all().filter((e) => e.tagName === "a").map
 
 function pageDocument(): FakeDocument {
   const doc = new FakeDocument();
-  for (const id of ["attacks-body", "joint-body", "cases"]) {
+  for (const id of ["attacks-body", "joint-body", "machines-body", "cases"]) {
     const el = doc.createElement("div");
     el.setAttribute("id", id);
     doc.body.appendChild(el);
@@ -42,7 +45,7 @@ function pageDocument(): FakeDocument {
   return doc;
 }
 
-/** The two sections drawn by the sources, with no archive and no network: they need neither. */
+/** The three sections drawn by the sources, with no archive and no network: they need neither. */
 function drawn(): FakeDocument {
   const doc = pageDocument();
   boot({ document: doc as unknown as Document, archive: undefined, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: (f) => f() });
@@ -100,16 +103,39 @@ function assertJoint(doc: FakeDocument): void {
   for (const x of joint.refused) assert.ok(!hrefs(body).includes(txUrl(x.hash)), "a refused attempt is never linked as a transaction");
 }
 
+function assertMachines(doc: FakeDocument): void {
+  const body = doc.getElementById("machines-body")!;
+  const m = publicRun.machines;
+  const rows = body.byClass("machine");
+  assert.equal(rows.length, 3);
+  for (const [i, s] of m.systems.entries()) {
+    const row = rows[i]!;
+    const deliver = m.transactions.find((t) => t.fn === "deliver" && t.source === s.address);
+    assert.ok(row.textContent.startsWith(s.os.split(" image ")[0]!), row.textContent);
+    assert.ok(row.textContent.includes(s.os.split(" image ")[1]!));
+    assert.deepEqual(hrefs(row), [accountUrl(s.address), ...(deliver ? [txUrl(deliver.hash)] : []), m.run.jobs![i]!.url]);
+    assert.match(row.textContent, deliver ? /Approved and delivered/ : /Did not answer/);
+  }
+  assert.equal(rows.filter((r) => /Approved and delivered/.test(r.textContent)).length, 2);
+  assert.match(body.textContent, /parts of guardians 2 and 3 the authority opened 17\.5 XLM\. The sender's own wallet says it sent 17\.5 XLM/);
+  assert.equal(m.opened.amount, "175000000");
+  assert.equal(m.opened.walletAmount, "175000000");
+  for (const url of [m.run.url!, ...m.run.jobs!.map((j) => j.url), txUrl(m.opened.transfer), `https://stellar.expert/explorer/testnet/contract/${publicRun.contract}`]) assert.ok(hrefs(body).includes(url), url);
+}
+
+test("the page shows the three machines, their accounts, who answered, the opened amount and every job, as recorded", () => assertMachines(drawn()));
+
 test("the page shows every recorded attack once: what was tried, the contract's error and the transaction", () => assertAttacks(drawn()));
 
 test("the page shows the two joint accounts, the two attempts refused and the two accepted, as recorded", () => assertJoint(drawn()));
 
-test("the committed bundle draws the same two sections from the records as they are now (run npm run site:build after a change)", () => {
+test("the committed bundle draws the same three sections from the records as they are now (run npm run site:build after a change)", () => {
   const doc = drawnByBundle();
   assertAttacks(doc);
   assertJoint(doc);
+  assertMachines(doc);
   const fresh = drawn();
-  for (const id of ["attacks-body", "joint-body"]) assert.equal(doc.getElementById(id)!.textContent, fresh.getElementById(id)!.textContent);
+  for (const id of ["attacks-body", "joint-body", "machines-body"]) assert.equal(doc.getElementById(id)!.textContent, fresh.getElementById(id)!.textContent);
 });
 
 test("who signed the accepted transactions and the refused attempts is what their envelopes carry", () => {
@@ -129,13 +155,16 @@ test("who signed the accepted transactions and the refused attempts is what thei
 test("the build embeds only what the page shows, and refuses a record that does not agree with itself", () => {
   assert.deepEqual(recordChecks(attacks).filter((l) => l.verdict === "fail"), []);
   assert.deepEqual(jointRecordChecks(joint).filter((l) => l.verdict === "fail"), []);
-  assert.ok(!/envelope|diagnosticEvents|Xdr/.test(JSON.stringify([trimAttacks(attacks), trimJoint(joint)])), "the page needs neither envelopes nor events");
+  assert.ok(!/envelope|diagnosticEvents|Xdr/.test(JSON.stringify([trimAttacks(attacks), trimJoint(joint), trimMachines(publicRun)])), "the page needs neither envelopes nor events");
   const wrongCode = structuredClone(attacks);
   wrongCode.attacks[0]!.onChain.code = 3;
   assert.throws(() => trimAttacks(wrongCode), /ceremony-repeat/);
   const wrongAnswer = structuredClone(joint);
   wrongAnswer.refused[0]!.code = "txSuccess";
   assert.throws(() => trimJoint(wrongAnswer), /open_warrant by the requester alone/);
+  const wrongSender = structuredClone(publicRun);
+  wrongSender.machines.transactions[0]!.source = publicRun.machines.coordinator;
+  assert.throws(() => trimMachines(wrongSender), /three machines does not agree/);
 });
 
 test("the attacks' introduction gives the record's count and says what the ledger does not keep", () => {
@@ -158,12 +187,21 @@ test("the joint accounts' section states its limits", () => {
   assert.match(t, /npm run verify -- --joint --history/);
 });
 
-test("both sections are linked at the top, and their links into the repository name real files and headings", () => {
+test("the three machines' section states its limits", () => {
+  const t = text(section("machines"));
+  assert.match(t, /three accounts, not three machines/);
+  assert.match(t, /GitHub keeps them for a limited time/);
+  assert.match(t, /one script from one repository and belong to one company, so this is not three independent people/);
+  assert.match(t, /npm run machines -- check --history/);
+});
+
+test("the sections are linked at the top, and their links into the repository name real files and headings", () => {
   const hero = /<p class="hero-try">[\s\S]*?<\/p>/.exec(html)![0];
   assert.match(hero, /href="#attacks"/);
   assert.match(hero, /href="#joint"/);
+  assert.match(hero, /href="#machines"/);
   const headings = new Set([...readFileSync(join(REPO_ROOT, "docs/EVIDENCE.md"), "utf8").matchAll(/^#{1,6} (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-")));
-  const links = [...(section("attacks") + section("joint")).matchAll(/href="https:\/\/github\.com\/otavioturatti\/warrant\/blob\/main\/([^"#]+)(?:#([^"]+))?"/g)];
+  const links = [...(section("attacks") + section("joint") + section("machines")).matchAll(/href="https:\/\/github\.com\/otavioturatti\/warrant\/blob\/main\/([^"#]+)(?:#([^"]+))?"/g)];
   assert.ok(links.length >= 4);
   for (const [, path, anchor] of links) {
     assert.ok(existsSync(join(REPO_ROOT, path!)), path);

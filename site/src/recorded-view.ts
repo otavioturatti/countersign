@@ -1,21 +1,24 @@
 /**
- * Two sections drawn from committed records, not from the archive or the
+ * Three sections drawn from committed records, not from the archive or the
  * live testnet: the attacks the contract refused
- * (contracts/warrant/evidence/testnet-attacks.json) and the run of the joint
- * accounts (reference/joint-testnet.json). In the bundle both files are cut to
- * the fields used here (recorded.ts).
+ * (contracts/warrant/evidence/testnet-attacks.json), the run of the joint
+ * accounts (reference/joint-testnet.json) and the public run on three machines
+ * (reference/machines-testnet.json). In the bundle the files are cut to the
+ * fields used here (recorded.ts).
  */
 
 import attacksFile from "../../contracts/warrant/evidence/testnet-attacks.json" with { type: "json" };
 import jointFile from "../../reference/joint-testnet.json" with { type: "json" };
+import machinesFile from "../../reference/machines-testnet.json" with { type: "json" };
 
 import { h, type Child } from "./dom.js";
-import type { AttacksShown, JointShown } from "./recorded.js";
+import type { AttacksShown, JointShown, MachinesShown } from "./recorded.js";
 import { account, tx } from "./render.js";
-import { explorerContract } from "./runs.js";
+import { explorerContract, explorerTx } from "./runs.js";
 
 const attacks: AttacksShown = attacksFile;
 const joint: JointShown = jointFile;
+const publicRun: MachinesShown = machinesFile;
 
 /** The attacks by the moment of a warrant's life they strike at; a test checks that each recorded attack is in one group. */
 const ATTACK_GROUPS: { title: string; ids: string[] }[] = [
@@ -137,5 +140,45 @@ export function renderJoint(): HTMLElement {
       tx(separate.warrant.openTx, undefined, "the requester and the court open a warrant from separate processes"),
       ".",
     ),
+  );
+}
+
+/** Stroops as XLM: 175000000 is 17.5. */
+const xlm = (stroops: string): string => String(Number(stroops) / 1e7);
+const pageLink = (href: string, label: string, context?: string): Child => h("a", { href, rel: "noopener", target: "_blank", ...(context ? { "aria-label": `${label}: ${context}` } : {}) }, label);
+
+export function renderMachines(): HTMLElement {
+  const { contract, machines: m } = publicRun;
+  const job = (name: string) => m.run.jobs.find((j) => j.name === name)!.url;
+  const delivery = (address: string) => m.transactions.find((t) => t.fn === "deliver" && t.source === address);
+  const answered = m.systems.filter((s) => delivery(s.address)).map((s) => s.index);
+  return h(
+    "div",
+    { class: "register-box" },
+    h("div", { class: "machine-head", "aria-hidden": "true" }, h("span", null, "Machine"), h("span", null, "Account it made"), h("span", null, `Warrant ${m.warrant}`), h("span", null, "Job log")),
+    h(
+      "ul",
+      { class: "machine-list" },
+      m.systems.map((s) => {
+        const [system, image] = s.os.split(" image ");
+        const sent = delivery(s.address);
+        return h(
+          "li",
+          { class: "machine" },
+          h("div", null, h("h3", null, system), h("p", { class: "machine-image" }, `Guardian ${s.index}${image ? `, image ${image}` : ""}`)),
+          h("p", { class: "machine-account" }, account(s.address)),
+          h("p", { class: "machine-answer" }, sent ? [h("span", { class: "tag tag-ok" }, "Approved and delivered"), " ", tx(sent.hash, undefined, `guardian ${s.index} delivers its part`)] : "Did not answer: two of three are enough"),
+          h("p", { class: "machine-log" }, pageLink(job(`guardian ${s.index}`), "Job log", `guardian ${s.index}, ${system}`)),
+        );
+      }),
+    ),
+    h(
+      "p",
+      { class: "machine-opened" },
+      `With the parts of guardians ${answered.join(" and ")} the authority opened ${xlm(m.opened.amount)} XLM. The sender's own wallet says it sent ${xlm(m.opened.walletAmount)} XLM. `,
+      pageLink(explorerTx(m.opened.transfer), "The transfer", "the confidential transfer the warrant names"),
+      " on chain shows no amount.",
+    ),
+    h("p", { class: "attack-foot" }, "Run on ", day(m.finishedAt), ", on ", contractLink(contract, "an instance made for the run"), ". On GitHub: ", pageLink(m.run.url, "the whole run"), ", ", pageLink(job("coordinator and authority"), "the coordinator and authority's log"), " and ", pageLink(job("verify"), "the check that followed"), "."),
   );
 }

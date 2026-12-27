@@ -7471,9 +7471,13 @@
   // reference/joint-testnet.json
   var joint_testnet_default = { recordedAt: "2026-12-27T16:00:23.524Z", contract: "CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO", authority: { account: "GCZ6FSG6C4RDGSZINWS4CCCPD5SNQ5GZPOL4QCEPYBSIZF7CL72PLVPV", masterWeight: 1, thresholds: { medium: 2 }, signers: [{ key: "GCVE4CY5GS4X647QLYFVQHRSNI2FIP3BQL6R3VB6YFLYDSVF5NL5ZTWC", weight: 1 }], names: { GCZ6FSG6C4RDGSZINWS4CCCPD5SNQ5GZPOL4QCEPYBSIZF7CL72PLVPV: "requester (the account's own key)", GCVE4CY5GS4X647QLYFVQHRSNI2FIP3BQL6R3VB6YFLYDSVF5NL5ZTWC: "court" }, setupTx: "8697d4840be03a259511dbc31164f6e09e90312dfcf8df20b5292c0274b05861" }, organisation: { account: "GDB3VBRIHWS3MOKX4THW7A3G636UNQARNJUCSS5USHZ6YLFEJASJ672A", masterWeight: 0, thresholds: { medium: 2 }, signers: [{ key: "GAWRZNQAI6BMKAXIFSVG4T4RFCWQNTAYQYX7NZTPAQ377V3ESOU5NB2U", weight: 1 }, { key: "GCSKCFNREBPYQKG2TH3TVPMPG44CL5MFHQRBZ3L4FROM55PLR5WL44HD", weight: 1 }, { key: "GDQPRA5HNZXGPCEUESSZZK73LZT4TLBHCCOVFCQI44V3VACED7SSFSKY", weight: 1 }], names: { GDB3VBRIHWS3MOKX4THW7A3G636UNQARNJUCSS5USHZ6YLFEJASJ672A: "the account's own key", GDQPRA5HNZXGPCEUESSZZK73LZT4TLBHCCOVFCQI44V3VACED7SSFSKY: "officer 1", GAWRZNQAI6BMKAXIFSVG4T4RFCWQNTAYQYX7NZTPAQ377V3ESOU5NB2U: "officer 2", GCSKCFNREBPYQKG2TH3TVPMPG44CL5MFHQRBZ3L4FROM55PLR5WL44HD: "officer 3" }, setupTx: "b9d016e6cf4e1843a13073308c68b8f48d391f81d4ae2f4496098cdb78391847", seat: 3 }, refused: [{ what: "open_warrant by the requester alone", account: "authority", code: "txBadAuth" }, { what: "approve by one officer alone", account: "organisation", code: "txBadAuth" }], warrant: { id: 1, openTx: "deb784b3a2f0be36f4c5b9237beac08de59dce0687b6cddaebf0b6182f56e8ed", organisationApproveTx: "00045bafbcbb879c88f2043ca33b47b36198caf515f6ecac593551fa746d56da" }, separate: { recordedAt: "2026-12-27T17:56:52.720Z", contract: "CBUCLHFYP3X263RQBT3HLCZ3L6NFJBO4YMA2V4NZPIEWDBXTXYU6MGRD", warrant: { openTx: "5b7e74548f099fba93cb940c4fb97570a3789a99762c413469d82a598fa1cbd4" } } };
 
+  // reference/machines-testnet.json
+  var machines_testnet_default = { contract: "CDCNDQ5MEPIJL5SPGDATEXPXMQCYCTFYSODEJGPNNNY75HM7RV7C6HMO", machines: { run: { url: "https://github.com/otavioturatti/warrant/actions/runs/52151938910/attempts/1", jobs: [{ name: "guardian 1", url: "https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161264656444" }, { name: "guardian 2", url: "https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161264656213" }, { name: "guardian 3", url: "https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161264656480" }, { name: "coordinator and authority", url: "https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161264656483" }, { name: "verify", url: "https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161271018400" }] }, finishedAt: "2026-12-27T18:39:54.411Z", systems: [{ index: 1, address: "GABPFNC4PJBTYPEBVDEJPJVYMC7NFQIH4466ZCG5B4EDW76NJUZTZ5ZV", os: "Linux X64 image ubuntu26 20261214.36.1" }, { index: 2, address: "GABNWBL4K7JECGIQSRRENVSOOZ3O7DNWHWXES5ZH5FE7FNN7I3KQAJ2M", os: "macOS ARM64 image macos15 20261215.0602.1" }, { index: 3, address: "GDT7ZO4S7WOVXG4G2LQ7N53TKI3CW2CFSU4MKDU2YKWRURNEEHQX6Y4K", os: "Windows X64 image win25-vs2026 20261213.340.1" }], warrant: 1, opened: { transfer: "0fe79e78b3847b079a027ce27e990f8f15e2302849ad797e41700c34a2ffe6c4", amount: "175000000", walletAmount: "175000000" }, transactions: [{ hash: "dad7358146e544e2e8aa94417f5f5bb3c9765ec0aeac8e221cd8740460470714", source: "GABNWBL4K7JECGIQSRRENVSOOZ3O7DNWHWXES5ZH5FE7FNN7I3KQAJ2M", fn: "deliver" }, { hash: "ffe7709f053c31b18b91375eb436b31ad108844708f3b4181baffc4e4a8610e4", source: "GDT7ZO4S7WOVXG4G2LQ7N53TKI3CW2CFSU4MKDU2YKWRURNEEHQX6Y4K", fn: "deliver" }] } };
+
   // site/src/recorded-view.ts
   var attacks = testnet_attacks_default;
   var joint = joint_testnet_default;
+  var publicRun = machines_testnet_default;
   var ATTACK_GROUPS = [
     { title: "Making the key", ids: ["ceremony-repeat", "ceremony-copy"] },
     { title: "Asking without standing", ids: ["unknown-court", "unendorsed-court"] },
@@ -7580,6 +7584,43 @@
         tx(separate.warrant.openTx, void 0, "the requester and the court open a warrant from separate processes"),
         "."
       )
+    );
+  }
+  var xlm = (stroops) => String(Number(stroops) / 1e7);
+  var pageLink = (href, label, context) => h("a", { href, rel: "noopener", target: "_blank", ...context ? { "aria-label": `${label}: ${context}` } : {} }, label);
+  function renderMachines() {
+    const { contract, machines: m } = publicRun;
+    const job = (name) => m.run.jobs.find((j) => j.name === name).url;
+    const delivery = (address) => m.transactions.find((t) => t.fn === "deliver" && t.source === address);
+    const answered = m.systems.filter((s2) => delivery(s2.address)).map((s2) => s2.index);
+    return h(
+      "div",
+      { class: "register-box" },
+      h("div", { class: "machine-head", "aria-hidden": "true" }, h("span", null, "Machine"), h("span", null, "Account it made"), h("span", null, `Warrant ${m.warrant}`), h("span", null, "Job log")),
+      h(
+        "ul",
+        { class: "machine-list" },
+        m.systems.map((s2) => {
+          const [system, image] = s2.os.split(" image ");
+          const sent = delivery(s2.address);
+          return h(
+            "li",
+            { class: "machine" },
+            h("div", null, h("h3", null, system), h("p", { class: "machine-image" }, `Guardian ${s2.index}${image ? `, image ${image}` : ""}`)),
+            h("p", { class: "machine-account" }, account(s2.address)),
+            h("p", { class: "machine-answer" }, sent ? [h("span", { class: "tag tag-ok" }, "Approved and delivered"), " ", tx(sent.hash, void 0, `guardian ${s2.index} delivers its part`)] : "Did not answer: two of three are enough"),
+            h("p", { class: "machine-log" }, pageLink(job(`guardian ${s2.index}`), "Job log", `guardian ${s2.index}, ${system}`))
+          );
+        })
+      ),
+      h(
+        "p",
+        { class: "machine-opened" },
+        `With the parts of guardians ${answered.join(" and ")} the authority opened ${xlm(m.opened.amount)} XLM. The sender's own wallet says it sent ${xlm(m.opened.walletAmount)} XLM. `,
+        pageLink(explorerTx2(m.opened.transfer), "The transfer", "the confidential transfer the warrant names"),
+        " on chain shows no amount."
+      ),
+      h("p", { class: "attack-foot" }, "Run on ", day(m.finishedAt), ", on ", contractLink2(contract, "an instance made for the run"), ". On GitHub: ", pageLink(m.run.url, "the whole run"), ", ", pageLink(job("coordinator and authority"), "the coordinator and authority's log"), " and ", pageLink(job("verify"), "the check that followed"), ".")
     );
   }
 
@@ -7998,6 +8039,8 @@
     if (attacksBody) replace(attacksBody, renderAttacks());
     const jointBody = el("joint-body");
     if (jointBody) replace(jointBody, renderJoint());
+    const machinesBody = el("machines-body");
+    if (machinesBody) replace(machinesBody, renderMachines());
     renderAll();
     const holderBody = el("holder-body");
     if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });

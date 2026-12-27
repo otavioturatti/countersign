@@ -1,13 +1,13 @@
 # Three guardians on three operating systems, in public: each guardian job makes its own testnet
 # account and its own share of the key, and the jobs share nothing but the public Stellar testnet
-# (packages/tools/src/machines). No secret, no setup: a fork can run it from its Actions tab.
+# (packages/tools/src/machines). It is started by hand and uses no secret. To run it in a fork: open
+# the fork's Actions tab, enable workflows if GitHub asks, choose "machines", then "Run workflow".
+# It takes about 17 minutes, and the coordinator's page ends with the summary and the record.
 # To try again after a failure, re-run all jobs: every attempt is a new run, with new accounts.
 name: machines
 
 on:
   workflow_dispatch:
-  push:
-    branches: [feat-runners]
 
 permissions:
   contents: read

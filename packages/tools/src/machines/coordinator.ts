@@ -279,7 +279,7 @@ async function contractTransactions(inst: DeployedInstance, names: ReadonlyMap<s
     const tx = await reader.tx(hash);
     if (!tx) return null;
     const d = describeEnvelope(tx.envelopeXdr);
-    if (d.contract === inst.contract) out.push({ hash, ledger: tx.ledger, who: names.get(d.source) ?? "another account", source: d.source, fn: d.fn });
+    if (d.contract === inst.contract) out.push({ hash, ledger: tx.ledger, who: names.get(d.source) ?? "another account", source: d.source, fn: d.fn, envelope: tx.envelopeXdr.toXDR("base64") });
   }
   const count = (fn: string) => out.filter((t) => t.fn === fn).length;
   return count("confirm_dkg") >= 3 && count("deliver") >= 2 && count("publish_delivery") >= 2 ? out : null;

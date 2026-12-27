@@ -6,13 +6,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { Keypair } from "@stellar/stellar-sdk";
+import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 
 import { REPO_ROOT } from "../src/infra.js";
 import { boardKeypair, dataOps, decodeBlob, encodeBlob, plain, readBlob, readSlot, readStatus, runLabel, type DataReader } from "../src/machines/board.js";
 import { confirmCode, hashesIn, holdsSecret } from "../src/machines/command.js";
 import { noteProblem, setupProblem } from "../src/machines/guardian-machine.js";
-import { checkMachines, exitCode, parseExpected, parseRecord, summaryMarkdown, type MachinesPort, type MachinesRecord } from "../src/machines/record.js";
+import { checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, parseRecord, readMachinesRecord, summaryMarkdown, type MachinesPort, type MachinesRecord } from "../src/machines/record.js";
 import { Stop, until } from "../src/machines/wait.js";
 
 const G = [1, 2, 3].map((n) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n)).publicKey());
@@ -209,6 +209,7 @@ test("machines: a record that is not one is refused", () => {
     ["another address", (r) => (r.machines.systems[0].address = COORDINATOR)],
     ["a run url elsewhere", (r) => (r.machines.run.url = "https://evil.example/runs/1")],
     ["a hash cut short", (r) => (r.machines.transactions[0].hash = "ab")],
+    ["a job of another run", (r) => (r.machines.run.jobs = [{ name: "guardian 1", url: "https://github.com/someone/warrant/actions/runs/124/job/1" }])],
     ["markup in a system", (r) => (r.machines.systems[0].os = "<b>Linux</b>")],
   ];
   for (const [name, change] of bad) {
@@ -216,6 +217,37 @@ test("machines: a record that is not one is refused", () => {
     change(r);
     assert.throws(() => parseRecord(r, "x"), Error, name);
   }
+});
+
+const committed = (): MachinesRecord => readMachinesRecord(machinesRecordPath());
+
+test("machines: the committed record is of a public run and agrees with its own signed transactions", () => {
+  const r = committed();
+  const lines = machinesRecordChecks(r);
+  assert.equal(exitCode(lines), 0, lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
+  assert.deepEqual(r.machines.systems.map((s) => s.os.split(" ")[0]), ["Linux", "macOS", "Windows"]);
+  assert.deepEqual(r.machines.run.jobs?.map((j) => j.name), ["guardian 1", "guardian 2", "guardian 3", "coordinator and authority", "verify"]);
+});
+
+test("machines: with no network, a changed hash, sender, call, signature or a missing envelope fails the record", () => {
+  const fails = (change: (r: MachinesRecord) => unknown) => {
+    const r = committed();
+    change(r);
+    return machinesRecordChecks(r).filter((l) => l.verdict === "fail").map((l) => l.text).join("\n");
+  };
+  const deliver = (r: MachinesRecord) => r.machines.transactions.find((t) => t.fn === "deliver")!;
+  assert.match(fails((r) => (deliver(r).hash = "ab".repeat(32))), /hashes to another transaction/);
+  assert.match(fails((r) => (deliver(r).source = r.guardians[0]!.address)), /not two guardians that did both[\s\S]*its envelope is deliver/);
+  assert.match(fails((r) => (deliver(r).fn = "approve")), /its envelope is deliver/);
+  assert.match(fails((r) => (r.contract = r.registry!)), /its envelope is post_dkg on/);
+  assert.match(fails((r) => { delete deliver(r).envelope; }), /no envelope/);
+  assert.match(fails((r) => {
+    const tx = TransactionBuilder.fromXDR(deliver(r).envelope!, r.networkPassphrase!);
+    tx.signatures.length = 0;
+    tx.sign(Keypair.random());
+    deliver(r).envelope = tx.toXDR();
+  }), /no signature of/);
+  assert.match(fails((r) => (r.machines.opened.walletAmount = "1")), /not what the sender's wallet says/);
 });
 
 test("machines: the addresses the jobs printed are read from the workflow, all three or none", () => {
@@ -233,6 +265,7 @@ test("machines: the summary carries the contract, the machines, the hashes and w
 
 test("machines: the workflow uses no secret, keeps nothing private and hands over only public files", () => {
   const y = readFileSync(join(REPO_ROOT, ".github/workflows/machines.yml"), "utf8");
+  assert.match(y, /\non:\n  workflow_dispatch:\n\n/, "started by hand only");
   assert.doesNotMatch(y, /secrets\.|github\.token|GITHUB_TOKEN|actions\/cache@/);
   assert.match(y, /permissions:\n  contents: read\n/);
   for (const os of ["ubuntu-latest", "macos-", "windows-latest"]) assert.ok(y.includes(os), os);

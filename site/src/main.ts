@@ -16,7 +16,7 @@ import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
 import { PAGE_PINS, recheck } from "./recheck.js";
-import { renderAttacks, renderJoint } from "./recorded-view.js";
+import { renderAttacks, renderJoint, renderMachines } from "./recorded-view.js";
 import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, renderSummary, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
@@ -214,6 +214,8 @@ export function boot(o: BootOptions): Page {
   if (attacksBody) replace(attacksBody, renderAttacks());
   const jointBody = el("joint-body");
   if (jointBody) replace(jointBody, renderJoint());
+  const machinesBody = el("machines-body");
+  if (machinesBody) replace(machinesBody, renderMachines());
   renderAll();
   const holderBody = el("holder-body");
   if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });

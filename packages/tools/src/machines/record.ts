@@ -5,11 +5,16 @@
  * was announced from, and every transaction the instance recorded.
  */
 
-import { StrKey } from "@stellar/stellar-sdk";
-import { errorMessage, explorerAccount, explorerContract, explorerTx, parseInstance, type InstanceFile, type InstanceGuardian } from "@warrant/chain";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { FeeBumpTransaction, Keypair, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
+import { TESTNET, errorMessage, explorerAccount, explorerContract, explorerTx, parseInstance, type InstanceFile, type InstanceGuardian } from "@warrant/chain";
 
 import type { CheckLine } from "../checks.js";
 import type { HistoryReport, RecordedTx } from "../history.js";
+import { REPO_ROOT } from "../infra.js";
+import { describeEnvelope } from "../live.js";
 import { xlm } from "../ui.js";
 import { GUARDIANS, plain } from "./board.js";
 
@@ -20,6 +25,8 @@ export interface MachineTx {
   who: string;
   source: string;
   fn: string;
+  /** The signed transaction, base64 XDR: with it the record can be checked with no network. */
+  envelope?: string;
 }
 
 export interface MachinesRecord extends InstanceFile {
@@ -27,8 +34,8 @@ export interface MachinesRecord extends InstanceFile {
   guardians: InstanceGuardian[];
   machines: {
     version: 1;
-    /** `url` is null for a run of four processes on one computer. */
-    run: { repository: string; id: string; attempt: string; url: string | null; commit: string };
+    /** `url` is null for a run of four processes on one computer. `jobs`: added after the run, when the pages of its jobs are known. */
+    run: { repository: string; id: string; attempt: string; url: string | null; commit: string; jobs?: { name: string; url: string }[] };
     board: string;
     startedAt: string;
     finishedAt: string;
@@ -59,6 +66,8 @@ export function parseRecord(json: unknown, source: string): MachinesRecord {
   const m = r.machines;
   if (m?.version !== 1) throw bad("not a record of a three-machines run");
   if (m.run?.url !== null && !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/actions\/runs\/\d+(\/attempts\/\d+)?$/.test(String(m.run?.url))) throw bad("the run has no GitHub Actions address");
+  const page = (m.run.url ?? "").replace(/\/attempts\/\d+$/, "");
+  for (const j of m.run.jobs ?? []) if (!/^[\w ]+$/.test(j.name) || !page || !j.url.startsWith(`${page}/job/`) || !/^\d+$/.test(j.url.slice(page.length + 5))) throw bad("a job is not one of the run's");
   if (!Array.isArray(m.systems) || m.systems.length !== 3) throw bad("not three machines");
   m.systems.forEach((s, i) => {
     if (s.index !== i + 1 || s.address !== inst.guardians[i]!.address) throw bad(`machine ${i + 1} is not guardian ${i + 1} of the instance`);
@@ -68,10 +77,14 @@ export function parseRecord(json: unknown, source: string): MachinesRecord {
   if (!StrKey.isValidEd25519PublicKey(m.coordinator) || !StrKey.isValidEd25519PublicKey(m.authority)) throw bad("the coordinator or the authority is not an account");
   if (!Array.isArray(m.transactions) || m.transactions.length === 0) throw bad("no transactions");
   for (const t of m.transactions) {
-    if (!/^[0-9a-f]{64}$/.test(t.hash) || !Number.isSafeInteger(t.ledger) || !StrKey.isValidEd25519PublicKey(t.source) || !/^[\w ]+$/.test(t.fn) || !/^[\w ]+$/.test(t.who)) throw bad("a transaction is not in the form the run writes");
+    if (!/^[0-9a-f]{64}$/.test(t.hash) || !Number.isSafeInteger(t.ledger) || !StrKey.isValidEd25519PublicKey(t.source) || !/^[\w ]+$/.test(t.fn) || !/^[\w ]+$/.test(t.who) || (t.envelope !== undefined && !/^[A-Za-z0-9+/]+=*$/.test(t.envelope))) throw bad("a transaction is not in the form the run writes");
   }
   return r;
 }
+
+/** The committed record of a run on GitHub. */
+export const machinesRecordPath = (root = REPO_ROOT): string => join(root, "reference", "machines-testnet.json");
+export const readMachinesRecord = (path: string): MachinesRecord => parseRecord(JSON.parse(readFileSync(path, "utf8")), path);
 
 /** The addresses the three guardian jobs printed, "G...,G...,G..." in order. */
 export function parseExpected(text: string): Map<number, string> {
@@ -94,6 +107,60 @@ export interface MachinesPort {
 
 const sameSet = (a: readonly number[], b: readonly number[]): boolean => [...a].sort().join() === [...b].sort().join();
 
+const line = (good: boolean, ok: string, fail: string): CheckLine => ({ verdict: good ? "ok" : "fail", text: good ? ok : fail });
+
+/** The guardians whose own account sent `fn`, in the record. */
+const sendersOf = (r: MachinesRecord) => (fn: string): number[] => GUARDIANS.filter((i) => r.machines.transactions.some((t) => t.source === r.guardians[i - 1]!.address && t.fn === fn));
+
+/** The steps a whole run must have, and the opening, as the record gives them. */
+function stepLines(r: MachinesRecord): CheckLine[] {
+  const senders = sendersOf(r);
+  const signers = senders(POSSESSION[0]!);
+  const o = r.machines.opened;
+  return [
+    ...GUARDIANS.map((i) => {
+      const missing = CEREMONY.filter((f) => !senders(f).includes(i));
+      return line(missing.length === 0, `guardian ${i} has its three ceremony transactions (${CEREMONY.join(", ")})`, `guardian ${i} has no ${missing.join(", ")} transaction in the record`);
+    }),
+    line(signers.length === 2 && sameSet(signers, senders(POSSESSION[1]!)), `guardians ${signers.join(" and ")} proved possession of the key together (${POSSESSION.join(", ")})`, "the record does not show two guardians proving possession of the key"),
+    line(o.amount === o.walletAmount && o.senderBalance === o.walletBalance, `as recorded, the authority opened ${xlm(o.amount)} XLM and the sender's wallet says the same`, "the recorded opening is not what the sender's wallet says"),
+  ];
+}
+
+/** Why a recorded transaction is not the signed one its hash names, or null. */
+function envelopeProblem(t: MachineTx, contract: string): string | null {
+  if (!t.envelope) return "the record has no envelope for it";
+  try {
+    const tx = TransactionBuilder.fromXDR(t.envelope, TESTNET.passphrase);
+    const inner = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
+    const d = describeEnvelope(tx.toEnvelope());
+    if (tx.hash().toString("hex") !== t.hash) return "its envelope hashes to another transaction";
+    if (d.contract !== contract || d.fn !== t.fn || d.source !== t.source) return `its envelope is ${d.fn} on ${d.contract ?? "no contract"} from ${d.source}`;
+    const key = Keypair.fromPublicKey(t.source);
+    return inner.signatures.some((s) => key.verify(inner.hash(), s.signature())) ? null : `it carries no signature of ${t.source}`;
+  } catch (err) {
+    return `its envelope does not decode (${errorMessage(err)})`;
+  }
+}
+
+/**
+ * The record alone, no network: each transaction is one its account signed,
+ * a call to this contract, and the run has every step. That they are in the
+ * ledger, and that the contract has these guardians, only checkMachines says.
+ */
+export function machinesRecordChecks(r: MachinesRecord): CheckLine[] {
+  const senders = sendersOf(r);
+  const [approved, delivered] = DECISION.map(senders) as [number[], number[]];
+  return [
+    ...stepLines(r),
+    line(approved.length === 2 && sameSet(approved, delivered), `guardians ${approved.join(" and ")} approved warrant ${r.machines.warrant} and delivered`, `approvals of [${approved.join(",")}] and deliveries of [${delivered.join(",")}] in the record, not two guardians that did both`),
+    ...r.machines.transactions.map((t) => {
+      const why = envelopeProblem(t, r.contract);
+      return line(why === null, `${t.fn}: signed by ${t.who}, ${t.source}, and hashes to ${t.hash}`, `${t.fn} of ${t.who} (${t.hash}): ${why}`);
+    }),
+  ];
+}
+
 /**
  * The record against the testnet: the contract's guardians are the recorded
  * addresses, and each guardian's own account sent its ceremony, approval and
@@ -112,15 +179,9 @@ export async function checkMachines(r: MachinesRecord, p: MachinesPort, expected
     add(said === g.address, `guardian ${g.index}: the same address its own job printed`, `guardian ${g.index}: its own job printed ${said ?? "nothing"}, not ${g.address}`);
   }
 
+  out.push(...stepLines(r));
   const txs = r.machines.transactions;
-  const sentBy = (i: number, fn: string) => txs.some((t) => t.source === r.guardians[i - 1]!.address && t.fn === fn);
-  const senders = (fn: string) => GUARDIANS.filter((i) => sentBy(i, fn));
-  for (const i of GUARDIANS) {
-    const missing = CEREMONY.filter((f) => !sentBy(i, f));
-    add(missing.length === 0, `guardian ${i} has its three ceremony transactions (${CEREMONY.join(", ")})`, `guardian ${i} has no ${missing.join(", ")} transaction in the record`);
-  }
-  const signers = senders(POSSESSION[0]!);
-  add(signers.length === 2 && sameSet(signers, senders(POSSESSION[1]!)), `guardians ${signers.join(" and ")} proved possession of the key together (${POSSESSION.join(", ")})`, "the record does not show two guardians proving possession of the key");
+  const senders = sendersOf(r);
   const w = await p.warrant(r.machines.warrant);
   if (!w) add(false, "", `the contract has no warrant ${r.machines.warrant}`);
   else {
@@ -130,8 +191,6 @@ export async function checkMachines(r: MachinesRecord, p: MachinesPort, expected
       add(have.length >= 2 && sameSet(have, said[k]!), `warrant ${r.machines.warrant}: ${fn} came from guardians ${have.join(" and ")}, as the contract says`, `warrant ${r.machines.warrant}: the contract counts ${fn} from guardians [${said[k]!.join(",")}], the record has transactions of [${have.join(",")}]`);
     });
   }
-  const o = r.machines.opened;
-  add(o.amount === o.walletAmount && o.senderBalance === o.walletBalance, `as recorded, the authority opened ${xlm(o.amount)} XLM and the sender's wallet says the same`, "the recorded opening is not what the sender's wallet says");
 
   const old: MachineTx[] = [];
   for (const t of txs) {
