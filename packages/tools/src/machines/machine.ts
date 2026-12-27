@@ -18,6 +18,8 @@ export interface Machine {
   /** A fresh folder of this computer, deleted when the role ends. */
   dir: string;
   say: (line: string) => void;
+  /** When this role began (ms): the deadline for the other machines counts from here. */
+  startedAt: number;
   /** Tells the other machines why this one stopped, once it has an account to say it from. */
   onFailure?: (why: string) => Promise<void>;
 }
@@ -32,7 +34,7 @@ export function systemName(env: Env = process.env): string {
 }
 
 export function machine(run: RunId, say: Machine["say"], env: Env = process.env): Machine {
-  return { run, board: boardKeypair(runLabel(run)), os: systemName(env), dir: mkdtempSync(join(env.RUNNER_TEMP ?? tmpdir(), "warrant-machine-")), say };
+  return { run, board: boardKeypair(runLabel(run)), os: systemName(env), dir: mkdtempSync(join(env.RUNNER_TEMP ?? tmpdir(), "warrant-machine-")), say, startedAt: Date.now() };
 }
 
 export const cleanUp = (m: Machine): void => rmSync(m.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

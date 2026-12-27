@@ -16,6 +16,7 @@ import { toHex } from "@warrant/core";
 import { loadIdentity } from "../../../guardian/src/identity.js";
 import { openKeystore } from "../../../guardian/src/keystore/session.js";
 import { systemBackends } from "../../../guardian/src/keystore/vault.js";
+import { allArrived, arrivalMs } from "./arrivals.js";
 import { COORDINATOR_SLOT, DONE, GUARDIANS, READY, announce, failedStatus, guardianSlot, readBlob, readData, readSlot, readStatus, statusEntry } from "./board.js";
 import { confirmCode, guardianCommand, hashesIn } from "./command.js";
 import { fund, header, type Machine } from "./machine.js";
@@ -104,19 +105,23 @@ export async function guardianRole(m: Machine, index: number): Promise<void> {
     if (s?.startsWith("failed")) throw new Stop(`the coordinator stopped (${s})`);
   };
   const board = m.board.publicKey();
-  const setup = await until("the coordinator's contract", async () => {
+  const check = async (): Promise<void> => {
     const mine = await readSlot(readData, board, slot);
     if (mine.kind !== "ok" || mine.address !== card.address) throw new Stop(`somebody else wrote to ${slot} of the board`);
-    if (!coordinator) {
-      const c = await readSlot(readData, board, COORDINATOR_SLOT);
-      if (c.kind !== "ok") return null;
-      // The first valid coordinator is kept for the whole run: from here on only its own account is read.
-      coordinator = c.address;
-      say(`the coordinator is ${coordinator}`);
-    }
     await others();
-    return (await readBlob(readData, coordinator, "setup")) as InstanceFile | null;
-  }, { timeoutMs: 50 * MIN, say });
+  };
+  await allArrived(["the coordinator", ...GUARDIANS.filter((i) => i !== index).map((i) => `guardian ${i}`)], async (role) => {
+    const s = await readSlot(readData, board, role === "the coordinator" ? COORDINATOR_SLOT : guardianSlot(Number(role.slice(-1))));
+    if (s.kind !== "ok") return null;
+    // The first valid coordinator is kept for the whole run: from here on only its own account is read.
+    if (role === "the coordinator") coordinator = s.address;
+    say(`${role} is here: ${s.address}`);
+    return s.address;
+  }, { timeoutMs: arrivalMs(), startedAt: m.startedAt, check, say });
+  const setup = await until("the coordinator's contract", async () => {
+    await check();
+    return (await readBlob(readData, coordinator!, "setup")) as InstanceFile | null;
+  }, { timeoutMs: 10 * MIN, say });
   const inst = parseInstance(setup, "the coordinator's announcement");
   if (!inst.deployed) throw new Stop("the coordinator announced no contract");
   const slots = new Map<number, string>();
@@ -140,7 +145,7 @@ export async function guardianRole(m: Machine, index: number): Promise<void> {
     if (failures >= 6) throw new Stop(`npm run guardian -- next failed ${failures} times in a row (exit code ${r.code}, its last lines are above)`);
     const gk = await chain.groupKey();
     return gk?.inRegistry && (await chain.popProof(gk.epoch)) ? true : null;
-  }, { timeoutMs: 25 * MIN, say });
+  }, { timeoutMs: 10 * MIN, say });
   say("the key is in the registry; this machine holds one share of it, which never left it");
 
   if (APPROVERS.includes(index)) {
@@ -148,7 +153,7 @@ export async function guardianRole(m: Machine, index: number): Promise<void> {
     const note = await until("the warrant", async () => {
       await others();
       return (await readBlob(readData, coordinator!, "warrant")) as WarrantNote | null;
-    }, { timeoutMs: 25 * MIN, say });
+    }, { timeoutMs: 10 * MIN, say });
     const wrong = noteProblem(setup, note);
     if (wrong) throw new Stop(wrong);
     const w = await again("reading the warrant", async () => {
@@ -175,7 +180,7 @@ export async function guardianRole(m: Machine, index: number): Promise<void> {
       await others();
       await run("next", "--wait", "1m");
       return (await delivered()) ? true : null;
-    }, { timeoutMs: 15 * MIN, say });
+    }, { timeoutMs: 10 * MIN, say });
     say("approved and delivered: one sealed part, which only the authority opens");
   } else say(`4. guardians ${APPROVERS.join(" and ")} answer the warrant; this machine does not, because two of three are enough`);
 

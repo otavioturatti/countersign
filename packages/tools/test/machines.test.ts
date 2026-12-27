@@ -13,6 +13,7 @@ import { boardKeypair, dataOps, decodeBlob, encodeBlob, plain, readBlob, readSlo
 import { confirmCode, hashesIn, holdsSecret } from "../src/machines/command.js";
 import { noteProblem, setupProblem } from "../src/machines/guardian-machine.js";
 import { checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, parseRecord, readMachinesRecord, summaryMarkdown, type MachinesPort, type MachinesRecord } from "../src/machines/record.js";
+import { ADVICE, ARRIVAL_MINUTES, allArrived, arrivalMs } from "../src/machines/arrivals.js";
 import { Stop, until } from "../src/machines/wait.js";
 
 const G = [1, 2, 3].map((n) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n)).publicKey());
@@ -85,7 +86,7 @@ test("machines: a role that failed says why on its own account", async () => {
   assert.equal(await readStatus(readerOf({}), G[0]!), null);
 });
 
-test("machines: a wait goes through failed reads, stops at once on a refusal, and names what never came", async () => {
+test("machines: a wait goes through failed reads, stops at once on a refusal, and names what or which machine never came", async () => {
   let t = 0;
   const o = { timeoutMs: 100_000, everyMs: 5000, say: () => {}, now: () => t, sleep: async (ms: number) => void (t += ms) };
   let n = 0;
@@ -93,6 +94,24 @@ test("machines: a wait goes through failed reads, stops at once on a refusal, an
   await assert.rejects(until("the contract", async () => { throw new Stop("not our contract"); }, o), /not our contract/);
   await assert.rejects(until("the contract", async () => null, o), /waited .*the contract/);
   await assert.rejects(until("the contract", async () => { throw new Error("HTTP 503"); }, o), /HTTP 503/, "the last failure is in the message");
+
+  // A machine that never announces itself stops the others at a deadline counted from their own start.
+  const clock = (t: number) => ({ timeoutMs: 22 * 60_000, startedAt: 0, say: () => {}, now: () => t, sleep: async (ms: number) => void (t += ms) });
+  const late = clock(0);
+  const at = (role: string, ms: number) => late.now() >= ms ? role.toUpperCase() : null;
+  const all = await allArrived(["guardian 1", "guardian 2"], async (r) => at(r, r === "guardian 2" ? 21 * 60_000 : 0), late);
+  assert.deepEqual([...all], [["guardian 1", "GUARDIAN 1"], ["guardian 2", "GUARDIAN 2"]], "a slow one is waited for");
+
+  const early = clock(5 * 60_000);
+  await assert.rejects(allArrived(["coordinator", "guardian 2", "guardian 3"], async (r) => (r === "coordinator" ? r : null), early), (e: Error) => e instanceof Stop && /^guardian 2 and guardian 3 never arrived/.test(e.message) && /22 min/.test(e.message));
+  assert.ok(early.now() >= 22 * 60_000 && early.now() < 23 * 60_000, "the time before the wait counts too");
+
+  await assert.rejects(allArrived(["guardian 2"], async () => { throw new Error("HTTP 503"); }, clock(0)), (e: Error) => /could not be read/.test(e.message) && /HTTP 503/.test(e.message) && !/never arrived/.test(e.message), "an RPC that is down is not a missing machine");
+  await assert.rejects(allArrived(["guardian 2"], async () => null, { ...clock(0), check: async () => { throw new Stop("the coordinator stopped"); } }), /the coordinator stopped/);
+  assert.match(ADVICE, /re-run all jobs/);
+  assert.equal(arrivalMs({}), ARRIVAL_MINUTES * 60_000);
+  assert.equal(arrivalMs({ WARRANT_ARRIVAL_MINUTES: "2" }), 120_000);
+  assert.throws(() => arrivalMs({ WARRANT_ARRIVAL_MINUTES: "x" }), /WARRANT_ARRIVAL_MINUTES/);
 });
 
 test("machines: the guardian's output gives the confirmation code and the transactions; a line with a secret key is caught", () => {
@@ -263,7 +282,7 @@ test("machines: the summary carries the contract, the machines, the hashes and w
   assert.match(md, /not three independent people/);
 });
 
-test("machines: the workflow uses no secret, keeps nothing private and hands over only public files", () => {
+test("machines: the workflow uses no secret, hands over only public files, and its jobs outlive the arrival deadline and end within the hour", () => {
   const y = readFileSync(join(REPO_ROOT, ".github/workflows/machines.yml"), "utf8");
   assert.match(y, /\non:\n  workflow_dispatch:\n\n/, "started by hand only");
   assert.doesNotMatch(y, /secrets\.|github\.token|GITHUB_TOKEN|actions\/cache@/);
@@ -273,4 +292,8 @@ test("machines: the workflow uses no secret, keeps nothing private and hands ove
   assert.equal(uploads.length, 1);
   assert.match(uploads[0]!, /path: machines-testnet\.json\n/);
   assert.equal((y.match(/actions\/checkout@v4/g) ?? []).length, (y.match(/persist-credentials: false/g) ?? []).length);
+
+  const [guardian, coordinator, verify] = [...y.matchAll(/timeout-minutes: (\d+)/g)].map((m) => Number(m[1]));
+  for (const t of [guardian!, coordinator!]) assert.ok(t >= ARRIVAL_MINUTES + 15 && t <= 50, String(t));
+  assert.ok(verify! <= 15);
 });

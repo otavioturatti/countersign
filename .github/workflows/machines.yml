@@ -3,6 +3,7 @@
 # (packages/tools/src/machines). It is started by hand and uses no secret. To run it in a fork: open
 # the fork's Actions tab, enable workflows if GitHub asks, choose "machines", then "Run workflow".
 # It takes about 17 minutes, and the coordinator's page ends with the summary and the record.
+# A machine that gets no runner stops the others after 22 minutes, with a line that names it.
 # To try again after a failure, re-run all jobs: every attempt is a new run, with new accounts.
 name: machines
 
@@ -24,7 +25,7 @@ jobs:
   guardian:
     name: guardian ${{ matrix.index }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 40
     strategy:
       # A machine that fails says so on the testnet, and the others stop by themselves with the reason.
       fail-fast: false
@@ -64,7 +65,7 @@ jobs:
   coordinator:
     name: coordinator and authority
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,7 +86,7 @@ jobs:
     name: verify, against the testnet and the three jobs' own addresses
     needs: [guardian, coordinator]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:

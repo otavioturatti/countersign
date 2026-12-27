@@ -42,6 +42,7 @@ import { deposit, engine, merge, register, registeredUnder, sdkClient, spendable
 import { DEFAULT_VERIFIER, REPO_ROOT, codeKey, deployContract, ensureWasm, restoreEntries, sha256hex, verifierHealthy, wasmBytes } from "../infra.js";
 import { LiveReader, describeEnvelope, infoOf } from "../live.js";
 import { xlm } from "../ui.js";
+import { allArrived, arrivalMs } from "./arrivals.js";
 import { COORDINATOR_SLOT, DONE, GUARDIANS, READY, announce, encodeBlob, failedStatus, guardianSlot, readData, readSlot, readStatus, statusEntry } from "./board.js";
 import { APPROVERS, type WarrantNote } from "./guardian-machine.js";
 import { fund, header, type Machine } from "./machine.js";
@@ -116,19 +117,17 @@ async function coordinate(m: Machine, o: { out: string; url: string | null; comm
     }
   };
   let complained = "";
-  await until("the three guardian machines (after a failed run, re-run all jobs, not only the failed ones)", async () => {
-    for (const i of GUARDIANS) {
-      if (found.has(i)) continue;
-      const s = await readSlot(readData, board, guardianSlot(i));
-      if (s.kind === "invalid" && s.why !== complained) say(`ignored: ${(complained = s.why)}`);
-      if (s.kind !== "ok" || !s.x25519) continue;
-      if ([...found.values()].some((g) => g.address === s.address)) throw new Stop(`slot ${guardianSlot(i)} names an address that already stands for another guardian`);
-      found.set(i, { address: s.address, x25519: s.x25519, os: s.os });
-      say(`guardian ${i} is ready: ${s.address} (${s.os})`);
-    }
-    await failed();
-    return found.size === 3 ? true : null;
-  }, { timeoutMs: 45 * MIN, say });
+  await allArrived(GUARDIANS.map((i) => `guardian ${i}`), async (role) => {
+    const i = Number(role.slice(-1));
+    const s = await readSlot(readData, board, guardianSlot(i));
+    if (s.kind === "invalid" && s.why !== complained) say(`ignored: ${(complained = s.why)}`);
+    if (s.kind !== "ok" || !s.x25519) return null;
+    if ([...found.values()].some((g) => g.address === s.address)) throw new Stop(`slot ${guardianSlot(i)} names an address that already stands for another guardian`);
+    found.set(i, { address: s.address, x25519: s.x25519, os: s.os });
+    say(`guardian ${i} is ready: ${s.address} (${s.os})`);
+    return s.address;
+  }, { timeoutMs: arrivalMs(), startedAt: m.startedAt, check: failed, say });
+  await failed();
   const cards = GUARDIANS.map((i) => found.get(i)!);
 
   say("4. the contract, with those three guardians: the ceremony starts now");
@@ -161,7 +160,7 @@ async function coordinate(m: Machine, o: { out: string; url: string | null; comm
     await failed();
     const k = await chain.groupKey();
     return k?.inRegistry ? k : null;
-  }, { timeoutMs: 25 * MIN, say });
+  }, { timeoutMs: 10 * MIN, say });
   const inRegistry = await registryKey(registry.contractId, AUDITOR_ID);
   if (!inRegistry || toHex(inRegistry) !== toHex(gk.key)) throw new Stop("the registry does not hold the key the guardians made");
   say(`the guardians' key is in the registry: ${toHex(gk.key).slice(0, 16)}...`);
@@ -215,7 +214,7 @@ async function coordinate(m: Machine, o: { out: string; url: string | null; comm
     await failed();
     if ((await chain.now()) > w.expiresAt) throw new Stop(`warrant ${w.id} expired with ${now?.delivered.length ?? 0} deliveries`);
     return null;
-  }, { timeoutMs: 15 * MIN, say });
+  }, { timeoutMs: 10 * MIN, say });
 
   say("7. the authority opens the amount");
   const result = await again("opening the deliveries", () => openResult(chain, authority, transfers, w.id), say);
@@ -226,7 +225,7 @@ async function coordinate(m: Machine, o: { out: string; url: string | null; comm
   say("THE SAME AMOUNT");
 
   say("8. the notice date: the authority publishes the trail");
-  await until("the notice date", async () => ((await chain.now()) > w.noticeAt ? true : null), { timeoutMs: 15 * MIN, say });
+  await until("the notice date", async () => ((await chain.now()) > w.noticeAt ? true : null), { timeoutMs: 10 * MIN, say });
   const trail = await again("publishing the trail", () => publishTrail(chain, authority, w.id), say);
   for (const t of trail) link("published", t.hash);
   const orders = await publishableOrders(chain, authority, parseInstance(file, "this run") as DeployedInstance, w.id);

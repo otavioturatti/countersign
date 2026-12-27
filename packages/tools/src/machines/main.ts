@@ -35,6 +35,7 @@ import { checkHistory } from "../history.js";
 import { REPO_ROOT } from "../infra.js";
 import { describeEnvelope } from "../live.js";
 import { bold, checkLine, dim, stdout } from "../ui.js";
+import { ADVICE } from "./arrivals.js";
 import { plain } from "./board.js";
 import { coordinatorRole } from "./coordinator.js";
 import { guardianRole } from "./guardian-machine.js";
@@ -103,7 +104,8 @@ async function role(name: string, argv: string[]): Promise<number> {
     const why = errorMessage(err);
     say("");
     say(`STOPPED: ${why}`);
-    if (env.GITHUB_ACTIONS) say(`::error title=${name}${name === "guardian" ? ` ${index}` : ""} stopped::${plain(why, 400)}`);
+    say(ADVICE);
+    if (env.GITHUB_ACTIONS) say(`::error title=${name}${name === "guardian" ? ` ${index}` : ""} stopped::${plain(`${why}. ${ADVICE}`, 500)}`);
     await m.onFailure?.(why).catch((e: unknown) => say(`the other machines could not be told: ${errorMessage(e)}`));
     return 1;
   } finally {
