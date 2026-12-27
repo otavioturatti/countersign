@@ -30,6 +30,7 @@
     "authority": "tsx packages/cli/src/authority.ts",
     "operator": "tsx packages/cli/src/operator.ts",
     "demo": "tsx packages/tools/src/demo/main.ts",
+    "attacks": "tsx packages/guardian/test/e2e/attacks.ts",
     "demo:pop": "tsx examples/pop/demo-pop.ts",
     "dkg-failures": "tsx packages/guardian/test/e2e/dkg-failures.ts",
     "example:records": "tsx examples/sealed-records/src/demo.ts",

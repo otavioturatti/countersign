@@ -13,7 +13,7 @@ const ids = (steps: JudgeStep[]) => steps.map((s) => s.id);
 
 test("judge: the default mode runs only offline checks, and --live adds read-only network checks after them", () => {
   const offline = judgeSteps({ live: false, full: false });
-  assert.deepEqual(ids(offline), ["demo-offline", "verify-recorded", "tests-core", "test-repo"]);
+  assert.deepEqual(ids(offline), ["demo-offline", "verify-recorded", "attacks-recorded", "tests-core", "test-repo"]);
   assert.ok(offline.every((s) => s.network === "none"), "the default mode must need no network");
 
   const live = judgeSteps({ live: true, full: false });
@@ -21,7 +21,7 @@ test("judge: the default mode runs only offline checks, and --live adds read-onl
   for (const s of live.slice(offline.length)) assert.notEqual(s.network, "none");
 
   const full = judgeSteps({ live: false, full: true });
-  assert.deepEqual(ids(full), ["demo-offline", "verify-recorded", "npm-test", "test-repo", "typecheck"]);
+  assert.deepEqual(ids(full), ["demo-offline", "verify-recorded", "attacks-recorded", "npm-test", "test-repo", "typecheck"]);
 });
 
 test("judge: no step can sign, send or write a fixture (no --fix, no --record, no live demo)", () => {
@@ -29,6 +29,7 @@ test("judge: no step can sign, send or write a fixture (no --fix, no --record, n
     const cmd = shownCommand(s);
     assert.doesNotMatch(cmd, /--fix|--record|--fresh|--full\b/, cmd);
     if (s.command.kind === "npm" && s.command.script === "demo") assert.ok(s.command.args.includes("--offline"), cmd);
+    if (s.command.kind === "npm" && s.command.script === "attacks") assert.deepEqual(s.command.args, ["--check"], cmd);
   }
   const verifyRef = judgeSteps({ live: true, full: false }).find((s) => s.id === "verify-reference")!;
   assert.equal(shownCommand(verifyRef), "npm run verify -- --reference");
@@ -68,6 +69,7 @@ test("judge: what each step measured, read from its own output", () => {
   );
   assert.equal(stepDetail(step("verify-recorded"), "  verdict: ACCEPTED (against the recorded snapshot)\n\n40 facts checked: 38 ok, 0 warnings (x), 0 failed\n"), "40 facts checked: 38 ok, 0 warnings, 0 failed; evidence ACCEPTED");
   assert.equal(stepDetail(step("verify-reference"), "9 facts checked: 8 ok, 0 warnings (x), 0 failed; 1 NOT checked (the SKIP lines)\n"), "9 facts checked: 8 ok, 0 warnings, 0 failed, 1 NOT checked");
+  assert.equal(stepDetail(step("attacks-recorded"), "20 facts checked: 20 ok, 0 warnings (x), 0 failed\n"), "20 facts checked: 20 ok, 0 warnings, 0 failed");
   assert.equal(stepDetail(step("npm-test"), "# tests 726\n# pass 722\n# fail 0\n# skipped 4\n"), "726 tests: 722 passed, 4 skipped, 0 failed");
   assert.equal(stepDetail(step("tests-core"), "\u2139 tests 149\n\u2139 pass 149\n\u2139 fail 0\n\u2139 skipped 0\n"), "149 tests: 149 passed, 0 skipped, 0 failed");
   assert.equal(stepDetail(step("doctor"), "Warrant doctor\n  ok   Node 22\n  ok   testnet RPC healthy\n  WARN reference: 3 days left\n"), "2 ok, 1 warning, 0 failed");

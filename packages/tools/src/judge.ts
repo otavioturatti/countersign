@@ -4,7 +4,8 @@
  *
  *   npm run judge                    no network, under a minute: the recorded demo replayed
  *                                    (npm run demo -- --offline --fast), npm run verify on the
- *                                    recorded snapshot and evidence package, the core tests
+ *                                    recorded snapshot and evidence package, the recorded attacks
+ *                                    (npm run attacks -- --check), the core tests
  *                                    and the repository checks (npm run test:repo)
  *   npm run judge -- --live          also the read-only network checks: npm run verify -- --reference,
  *                                    npm run doctor (without --fix) and npm run check-mainnet
@@ -110,6 +111,14 @@ export function judgeSteps(o: Pick<JudgeOptions, "live" | "full">, root = REPO_R
       title: "Verifier on the recorded data",
       proves: "npm run verify, a separate code path, checks the recorded instance and accepts the authority's evidence package",
       command: npmStep("verify", ["--snapshot", "fixtures/demo/snapshot.json", "--evidence", "fixtures/demo/evidence.json"]),
+      network: "none",
+      timeoutMs: 5 * MIN,
+    },
+    {
+      id: "attacks-recorded",
+      title: "Recorded attacks, refused on chain",
+      proves: "each recorded attack is a signed transaction whose hash, call and refusal by the contract agree; npm run verify -- --attacks asks the testnet",
+      command: npmStep("attacks", ["--check"]),
       network: "none",
       timeoutMs: 5 * MIN,
     },
@@ -227,6 +236,8 @@ export function stepDetail(s: JudgeStep, output: string): string | undefined {
       if (!facts) return verdict ? `evidence ${verdict}` : undefined;
       return verdict ? `${facts}; evidence ${verdict}` : facts;
     }
+    case "attacks-recorded":
+      return factsLine(text);
     case "tests-core":
     case "npm-test":
     case "test-repo":
