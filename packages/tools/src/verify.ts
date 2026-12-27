@@ -18,9 +18,9 @@
  *   npm run verify -- --reference --history the recorded transactions against the SDF's history archives, which keep
  *                                           them after the RPC's 7 days (src/history.ts says what that establishes);
  *                                           done without asking when a transfer had to come from the event archive
- *   npm run verify -- --joint [--offline]   the recorded run of npm run demo:joint (reference/joint-testnet.json):
- *                                           no key of its two joint accounts acts alone, read from the ledger,
- *                                           and its calls carry two signatures; --offline: from the file alone
+ *   npm run verify -- --joint [--offline]   the recorded runs of npm run demo:joint (reference/joint-testnet.json):
+ *                                           no key of their joint accounts acts alone, read from the ledger,
+ *                                           and their calls carry two signatures; --offline: from the file alone
  *
  * Instance: one of --instance <file>, --contract C... [--token C...], --reference or --snapshot. Exit code 0
  * when every fact was checked and the records are consistent (misbehaviour that
@@ -421,6 +421,7 @@ async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   }
   const r = readJointRecord(path);
   out(`joint authority and organisation seat, recorded ${r.recordedAt} (reference/joint-testnet.json), instance ${r.contract}`);
+  if (r.separate) out(`the authority's commands in separate processes, recorded ${r.separate.recordedAt}, instance ${r.separate.contract}`);
   sectionHead(out, "From the record alone");
   const lines = jointRecordChecks(r);
   printLines(out, lines);
@@ -428,6 +429,7 @@ async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     sectionHead(out, "From the ledger");
     const { lines: live, gone } = await jointLiveChecks(r, d.joint ?? liveJointReader);
     live.push(...(await liveCodeLines(r.contract, r.wasmSha256, d.code ?? contractWasmHash)));
+    if (r.separate) live.push(...(await liveCodeLines(r.separate.contract, r.wasmSha256, d.code ?? contractWasmHash)));
     printLines(out, live);
     lines.push(...live, ...(await recordHistory(jointTransactions(r), gone, a.history ?? false, d)));
   }

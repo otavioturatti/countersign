@@ -40,7 +40,8 @@ npm run attacks           # sends 18 attacks to a fresh testnet instance, each r
 npm run attacks -- --check   # no network: the committed record of that run against itself
 npm run verify -- --attacks  # read-only: each transaction of that record on the testnet (--history: also in the archives)
 npm run demo:joint        # one warrant with a two-key authority and an organisation's seat, on testnet, 6 to 10 minutes
-npm run verify -- --joint    # read-only: the recorded run of demo:joint and its accounts' signers (--offline, --history)
+npm run demo:joint -- --separate --record   # the authority's commands, requester and court in two processes, about 15 minutes
+npm run verify -- --joint    # read-only: both recorded runs of demo:joint and their accounts' signers (--offline, --history)
 npm run authority -- joint --cosigner <G...>     # makes the authority's account need another party's signature too
 npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, extend and publish
 npm run cosign -- <file>  # the other party reads the call, signs and sends it (npm run cosign -- init makes its key)
@@ -57,7 +58,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 845 tests (877 in the runner's count, with subtests) and `npm run test:repo` runs 68
+On Dec 27, 2026, `npm test` runs 847 tests (879 in the runner's count, with subtests) and `npm run test:repo` runs 68
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -72,7 +73,9 @@ names the ledger it stops at; `--recorded` skips the network.
 contract is unchanged: the network checks the signatures before the call runs. The requester signs into a file; the
 court completes it with `npm run cosign`. Limits: a lone attempt is refused before entering a ledger, so only the
 account's signers are on chain; the court sees the scope only as a hash; and losing one key of the two locks the
-account. Run as separate processes, only `register` was exercised; the recorded run did the rest in one process
+account. On testnet, a requester and a court signed every transaction of a joint authority (register, open, extend,
+publish) in separate processes, each holding only its own key, passing a file between them. Both processes ran on one
+computer; the commands are made for two. `cosign` ran with `--yes`, so its question to a person was not exercised
 ([docs/EVIDENCE.md](EVIDENCE.md), section 23).
 
 **Organisation seat.** A guardian's account can belong to an organisation: three officers, any two of whom must sign
@@ -294,7 +297,7 @@ upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/
 vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, MIT, not audited (VENDORED.md)
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build
 deployments/               every Warrant build we deployed, pinned to its commit
-fixtures/, reference/      a recorded demo run and archives; the reference instance and the run with joint accounts
+fixtures/, reference/      a recorded demo run and archives; the reference instance and the runs with joint accounts
 docs/                      REFERENCE, PROTOCOL, THREAT_MODEL, MARKET, PRIOR_ART, ADOPTION, ISSUERS, KEY_LIFECYCLE, COSTS, EVIDENCE, INTERNAL_REVIEW, report/, sep/
 ```
 

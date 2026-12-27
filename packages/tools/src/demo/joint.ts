@@ -19,6 +19,9 @@
  *  6. The authority opens the transfer, and the amount is compared with what
  *     Alice's own wallet knows. At the notice date the trail is published.
  *
+ * With --separate --record it runs something else and adds it to that record:
+ * the authority's own commands in two processes (joint-separate.ts).
+ *
  * One computer plays every part here, each with its own key and folder. The
  * officers authorize what the seat sends; the seat's key share is one file in
  * one folder, not split among them.
@@ -75,6 +78,7 @@ import { initIdentity, type Identity } from "../../../guardian/src/identity.js";
 import { REPO_ROOT, currentVerifier, demoDir, deployContract, deployVerifier, ensureWasm, verifierHealthy, wasmBytes } from "../infra.js";
 import { jointLiveChecks, jointRecordChecks, jointRecordPath, liveJointReader, type JointAccount, type JointRecord, type JointTx, type RefusedAttempt } from "../joint-record.js";
 import { bold, checkLine, dim, xlm } from "../ui.js";
+import { runSeparate } from "./joint-separate.js";
 import { DEMO_PROFILE } from "./profile.js";
 import { closeProvers, deposit, engine, merge, register, sdkClient, spendable, transfer, wallet } from "./wallets.js";
 
@@ -362,13 +366,16 @@ async function main(): Promise<void> {
     say(readFileSync(new URL(import.meta.url), "utf8").split("*/")[0]!.replace(/^\/\*\*?|^ \* ?/gm, ""));
     return;
   }
-  const unknown = argv.find((a) => a !== "--record");
+  const unknown = argv.find((a) => a !== "--record" && a !== "--separate");
   if (unknown) throw new Error(`unknown option ${unknown} (npm run demo:joint -- --help)`);
+  const separate = argv.includes("--separate");
+  if (separate && !argv.includes("--record")) throw new Error("--separate adds to the committed record: give --record too");
   const tmp = mkdtempSync(join(tmpdir(), "warrant-joint-"));
   // Throwaway keys in tmp, deleted at the end: nothing goes into this computer's keystore.
   process.env.WARRANT_KEYSTORE = "off";
   try {
-    await run(tmp, argv.includes("--record"));
+    if (separate) await runSeparate(tmp, { fund, deployStack });
+    else await run(tmp, argv.includes("--record"));
   } finally {
     await closeProvers();
     rmSync(tmp, { recursive: true, force: true });

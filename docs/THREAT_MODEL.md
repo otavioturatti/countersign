@@ -558,7 +558,12 @@ and accepted for this version:
     guardians. This was read in the code, not tested.
   - Losing one key of a two-of-two account locks it: that authority can open,
     extend and publish nothing more.
-  - With `--handoff`, only `register` was run as separate processes.
+  - On testnet, a requester and a court signed every transaction of a joint
+    authority (register, open, extend, publish) in separate processes, each
+    holding only its own key, passing a file between them. Both processes ran
+    on one computer; the commands are made for two. Two real computers were
+    not tried, and `cosign` ran with `--yes`, so the question it asks a person
+    was not exercised ([EVIDENCE.md](EVIDENCE.md), section 23).
 - **What the recorded attacks show.** 18 attacks were refused by the contract
   on testnet ([EVIDENCE.md](EVIDENCE.md), section 24). They are the ones we
   thought of, not a proof that no other works. The error codes come from

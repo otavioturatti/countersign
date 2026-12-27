@@ -24,7 +24,7 @@ npm run verify -- --reference   # read-only: rechecks the instance held by three
                                 # --history: also the network's history archives
 ```
 
-`npm test` runs 845 tests (877 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Commands and claims: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 847 tests (879 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Commands and claims: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 

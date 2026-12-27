@@ -21,15 +21,20 @@ const failures = (r: JointRecord) => jointRecordChecks(r).filter((l) => l.verdic
 const openOf = (r: JointRecord) => r.transactions.find((t) => t.hash === r.warrant.openTx)!;
 
 /** The ledger as the record says it is, with changes. */
-function ledger(r: JointRecord, o: { signers?: (a: AccountSigners) => AccountSigners; envelope?: (hash: string) => string | null; approvals?: number[] } = {}): JointReader {
-  const scope = describeCall(TransactionBuilder.fromXDR(openOf(r).envelope!, TESTNET.passphrase) as Transaction).args[1]!;
+function ledger(r: JointRecord, o: { signers?: (a: AccountSigners) => AccountSigners; envelope?: (hash: string) => string | null; approvals?: number[]; published?: number[]; noticeAt?: number } = {}): JointReader {
+  const args = (envelope: string) => describeCall(TransactionBuilder.fromXDR(envelope, TESTNET.passphrase) as Transaction).args;
+  const s = r.separate!;
+  const all = [...r.transactions, ...s.transactions];
   return {
     signers: async (account) => {
-      const a = structuredClone(account === r.authority.account ? r.authority : r.organisation);
+      const a = structuredClone([r.authority, r.organisation, s.authority].find((x) => x.account === account)!);
       return o.signers ? o.signers(a) : a;
     },
-    warrant: async () => ({ authority: r.authority.account, scopeHash: fromHex(scope), approvals: o.approvals ?? r.warrant.approvals, delivered: r.warrant.delivered }),
-    envelope: async (hash) => (o.envelope ? o.envelope(hash) : r.transactions.find((t) => t.hash === hash)!.envelope!),
+    warrant: async (contract) =>
+      contract === r.contract
+        ? { authority: r.authority.account, scopeHash: fromHex(args(openOf(r).envelope!)[1]!), approvals: o.approvals ?? r.warrant.approvals, delivered: r.warrant.delivered, published: r.warrant.delivered, revealedAt: 1, noticeAt: 1 }
+        : { authority: s.authority.account, scopeHash: fromHex(args(s.transactions[1]!.envelope!)[1]!), approvals: [1, 2], delivered: [1, 2], published: o.published ?? [1, 2], revealedAt: 1, noticeAt: o.noticeAt ?? s.warrant.newNoticeAt },
+    envelope: async (hash) => (o.envelope ? o.envelope(hash) : all.find((t) => t.hash === hash)!.envelope!),
   };
 }
 
@@ -101,10 +106,10 @@ test("joint record, live: a transaction the RPC forgot is said so and does not f
   const r = recorded();
   const { lines: gone, gone: hashes } = await jointLiveChecks(r, ledger(r, { envelope: () => null }));
   assert.equal(gone.filter((l) => l.verdict === "fail").length, 0);
-  assert.equal(gone.filter((l) => l.verdict === "info" && /no longer has it/.test(l.text)).length, 2);
-  assert.deepEqual(hashes, [r.warrant.openTx, r.warrant.organisationApproveTx]);
+  assert.equal(gone.filter((l) => l.verdict === "info" && /no longer has it/.test(l.text)).length, 2 + 6);
+  assert.deepEqual(hashes, [r.warrant.openTx, r.warrant.organisationApproveTx, ...r.separate!.transactions.map((t) => t.hash)]);
   const { lines: swapped } = await jointLiveChecks(r, ledger(r, { envelope: () => "AAAA" }));
-  assert.equal(swapped.filter((l) => l.verdict === "fail").length, 2);
+  assert.equal(swapped.filter((l) => l.verdict === "fail").length, 2 + 6);
 });
 
 test("verify --joint: offline reads no network, online adds the ledger, and it takes no other option", async () => {
@@ -126,7 +131,7 @@ test("verify --joint: offline reads no network, online adds the ledger, and it t
   assert.equal(await runVerify(parseVerifyArgs(["--joint", "--offline"]), deps), 0);
   assert.equal(reads, 0);
   assert.equal(await runVerify(parseVerifyArgs(["--joint"]), deps), 0);
-  assert.equal(reads, 2);
+  assert.equal(reads, 3);
   assert.match(out.join("\n"), /facts checked: \d+ ok/);
   assert.throws(() => parseVerifyArgs(["--offline"]), /--offline goes with --joint/);
   assert.throws(() => parseVerifyArgs(["--joint", "--reference"]), /give it alone/);
@@ -135,12 +140,13 @@ test("verify --joint: offline reads no network, online adds the ledger, and it t
 test("joint record: every transaction is listed for the history archives, with its call where the record has the envelope", () => {
   const r = recorded();
   const all = jointTransactions(r);
-  assert.equal(all.length, r.transactions.length);
+  assert.equal(all.length, r.transactions.length + r.separate!.transactions.length);
   assert.ok(all.every((t) => t.expected === undefined || t.expected === "success"));
   const by = (hash: string) => all.find((t) => t.hash === hash)!;
   assert.deepEqual([by(r.warrant.openTx).contract, by(r.warrant.openTx).fn], [r.contract, "open_warrant"]);
   assert.equal(by(r.warrant.organisationApproveTx).fn, "approve");
   assert.deepEqual(all.filter((t) => t.fn === "create contract").map((t) => [t.contract, t.ledger]), [[r.contract, r.deployedLedger]]);
+  assert.deepEqual(all.slice(r.transactions.length).map((t) => [t.contract, t.fn]), r.separate!.transactions.map((t) => [r.separate!.contract, t.method]));
   assert.ok(!all.some((t) => r.refused.some((x) => x.hash === t.hash)), "a refused attempt is in no ledger");
 });
 
@@ -161,9 +167,40 @@ test("verify --joint --history asks the archives, and without --history only for
   const asked = await run(["--history"]);
   assert.ok(asked.asked > 0);
   assert.equal(asked.code, INCOMPLETE);
-  assert.match(asked.text, new RegExp(`${r.transactions.length} NOT checked`));
+  assert.match(asked.text, new RegExp(`${jointTransactions(r).length} NOT checked`));
   const gone = await run([], () => null);
   assert.equal(gone.code, INCOMPLETE);
-  assert.match(gone.text, /[^0-9]2 NOT checked/);
+  assert.match(gone.text, /[^0-9]8 NOT checked/);
   assert.throws(() => parseVerifyArgs(["--joint", "--offline", "--history"]), /--history reads the network/);
+});
+
+test("separate processes: every hand-off of register, open, extend and publish is checked, and a missing one, a lone signature or another amount fails", () => {
+  const r = recorded();
+  const lines = jointRecordChecks(r).filter((l) => l.text.startsWith("separate processes"));
+  assert.equal(lines.filter((l) => /carries 2 valid signature\(s\)/.test(l.text)).length, 6);
+  assert.match(r.note, /CLI check/, "the stray authority on the first instance is stated");
+
+  const missing = recorded();
+  missing.separate!.transactions.splice(2, 1);
+  assert.match(failures(missing).join("\n"), /holds the hand-offs/);
+  for (let i = 0; i < 6; i += 1) {
+    const one = recorded();
+    const t = one.separate!.transactions[i]!;
+    const tx = TransactionBuilder.fromXDR(t.envelope!, TESTNET.passphrase) as Transaction;
+    tx.signatures.pop();
+    t.envelope = tx.toXDR();
+    assert.match(failures(one).join("\n"), new RegExp(`separate processes: ${t.method}.*carries 1 valid`));
+  }
+  const amount = recorded();
+  amount.separate!.warrant.openedAmount = "1";
+  assert.equal(failures(amount).length, 1);
+});
+
+test("separate processes, live: a notice date nobody moved, or a trail not published, fails", async () => {
+  const r = recorded();
+  for (const o of [{ noticeAt: 5 }, { published: [1] }]) {
+    const bad = (await jointLiveChecks(r, ledger(r, o))).lines.filter((l) => l.verdict === "fail").map((l) => l.text);
+    assert.equal(bad.length, 1);
+    assert.match(bad[0]!, /NOT/);
+  }
 });

@@ -778,7 +778,9 @@ facts, all ok. It is a test between throwaway accounts, not a real order.
 `CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO`. The contract is
 unchanged: each write needs the authorization of the account that sends it,
 and these two accounts are set on the ledger to need two signatures. Record:
-[reference/joint-testnet.json](../reference/joint-testnet.json).
+[reference/joint-testnet.json](../reference/joint-testnet.json). The same file
+holds a second run, on another contract, where the requester and the court
+signed in separate processes; it is described after this one.
 
 | What | Evidence |
 |---|---|
@@ -801,18 +803,45 @@ account's sequence number was not used. Nothing on the ledger can confirm
 that answer; what the ledger shows is the reason, the accounts' signers and
 thresholds.
 
-`npm run verify -- --joint --offline` checks the record alone. Without
-`--offline` it also reads the signers, the warrant and the code from the
-testnet, and with `--history` it checked all 26 recorded transactions in two
-of the network's history archives: 47 facts, all ok, on Dec 27.
+**The requester and the court in separate processes.**
+`npm run demo:joint -- --separate --record`, on a fresh instance, contract
+`CBUCLHFYP3X263RQBT3HLCZ3L6NFJBO4YMA2V4NZPIEWDBXTXYU6MGRD`. On testnet, a
+requester and a court signed every transaction of a joint authority (register,
+open, extend, publish) in separate processes, each holding only its own key,
+passing a file between them. Both processes ran on one computer; the commands
+are made for two. The requester's process ran `npm run authority` with
+`--handoff`, which signs into a file; the court's ran `npm run cosign`, which
+signs that file and sends it.
 
-What it does not show: one computer played every part, each with its own key
-and folder. The demo signed for the officers in one process, through the
-library: `npm run guardian` has no hand-off between officers. Of the
-authority's commands with `--handoff`, only `register` was run as separate
-processes with `npm run cosign`; that check left one more account registered as an
-authority on this instance (ledger 6472721), endorsed by nobody. The other
-limits are in [THREAT_MODEL.md](THREAT_MODEL.md), "Joint accounts".
+| Command of the requester | What both signed | Evidence |
+|---|---|---|
+| `joint --cosigner` | Before the hand-offs, by the requester's key alone: the authority's account set to need two keys, the requester's and the court's | [a801a655...](https://stellar.expert/explorer/testnet/tx/a801a655bcec8c38332c01ffee93283d1f9438b3799eac5da838a780e70edb95) |
+| `register --handoff` | `propose_authority` | [f8e12a50...](https://stellar.expert/explorer/testnet/tx/f8e12a5013448e9b248958feec93631927983b5897f06dbe00e7fcfa9518b1bd) |
+| `open --handoff` | `open_warrant`, warrant 1 | [5b7e7454...](https://stellar.expert/explorer/testnet/tx/5b7e74548f099fba93cb940c4fb97570a3789a99762c413469d82a598fa1cbd4) |
+| `extend --handoff` | `request_extension`, a later notice date | [e577ae60...](https://stellar.expert/explorer/testnet/tx/e577ae60eefbc98c73ef2faf9334ba092240ed7883abfa97dd239bf7bc9d0413) |
+| `publish --handoff` | `reveal_scope` and the two `publish_delivery` | [52f60e73...](https://stellar.expert/explorer/testnet/tx/52f60e7331a365cbf50b52de5d2ab603f100f601bedf86ce2fcc75cea1c0d408), [46c1748a...](https://stellar.expert/explorer/testnet/tx/46c1748a33bf7dc833e126faad856c422c6e5c136af98b7a92a3c340552302b2), [971d85f0...](https://stellar.expert/explorer/testnet/tx/971d85f0bdae6f29b93590dd7f733130d40930db99289c5cbd9e53f3761b30d1) |
+
+The requester's process opened 12.5 XLM, what the sender's wallet had sent.
+
+**Checking both runs.** `npm run verify -- --joint --offline` checks the record
+alone. Without `--offline` it also reads the signers, the warrants and the code
+of both contracts from the testnet, and with `--history` it checked 32
+transactions, the 26 of the main run and the 6 handed off, in two of the
+network's history archives: 74 facts, all ok, on Dec 27. The second run's
+account setup is linked above but is not among those 32, and its record does
+not list its deployment, key ceremony, transfer or guardians' transactions.
+
+What they do not show: one computer played every part, each with its own key
+and folder; two real computers were not tried. In the second run the script
+passed the files and ran `cosign` with `--yes`, so the question it asks a
+person was not exercised, and the script played the guardians through the
+library. In the main run the demo signed for the officers in one process,
+through the library: `npm run guardian` has no hand-off between officers. After
+the main run, a test of the commands registered one more joint authority on
+that instance, labelled "CLI check"
+([10f39cd8...](https://stellar.expert/explorer/testnet/tx/10f39cd805ee0f920c71bc90acc7634efad1f12790aefeb71b52dd1ece148df9)):
+no guardian endorsed it and it opened no warrant. The other limits are in
+[THREAT_MODEL.md](THREAT_MODEL.md), "Joint accounts".
 
 ## 24. Dec 27: 18 attacks sent to the testnet
 

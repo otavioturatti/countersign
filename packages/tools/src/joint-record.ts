@@ -92,7 +92,25 @@ export interface JointRecord {
     walletBalance: string;
   };
   transactions: JointTx[];
+  /** npm run demo:joint -- --separate: another instance, where the requester and the court ran the CLI in two processes. */
+  separate?: SeparateRun;
 }
+
+/** The authority's commands run with --handoff, each completed by npm run cosign in the court's own process and home folder. */
+export interface SeparateRun {
+  recordedAt: string;
+  note: string;
+  contract: string;
+  deployedLedger: number;
+  token: string;
+  authority: JointAccount;
+  warrant: { id: number; openTx: string; extensionTx: string; newNoticeAt: number; openedAmount: string; sentAmount: string };
+  /** `method`: the contract function; every one carries its envelope. */
+  transactions: (JointTx & { method: string; command: string })[];
+}
+
+/** What the separate run must have handed off, in this order. */
+const HANDED_OFF = ["propose_authority", "open_warrant", "request_extension", "reveal_scope", "publish_delivery", "publish_delivery"];
 
 export function readJointRecord(path: string): JointRecord {
   const r = JSON.parse(readFileSync(path, "utf8")) as JointRecord;
@@ -100,7 +118,7 @@ export function readJointRecord(path: string): JointRecord {
   return r;
 }
 
-/** Every recorded transaction, for the network's history archives (history.ts); the refused attempts are in no ledger. */
+/** Every recorded transaction of both runs, for the network's history archives (history.ts); the refused attempts are in no ledger. */
 export function jointTransactions(r: JointRecord): RecordedTx[] {
   const callOf = (t: JointTx): { contract?: string; fn?: string } => {
     if (t.ledger === r.deployedLedger) return { contract: r.contract, fn: "create contract" };
@@ -109,7 +127,7 @@ export function jointTransactions(r: JointRecord): RecordedTx[] {
     const call = describeCall(tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx);
     return { contract: call.contract, fn: call.method };
   };
-  return r.transactions.map((t) => ({ hash: t.hash, ledger: t.ledger, ...callOf(t), label: t.what }));
+  return [...r.transactions, ...(r.separate?.transactions ?? [])].map((t) => ({ hash: t.hash, ledger: t.ledger, ...callOf(t), label: t.what }));
 }
 
 const line = (ok: boolean, text: string): CheckLine => ({ verdict: ok ? "ok" : "fail", text });
@@ -160,7 +178,7 @@ function guarded(what: string, f: () => CheckLine[]): CheckLine[] {
   }
 }
 
-function coSignedLine(r: JointRecord, a: JointAccount, hash: string, method: string, label: string): CheckLine[] {
+function coSignedLine(r: { contract: string; transactions: JointTx[] }, a: JointAccount, hash: string, method: string, label: string): CheckLine[] {
   return guarded(label, () => {
     const t = r.transactions.find((x) => x.hash === hash);
     if (!t?.envelope) return [line(false, `${label}: the record has no envelope for ${hash}`)];
@@ -169,6 +187,18 @@ function coSignedLine(r: JointRecord, a: JointAccount, hash: string, method: str
     const ok = right && e.signers.unknown === 0 && e.signers.keys.length >= 2 && e.signers.weight >= a.thresholds.medium;
     return [line(ok, `${label} (${hash.slice(0, 8)}...): the envelope ${right ? "hashes to that transaction" : "is NOT that transaction"} and carries ${e.signers.keys.length} valid signature(s): ${e.signers.keys.map((k) => nameOf(a, k)).join(", ") || "none"}`)];
   });
+}
+
+/** The separate run from the file alone: every hand-off, in order, signed by both of the authority's keys. */
+function separateLines(s: SeparateRun): CheckLine[] {
+  const at = "separate processes";
+  const methods = s.transactions.map((t) => t.method);
+  return [
+    ...configurationLines(`${at}: authority`, s.authority, s.authority, "as recorded"),
+    line(methods.join() === HANDED_OFF.join() && s.warrant.openTx === s.transactions[1]?.hash && s.warrant.extensionTx === s.transactions[2]?.hash, `${at}: the record holds the hand-offs of register, open, extend and publish (${methods.join(", ")})`),
+    ...s.transactions.flatMap((t) => coSignedLine(s, s.authority, t.hash, t.method, `${at}: ${t.method}, from authority -- ${t.command}`)),
+    line(s.warrant.openedAmount === s.warrant.sentAmount, `${at}: recorded opening ${xlm(s.warrant.openedAmount)} XLM, the sender's wallet sent ${xlm(s.warrant.sentAmount)} XLM`),
+  ];
 }
 
 /** What the file alone shows. */
@@ -195,13 +225,14 @@ export function jointRecordChecks(r: JointRecord): CheckLine[] {
   out.push(...coSignedLine(r, r.organisation, r.warrant.organisationApproveTx, "approve", `approve by the organisation (guardian ${r.organisation.seat})`));
   const w = r.warrant;
   out.push(line(w.openedAmount === w.sentAmount && w.openedSenderBalance === w.walletBalance, `recorded opening by guardians ${w.openedBy.join(" and ")}: ${xlm(w.openedAmount)} XLM, the sender's wallet sent ${xlm(w.sentAmount)} XLM; balance after ${xlm(w.openedSenderBalance)} and ${xlm(w.walletBalance)} XLM`));
+  if (r.separate) out.push(...separateLines(r.separate));
   return out;
 }
 
 /** What the live checks read. */
 export interface JointReader {
   signers(account: string): Promise<AccountSigners>;
-  warrant(contract: string, id: number): Promise<Pick<Warrant, "authority" | "scopeHash" | "approvals" | "delivered"> | null>;
+  warrant(contract: string, id: number): Promise<Pick<Warrant, "authority" | "scopeHash" | "approvals" | "delivered" | "published" | "revealedAt" | "noticeAt"> | null>;
   /** The transaction's envelope (base64) when it succeeded; null when the RPC does not have it (it keeps about 7 days). */
   envelope(hash: string): Promise<string | null>;
 }
@@ -220,7 +251,36 @@ const sameSigners = (a: AccountSigners, b: AccountSigners) => {
   return flat(a) === flat(b);
 };
 
-/** What the ledger says now of the recorded accounts, transactions and warrant. `gone`: the hashes the RPC does not return as a success. */
+/** One recorded envelope against the ledger's, while the RPC keeps it; a hash it does not return as a success is added to `gone`. */
+async function inLedger(label: string, hash: string, recorded: string | undefined, reader: JointReader, gone: string[]): Promise<CheckLine> {
+  const env = await reader.envelope(hash);
+  if (env === null) gone.push(hash);
+  if (env === null) return { verdict: "info", text: `${label} (${hash.slice(0, 8)}...): the RPC no longer has it (it keeps about 7 days); its signatures were checked on the recorded envelope, which hashes to it` };
+  return line(env === recorded, `${label} (${hash.slice(0, 8)}...): the envelope in the ledger ${env === recorded ? "is" : "is NOT"} the recorded one, with its two signatures`);
+}
+
+async function separateLiveLines(s: SeparateRun, reader: JointReader, gone: string[]): Promise<CheckLine[]> {
+  const at = "separate processes";
+  const now = await reader.signers(s.authority.account);
+  const w = await reader.warrant(s.contract, s.warrant.id);
+  const out = configurationLines(`${at}: authority`, now, s.authority, "on the ledger now");
+  out.push(
+    ...guarded(`${at}: warrant ${s.warrant.id}`, () => {
+      const args = (hash: string) => readEnvelope(s.transactions.find((t) => t.hash === hash)!.envelope!, s.authority).call.args;
+      const ok = w !== null && w.authority === s.authority.account && toHex(w.scopeHash) === args(s.warrant.openTx)[1];
+      const moved = w !== null && String(w.noticeAt) === args(s.warrant.extensionTx)[1] && w.noticeAt === s.warrant.newNoticeAt;
+      const published = w !== null && w.revealedAt !== null && w.delivered.length === 2 && w.delivered.every((g) => w.published.includes(g));
+      return [
+        line(ok, `${at}: warrant ${s.warrant.id} on the contract ${shortAddr(s.contract)} was opened by that account, with the scope_hash both parties signed`),
+        line(moved && published, `${at}: its notice date is ${moved ? "" : "NOT "}the one both parties asked for, and its trail is ${published ? "" : "NOT "}published`),
+      ];
+    }),
+  );
+  for (const t of s.transactions) out.push(await inLedger(`${at}: ${t.method}`, t.hash, t.envelope, reader, gone));
+  return out;
+}
+
+/** What the ledger says now of the recorded accounts, transactions and warrants. `gone`: the hashes the RPC does not return as a success. */
 export async function jointLiveChecks(r: JointRecord, reader: JointReader): Promise<{ lines: CheckLine[]; gone: string[] }> {
   const out: CheckLine[] = [];
   const gone: string[] = [];
@@ -242,12 +302,8 @@ export async function jointLiveChecks(r: JointRecord, reader: JointReader): Prom
     }),
   );
   for (const [label, hash] of [["open_warrant", r.warrant.openTx], ["the organisation's approve", r.warrant.organisationApproveTx]] as const) {
-    const env = await reader.envelope(hash);
-    const recorded = r.transactions.find((t) => t.hash === hash)?.envelope;
-    if (env === null) {
-      gone.push(hash);
-      out.push({ verdict: "info", text: `${label} (${hash.slice(0, 8)}...): the RPC no longer has it (it keeps about 7 days); its signatures were checked on the recorded envelope, which hashes to it` });
-    } else out.push(line(env === recorded, `${label} (${hash.slice(0, 8)}...): the envelope in the ledger ${env === recorded ? "is" : "is NOT"} the recorded one, with its two signatures`));
+    out.push(await inLedger(label, hash, r.transactions.find((t) => t.hash === hash)?.envelope, reader, gone));
   }
+  if (r.separate) out.push(...(await separateLiveLines(r.separate, reader, gone)));
   return { lines: out, gone };
 }
