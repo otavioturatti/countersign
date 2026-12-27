@@ -225,49 +225,71 @@ export interface DemoResult {
 const names = (xs: DemoResult[]): string => xs.map((r) => r.name).join("; ");
 const isAre = (n: number): string => `${n} ${n === 1 ? "is" : "are"}`;
 
+const replacedBuild = (x: CheckItem): boolean => x.verdict === "warn" && /, superseded \(the current build is /.test(x.text);
+/** The verifier's words for a count. */
+const tallied = (t: Tally): string => `${t.passed} ok, ${t.warned.length} ${t.warned.length === 1 ? "warning" : "warnings"}, ${t.failed.length} failed`;
+
 /** What the warnings are, by the verifier's own words. */
 function warningsSentence(warned: CheckItem[]): string {
   const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
-  const older = warned.filter((x) => /superseded/.test(x.text)).length;
+  const older = warned.filter(replacedBuild).length;
   const other = warned.length - recorded - older;
-  const kinds = [recorded ? `${isAre(recorded)} misbehaviour or a delay these runs provoked and the contract recorded` : "", older ? `${isAre(older)} a build since replaced` : "", other ? `${isAre(other)} of another kind, named below` : ""].filter(Boolean);
-  return `A warning is not a failed check: ${kinds.join(", ")}.`;
+  const kinds = [recorded ? "misbehaviour or lateness these runs provoked and the contract recorded" : "", older ? "a build since replaced" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+  return `The warnings are ${kinds.join(", or ")}.`;
+}
+
+export interface DemosVerdict {
+  tone: "ok" | "warn" | "bad";
+  head: string;
+  /** Read next to the headline. */
+  more: string[];
+  /** Read at the top of the list of results. */
+  notes: string[];
+  /** What the count leaves out, in a few words: the closed list's label carries it. */
+  leftOut: string;
 }
 
 /** The second line: the demonstrations read so far (`done` false) or all of them. Only what was read live is in the headline of a live run. */
-export function demosVerdict(results: DemoResult[], total: number, done: boolean): { tone: "ok" | "warn" | "bad"; head: string; more: string[] } {
-  if (results.length === 0 && !done) return { tone: "ok", head: `And ${total} demonstrations: reading them now.`, more: [] };
+export function demosVerdict(results: DemoResult[], total: number, done: boolean): DemosVerdict {
+  if (results.length === 0 && !done) return { tone: "ok", head: `And ${total} demonstrations: reading them now.`, more: [], notes: [], leftOut: "" };
   const checked = results.filter((r) => r.report);
   const counts = checked.map((r) => countOf(r.report!));
   const sum = (of: (c: Count) => Tally): Tally => ({ made: counts.reduce((n, c) => n + of(c).made, 0), passed: counts.reduce((n, c) => n + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
   const [live, archive] = [sum((c) => c.live), sum((c) => c.archive)];
-  const skipped = counts.flatMap((c) => c.skipped);
+  const skipped = counts.reduce((n, c) => n + c.skipped.length, 0);
   const read = checked.filter((r) => r.report!.live).length;
-  const of = (n: number) => (n === total ? `${total}` : `${n} of ${total}`);
+  const demonstrations = (n: number) => `${n} ${n === 1 ? "demonstration" : "demonstrations"}`;
+  const recordedOnly = done && read === 0;
+  const head = recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
   const more: string[] = [];
-  let head: string;
-  if (!done) head = `And ${total} demonstrations, ${results.length} read so far: ${checks(live.made)}, ${outcome(live)}.`;
-  else if (read > 0) head = `And ${of(read)} demonstrations: ${checks(live.made)}, ${outcome(live)}.`;
-  else head = `The recorded state of ${of(checked.length)} demonstrations: ${checks(archive.made)}, ${outcome(archive)}.`;
-  if ((read > 0 || !done) && archive.made > 0) more.push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${outcome(archive)}.`);
+  const notes: string[] = [];
   const warned = [...live.warned, ...archive.warned];
   if (warned.length > 0) more.push(warningsSentence(warned));
-  if (skipped.length > 0) more.push(`${checks(skipped.length)} could not be made (${names(checked.filter((_, i) => counts[i]!.skipped.length > 0))}): the reason is in its result below.`);
-  for (const r of checked) if (r.why) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
+  // A failure on an archived fact is not in the headline of a live run, so it is said in the open.
+  if (!recordedOnly && archive.made > 0) (archive.failed.length > 0 ? more : notes).push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${tallied(archive)}.`);
+  if (skipped > 0) notes.push(`${checks(skipped)} could not be made (${names(checked.filter((_, i) => counts[i]!.skipped.length > 0))}): the reason is in its result below.`);
+  const unread = checked.filter((r) => r.why);
+  for (const r of unread) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
   const left = results.filter((r) => !r.report);
   for (const why of new Set(left.map((r) => r.why ?? "no reason given"))) {
     const those = left.filter((r) => (r.why ?? "no reason given") === why);
-    more.push(`${isAre(those.length)} not counted (${names(those)}): ${why}.`);
+    notes.push(`${isAre(those.length)} not counted (${names(those)}): ${why}.`);
   }
+  const builds = warned.filter(replacedBuild);
+  if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced. The current build is ${/the current build is ([^)]+)\)/.exec(builds[0]!.text)![1]}; what each older one lacks is in its case file.`);
+  const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made` : ""].filter(Boolean).join(", ");
   const bad = live.failed.length + archive.failed.length > 0;
-  return { tone: bad ? "bad" : skipped.length > 0 || (done && read === 0) ? "warn" : "ok", head, more };
+  return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
 }
+
+/** A line in the list of demonstrations: what a replaced build lacks takes a paragraph, and is in the case file. */
+export const shortLine = (x: CheckItem): CheckItem => (replacedBuild(x) ? { ...x, text: x.text.replace(/, superseded \(the current build is [\s\S]*$/, ", since replaced") } : x);
 
 /** One demonstration's own result, in a sentence. */
 export function demoLine(d: DemoResult): string {
   if (!d.report) return `not counted: ${d.why ?? "no reason given"}`;
   const c = countOf(d.report);
-  return [c.live.made ? `${checks(c.live.made)} read live: ${outcome(c.live)}` : "", c.archive.made ? `${checks(c.archive.made)} from the archive: ${outcome(c.archive)}` : "", c.skipped.length ? `${c.skipped.length} not made` : ""].filter(Boolean).join("; ");
+  return [c.live.made ? `${checks(c.live.made)} read live: ${tallied(c.live)}` : "", c.archive.made ? `${checks(c.archive.made)} from the archive: ${tallied(c.archive)}` : "", c.skipped.length ? `${c.skipped.length} not made` : ""].filter(Boolean).join("; ");
 }
 
 // ---------------------------------------------------------------- asking ahead

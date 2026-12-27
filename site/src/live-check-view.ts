@@ -6,7 +6,7 @@
  * recorded result, dated. Under it, a second line counts the demonstrations.
  */
 
-import { countOf, demoLine, demosVerdict, verdictOf, type CheckItem, type CheckReport, type DemoResult } from "./live-check.js";
+import { countOf, demoLine, demosVerdict, shortLine, verdictOf, type CheckItem, type CheckReport, type DemoResult } from "./live-check.js";
 import { h, replace, type Child } from "./dom.js";
 import { checkRow } from "./render.js";
 
@@ -57,10 +57,10 @@ function list(r: CheckReport): HTMLElement {
 }
 
 /** What went wrong, in full and in the open: failed, then skipped, then warnings. */
-function named(r: CheckReport, only: (x: CheckItem) => boolean = () => true): Child {
+function named(r: CheckReport, only: (x: CheckItem) => boolean = () => true, short = false): Child {
   const c = countOf(r);
   const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned].filter(only);
-  return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(x, x.verdict, null))) : null;
+  return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(short ? shortLine(x) : x, x.verdict, null))) : null;
 }
 
 export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
@@ -118,7 +118,9 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
   // Drawn once and refilled, so a list the visitor opened stays open while the others arrive.
   const demoText = h("div", null);
   const demoList = h("ul", { class: "demo-list" });
-  const demoAll = h("details", { class: "check-all" }, h("summary", null, "See each demonstration's result"), demoList);
+  const demoLabel = h("summary", null);
+  const demoNotes = h("div", null);
+  const demoAll = h("details", { class: "check-all" }, demoLabel, demoNotes, demoList);
   const demoBox = h("div", { class: "check-demos" });
   const demos = (results: DemoResult[], total: number, done: boolean): void => {
     const v = demosVerdict(results, total, done);
@@ -127,9 +129,11 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
       return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;
     });
     replace(demoText, h("p", { class: `demo-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "demo-more" }, m)), open);
+    replace(demoLabel, `See each demonstration's result${v.leftOut ? ` (${v.leftOut})` : ""}`);
+    replace(demoNotes, v.notes.map((m) => h("p", { class: "demo-more" }, m)));
     replace(
       demoList,
-      results.map((r) => h("li", { class: "demo-result" }, h("a", { href: `#case-${r.contract}` }, r.name), `: ${demoLine(r)}.`, r.report ? named(r.report) : null)),
+      results.map((r) => h("li", { class: "demo-result" }, h("a", { href: `#case-${r.contract}` }, r.name), `: ${demoLine(r)}.`, r.report ? named(r.report, undefined, true) : null)),
     );
     replace(demoBox, demoText, results.length ? demoAll : null);
   };

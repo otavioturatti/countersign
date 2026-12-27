@@ -79,9 +79,19 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   const sum = (f: (c: ReturnType<typeof countOf>) => number) => reports.reduce((n, e) => n + f(countOf(e.report!)), 0);
   const made = sum((c) => c.live.made);
   assert.ok(made > 0 && sum((c) => c.archive.made) > made);
-  assert.ok(box.textContent.includes(`And 2 of 12 demonstrations: ${made} checks, ${sum((c) => c.live.passed)} passed, ${sum((c) => c.live.warned.length)} with a warning.`), box.textContent.slice(0, 600));
-  assert.ok(box.textContent.includes(`${sum((c) => c.archive.made)} more checks rest on the archive kept in the repository: ${sum((c) => c.archive.passed)} passed`), box.textContent.slice(0, 900));
-  assert.match(box.textContent, /A warning is not a failed check/);
+  assert.ok(box.textContent.includes(`And ${made} checks on 2 demonstrations: ${sum((c) => c.live.passed)} ok, ${sum((c) => c.live.warned.length)} warnings, 0 failed.`), box.textContent.slice(0, 600));
+  assert.ok(box.textContent.includes(`${sum((c) => c.archive.made)} more checks rest on the archive kept in the repository: ${sum((c) => c.archive.passed)} ok`), box.textContent.slice(0, 900));
+  assert.match(box.textContent, /The warnings are misbehaviour or lateness these runs provoked and the contract recorded, or a build since replaced\./);
+  // Nothing failed: the calm colour, two lines, and the rest inside the closed list, whose label says something was left out.
+  assert.equal(box.byClass("tag-ok").length, 1);
+  assert.equal(box.byClass("tag-warn").length, 0);
+  const closed = box.all().find((e) => e.tagName === "details")!;
+  assert.equal(box.all().filter((e) => e.tagName === "p").length - closed.all().filter((e) => e.tagName === "p").length, 2);
+  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result \(3 not counted, \d+ checks? not made\)$/);
+  for (const note of [/more checks rest on the archive/, /could not be made/, /3 are not counted/]) assert.match(closed.textContent, note);
+  // What a replaced build lacks is in the case files; here it is said once that builds were replaced.
+  assert.doesNotMatch(box.textContent, /it lacks/);
+  assert.equal(box.textContent.match(/The current build is/g)!.length, 1);
   // Three runs are of builds the checks cannot read: each is named, none is counted.
   for (const r of RUNS.filter((x) => !archive.records[x.contract]!.snapshot)) assert.ok(box.textContent.includes(r.name), r.name);
   assert.match(box.textContent, /3 are not counted/);
@@ -108,7 +118,8 @@ test("a demonstration the RPC fails to answer for is named, and does not stop th
   assert.match(panel.textContent, /49 checks against the Stellar testnet, just now: 49 passed/);
   const box = demos(panel).textContent;
   assert.match(box, new RegExp(`${nameOf(FULL).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: could not be read just now.*HTTP 503`));
-  assert.match(box, /And 1 of 12 demonstrations/);
+  assert.match(box, /And \d+ checks on 1 demonstration: /);
+  assert.equal(demos(panel).byClass("tag-warn").length, 1);
 });
 
 test("with no network both lines say so, on their own, and nothing is called live", async () => {
@@ -119,7 +130,7 @@ test("with no network both lines say so, on their own, and nothing is called liv
     const { page, panel } = open(f);
     await page.done;
     assert.match(panel.textContent, /Nothing was checked against the network/);
-    assert.match(demos(panel).textContent, /The recorded state of 9 of 12 demonstrations: \d+ checks/);
+    assert.match(demos(panel).textContent, /The recorded state of 9 demonstrations: \d+ checks, \d+ ok, \d+ warnings, 0 failed\./);
     assert.doesNotMatch(panel.textContent, /just now: /);
     assert.equal(panel.byClass("src-live").length, 0);
   }
@@ -135,7 +146,7 @@ test("pressed again, the reference instance is checked again and the demonstrati
   while (!/again/.test(button.textContent) || net.asked.length === before) await new Promise((r) => setTimeout(r, 5));
   await page.checked();
   assert.match(panel.textContent, /49 passed\./);
-  assert.match(demos(panel).textContent, /And 2 of 12 demonstrations/);
+  assert.match(demos(panel).textContent, /And \d+ checks on 2 demonstrations: /);
 });
 
 const demo = (contract: string): DemoResult => ({ name: nameOf(contract), contract, report: { ...recordedCheck(archive.records[contract]!, PAGE_PINS)!, live: true } });
@@ -145,12 +156,14 @@ test("while they arrive the line says how many have, and counts only those", () 
   assert.equal(demosVerdict([], 12, false).head, "And 12 demonstrations: reading them now.");
   const one = asLive(demo(FULL));
   const c = countOf(one.report!);
-  assert.equal(demosVerdict([one], 12, false).head, `And 12 demonstrations, 1 read so far: ${c.live.made} checks, ${c.live.passed} passed, ${c.live.warned.length} with a warning.`);
+  assert.equal(demosVerdict([one], 12, false).head, `And ${c.live.made} checks on 1 demonstration so far: ${c.live.passed} ok, ${c.live.warned.length} warnings, 0 failed.`);
 });
 
-test("the warnings are told apart: what the contract recorded on purpose, and an older build", () => {
-  const more = demosVerdict([asLive(demo(FULL))], 1, true).more.join(" ");
-  assert.match(more, /A warning is not a failed check: 2 are misbehaviour or a delay these runs provoked and the contract recorded, 1 is a build since replaced\./);
+test("the line on the warnings names only the kinds there are, and never explains away one it does not know", () => {
+  const d = asLive(demo(FULL));
+  assert.deepEqual(demosVerdict([d], 1, true).more, ["The warnings are misbehaviour or lateness these runs provoked and the contract recorded, or a build since replaced."]);
+  d.report!.groups[0]!.items[0]!.verdict = "warn";
+  assert.match(demosVerdict([d], 1, true).more[0]!, /, or of another kind \(1, named below\)\.$/);
 });
 
 test("a failed check in a demonstration is red and in the headline", () => {
@@ -159,6 +172,12 @@ test("a failed check in a demonstration is red and in the headline", () => {
   const v = demosVerdict([d], 1, true);
   assert.equal(v.tone, "bad");
   assert.match(v.head, /1 failed\.$/);
+  // A failure on an archived fact is not in the live count, so its line stays in the open.
+  const a = asLive(demo(FULL));
+  Object.assign(a.report!.groups[0]!.items[0]!, { verdict: "fail", from: "archive" });
+  const w = demosVerdict([a], 1, true);
+  assert.equal(w.tone, "bad");
+  assert.match(w.more.join(" "), /1 more check rests on the archive kept in the repository: 0 ok, 0 warnings, 1 failed/);
 });
 
 test("in a demonstration read live, a check that needed an archived transfer is the archive's, and a transfer the read refused is not used", () => {
@@ -173,4 +192,15 @@ test("in a demonstration read live, a check that needed an archived transfer is 
   const r = countOf(readCheck(shown, refused, new Set(), PAGE_PINS)!);
   assert.equal(r.archive.made, 0);
   assert.ok(r.skipped.length > 0);
+});
+
+test("the seal is drawn in once: when the page redraws it, nothing fades again", async () => {
+  const doc = new FakeDocument();
+  const el = doc.createElement("div");
+  el.setAttribute("id", "reference-body");
+  doc.body.appendChild(el);
+  const page = boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: network().fetch, offline: false, defer: (f) => f(), sleep: async () => {} });
+  assert.equal(el.getAttribute("class"), null);
+  await page.done;
+  assert.equal(el.getAttribute("class"), "seal-still");
 });

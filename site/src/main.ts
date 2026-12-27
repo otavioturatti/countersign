@@ -172,6 +172,7 @@ export function boot(o: BootOptions): Page {
     reveal();
   };
   let holder: HolderView | null = null;
+  let drawn = false;
   const renderAll = () => {
     const state: ReferenceState = entries.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
     const sources = el("sources");
@@ -185,7 +186,12 @@ export function boot(o: BootOptions): Page {
     const title = el("reference-title");
     if (title) replace(title, heroTitle(entries));
     const reference = el("reference-body");
-    if (reference) replace(reference, renderHero(entries, archive, state));
+    if (reference) {
+      // The seal fades in once: redrawn when the live read starts and ends, it stands in full colour.
+      if (drawn) reference.setAttribute("class", "seal-still");
+      replace(reference, renderHero(entries, archive, state));
+    }
+    drawn = true;
     const docket = el("docket-body");
     if (docket) replace(docket, renderDocket(entries, archive));
     const index = el("case-index");

@@ -6232,44 +6232,50 @@
   }
   var names = (xs) => xs.map((r) => r.name).join("; ");
   var isAre = (n2) => `${n2} ${n2 === 1 ? "is" : "are"}`;
+  var replacedBuild = (x) => x.verdict === "warn" && /, superseded \(the current build is /.test(x.text);
+  var tallied = (t) => `${t.passed} ok, ${t.warned.length} ${t.warned.length === 1 ? "warning" : "warnings"}, ${t.failed.length} failed`;
   function warningsSentence(warned) {
     const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
-    const older = warned.filter((x) => /superseded/.test(x.text)).length;
+    const older = warned.filter(replacedBuild).length;
     const other = warned.length - recorded - older;
-    const kinds = [recorded ? `${isAre(recorded)} misbehaviour or a delay these runs provoked and the contract recorded` : "", older ? `${isAre(older)} a build since replaced` : "", other ? `${isAre(other)} of another kind, named below` : ""].filter(Boolean);
-    return `A warning is not a failed check: ${kinds.join(", ")}.`;
+    const kinds = [recorded ? "misbehaviour or lateness these runs provoked and the contract recorded" : "", older ? "a build since replaced" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+    return `The warnings are ${kinds.join(", or ")}.`;
   }
   function demosVerdict(results, total, done) {
-    if (results.length === 0 && !done) return { tone: "ok", head: `And ${total} demonstrations: reading them now.`, more: [] };
+    if (results.length === 0 && !done) return { tone: "ok", head: `And ${total} demonstrations: reading them now.`, more: [], notes: [], leftOut: "" };
     const checked = results.filter((r) => r.report);
     const counts = checked.map((r) => countOf(r.report));
-    const sum = (of2) => ({ made: counts.reduce((n2, c) => n2 + of2(c).made, 0), passed: counts.reduce((n2, c) => n2 + of2(c).passed, 0), warned: counts.flatMap((c) => of2(c).warned), failed: counts.flatMap((c) => of2(c).failed) });
+    const sum = (of) => ({ made: counts.reduce((n2, c) => n2 + of(c).made, 0), passed: counts.reduce((n2, c) => n2 + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
     const [live, archive] = [sum((c) => c.live), sum((c) => c.archive)];
-    const skipped = counts.flatMap((c) => c.skipped);
+    const skipped = counts.reduce((n2, c) => n2 + c.skipped.length, 0);
     const read = checked.filter((r) => r.report.live).length;
-    const of = (n2) => n2 === total ? `${total}` : `${n2} of ${total}`;
+    const demonstrations = (n2) => `${n2} ${n2 === 1 ? "demonstration" : "demonstrations"}`;
+    const recordedOnly = done && read === 0;
+    const head = recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
     const more = [];
-    let head;
-    if (!done) head = `And ${total} demonstrations, ${results.length} read so far: ${checks(live.made)}, ${outcome(live)}.`;
-    else if (read > 0) head = `And ${of(read)} demonstrations: ${checks(live.made)}, ${outcome(live)}.`;
-    else head = `The recorded state of ${of(checked.length)} demonstrations: ${checks(archive.made)}, ${outcome(archive)}.`;
-    if ((read > 0 || !done) && archive.made > 0) more.push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${outcome(archive)}.`);
+    const notes = [];
     const warned = [...live.warned, ...archive.warned];
     if (warned.length > 0) more.push(warningsSentence(warned));
-    if (skipped.length > 0) more.push(`${checks(skipped.length)} could not be made (${names(checked.filter((_, i) => counts[i].skipped.length > 0))}): the reason is in its result below.`);
-    for (const r of checked) if (r.why) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
+    if (!recordedOnly && archive.made > 0) (archive.failed.length > 0 ? more : notes).push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${tallied(archive)}.`);
+    if (skipped > 0) notes.push(`${checks(skipped)} could not be made (${names(checked.filter((_, i) => counts[i].skipped.length > 0))}): the reason is in its result below.`);
+    const unread = checked.filter((r) => r.why);
+    for (const r of unread) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
     const left = results.filter((r) => !r.report);
     for (const why of new Set(left.map((r) => r.why ?? "no reason given"))) {
       const those = left.filter((r) => (r.why ?? "no reason given") === why);
-      more.push(`${isAre(those.length)} not counted (${names(those)}): ${why}.`);
+      notes.push(`${isAre(those.length)} not counted (${names(those)}): ${why}.`);
     }
+    const builds = warned.filter(replacedBuild);
+    if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced. The current build is ${/the current build is ([^)]+)\)/.exec(builds[0].text)[1]}; what each older one lacks is in its case file.`);
+    const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made` : ""].filter(Boolean).join(", ");
     const bad = live.failed.length + archive.failed.length > 0;
-    return { tone: bad ? "bad" : skipped.length > 0 || done && read === 0 ? "warn" : "ok", head, more };
+    return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
   }
+  var shortLine = (x) => replacedBuild(x) ? { ...x, text: x.text.replace(/, superseded \(the current build is [\s\S]*$/, ", since replaced") } : x;
   function demoLine(d2) {
     if (!d2.report) return `not counted: ${d2.why ?? "no reason given"}`;
     const c = countOf(d2.report);
-    return [c.live.made ? `${checks(c.live.made)} read live: ${outcome(c.live)}` : "", c.archive.made ? `${checks(c.archive.made)} from the archive: ${outcome(c.archive)}` : "", c.skipped.length ? `${c.skipped.length} not made` : ""].filter(Boolean).join("; ");
+    return [c.live.made ? `${checks(c.live.made)} read live: ${tallied(c.live)}` : "", c.archive.made ? `${checks(c.archive.made)} from the archive: ${tallied(c.archive)}` : "", c.skipped.length ? `${c.skipped.length} not made` : ""].filter(Boolean).join("; ");
   }
   function onceEach(rpc) {
     const asked = /* @__PURE__ */ new Map();
@@ -7605,10 +7611,10 @@
       )
     );
   }
-  function named(r, only = () => true) {
+  function named(r, only = () => true, short2 = false) {
     const c = countOf(r);
     const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned].filter(only);
-    return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(x, x.verdict, null))) : null;
+    return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(short2 ? shortLine(x) : x, x.verdict, null))) : null;
   }
   function mountCheck(body, o) {
     let running = null;
@@ -7658,7 +7664,9 @@
     };
     const demoText = h("div", null);
     const demoList = h("ul", { class: "demo-list" });
-    const demoAll = h("details", { class: "check-all" }, h("summary", null, "See each demonstration's result"), demoList);
+    const demoLabel = h("summary", null);
+    const demoNotes = h("div", null);
+    const demoAll = h("details", { class: "check-all" }, demoLabel, demoNotes, demoList);
     const demoBox = h("div", { class: "check-demos" });
     const demos = (results, total, done) => {
       const v = demosVerdict(results, total, done);
@@ -7667,9 +7675,11 @@
         return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;
       });
       replace(demoText, h("p", { class: `demo-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "demo-more" }, m)), open);
+      replace(demoLabel, `See each demonstration's result${v.leftOut ? ` (${v.leftOut})` : ""}`);
+      replace(demoNotes, v.notes.map((m) => h("p", { class: "demo-more" }, m)));
       replace(
         demoList,
-        results.map((r) => h("li", { class: "demo-result" }, h("a", { href: `#case-${r.contract}` }, r.name), `: ${demoLine(r)}.`, r.report ? named(r.report) : null))
+        results.map((r) => h("li", { class: "demo-result" }, h("a", { href: `#case-${r.contract}` }, r.name), `: ${demoLine(r)}.`, r.report ? named(r.report, void 0, true) : null))
       );
       replace(demoBox, demoText, results.length ? demoAll : null);
     };
@@ -8507,6 +8517,7 @@
       reveal();
     };
     let holder = null;
+    let drawn = false;
     const renderAll = () => {
       const state = entries.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
       const sources = el("sources");
@@ -8520,7 +8531,11 @@
       const title = el("reference-title");
       if (title) replace(title, heroTitle(entries));
       const reference = el("reference-body");
-      if (reference) replace(reference, renderHero(entries, archive, state));
+      if (reference) {
+        if (drawn) reference.setAttribute("class", "seal-still");
+        replace(reference, renderHero(entries, archive, state));
+      }
+      drawn = true;
       const docket = el("docket-body");
       if (docket) replace(docket, renderDocket(entries, archive));
       const index = el("case-index");
