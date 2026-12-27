@@ -144,10 +144,11 @@ statement left one transfer out ([EVIDENCE.md](EVIDENCE.md), section 25).
 
 What it does not do:
 
-- **Older periods.** The review reads only the RPC, which keeps about 7 days. For an older period it says
-  `CANNOT TELL`, which does not block the approval, and the command itself refuses an older start unless `--partial`.
-  `npm run verify` can read older ledgers in the network's history archives, up to about a day of them at a time.
-  Orders often concern facts weeks or months old, so today the guardian has no automatic answer for those.
+- **Older periods.** The authority's command and the review read the RPC, which keeps about 7 days. The command refuses
+  an older start unless `--partial`, and a request opened that way reads `CANNOT TELL`, which does not block the
+  approval. When the RPC forgets the period only after the request was opened, a guardian can run `review` and `approve`
+  with `--history`: they read up to about a day from two of the network's history archives, and trust them.
+  Orders often concern facts weeks or months old, so for most of those the guardian still has no automatic answer.
 - **The contract does not enforce it.** It does not know that several warrants form one request. The guardians'
   programs and the verifier check it.
 - **Transfers made through a spender** cannot be opened, and an account that has one never reads as complete.
@@ -179,7 +180,8 @@ What it does not do:
    approved by two guardians and kept in the trail. Monitoring becomes a
    request per case, priced below. The desk's account can also need a second key, a court's for example: the
    network then refuses a transaction signed by one alone ([EVIDENCE.md](EVIDENCE.md), section 23). The court signs
-   with `npm run cosign`, which shows it the scope only as a hash.
+   with `npm run cosign`, which shows it the transfers and the order, recomputed against the hashes it signs, and refuses a
+   mismatch. The file they pass reveals the sealed scope: it must stay private until the notice date.
 4. **No public trail, where tipping-off rules forbid telling the customer
    ever.** `npm run operator -- deploy ... --profile br_judicial` sets
    `public_trail: false`: the contract refuses scope reveals, published

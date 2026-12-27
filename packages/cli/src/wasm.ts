@@ -39,7 +39,7 @@ export function defaultWarrantWasm(root: string, o: { localBuild?: boolean } = {
     const h = sha256hex(local);
     return { path: built, bytes: local, sha256: h, source: h === pin?.sha256 ? `pinned build ${pin.name}` : "local build, not pinned" };
   }
-  if (!pin) throw new Error(`no Warrant wasm: ${HOW}`);
+  if (!pin) throw new Error(`no Countersign wasm: ${HOW}`);
   if (local) {
     const h = sha256hex(local);
     if (h === pin.sha256) return { path: built, bytes: local, sha256: h, source: `pinned build ${pin.name} (local build)` };
@@ -48,7 +48,7 @@ export function defaultWarrantWasm(root: string, o: { localBuild?: boolean } = {
     );
   }
   const copy = join(root, "wasm/warrant", `warrant-${pin.sha256.slice(0, 8)}.wasm`);
-  if (!existsSync(copy)) throw new Error(`no Warrant wasm (${copy} is missing): ${HOW}`);
+  if (!existsSync(copy)) throw new Error(`no Countersign wasm (${copy} is missing): ${HOW}`);
   const bytes = readFileSync(copy);
   const h = sha256hex(bytes);
   if (h !== pin.sha256) throw new Error(`${copy}: sha256 ${h} does not match pin ${pin.name} (${pin.sha256})`);

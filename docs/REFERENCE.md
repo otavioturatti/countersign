@@ -23,7 +23,7 @@ the terms, and the limits in full.
 | The contract refuses votes, deliveries, reveals, publications and key ceremony messages that break its rules | `npm run attacks -- --check`; `npm run verify -- --attacks`; 18 refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), section 24) | Works, for the 18 attacks listed |
 | On a checked warrant the contract refuses a wrong part when a guardian posts it, and what it checks shows neither the transfers nor how many there are | `cargo test --release checked` in `contracts/warrant`; `npm run verify -- --instance reference/checked.json`; `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`; 8 refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), section 27) | Works; the reference instance runs the earlier build, where parts are checked once published |
 | An authority that needs a court's key, and a seat that needs two officers, cannot act on one key | `npm run verify -- --joint` reads the accounts' signers from the ledger ([docs/EVIDENCE.md](EVIDENCE.md), section 23) | Works; the refused attempts are in our record, not on the ledger |
-| A request by account and period names every transfer, and no other | `npm run verify -- --request --history` compares it with the RPC and with two history archives ([docs/EVIDENCE.md](EVIDENCE.md), section 25) | Works; the programs check it, not the contract, and a guardian's review only for what the RPC keeps (about 7 days) |
+| A request by account and period names every transfer, and no other | `npm run verify -- --request --history` compares it with the RPC and with two history archives ([docs/EVIDENCE.md](EVIDENCE.md), section 25) | Works; the programs check it, not the contract; a guardian's review reads the RPC (about 7 days) or, with `--history`, two archives it trusts |
 | Three machines with three operating systems made and held the shares of one instance | `npm run machines -- check --history`; the job logs ([docs/EVIDENCE.md](EVIDENCE.md), section 26) | Works; the ledger shows three accounts, and that each was made on one machine is what the logs say |
 | Nobody ever held the whole key | **Not provable from outside.** The protocol never needs it, but nothing public can show that it was never assembled | Stated, not proven |
 
@@ -37,12 +37,14 @@ npm run demo -- --offline # no network: replays the recorded run and recomputes 
 npm run demo -- --full    # adds an extension approved by two guardians and challenge_item, about 9 minutes
 npm run verify            # read-only: recomputes the setup and every warrant of the demo from chain data
 npm run verify -- --reference   # the same for the instance held by three people
+npm run guardian -- review <id> --history   # a guardian: a request whose period the RPC no longer covers, read from the history archives (approve takes it too)
 npm run verify -- --reference --history   # and its recorded transactions against the network's history archives (about 52 MB)
 npm run holder -- <G...> --reference   # read-only: which warrants name a transfer this account sent or received
 npm run attacks           # sends 18 attacks to a fresh testnet instance, each refused by the contract, about 9 minutes
 npm run attacks -- --check   # no network: the committed record of that run against itself
 npm run verify -- --attacks  # read-only: each transaction of that record on the testnet (--history: also in the archives)
 npm run demo:joint        # one warrant with a two-key authority and an organisation's seat, on testnet, 6 to 10 minutes
+npm run demo:joint -- --record   # records that run again, keeps the recorded separate one, and refuses before sending if it is of another build
 npm run demo:joint -- --separate --record   # the authority's commands, requester and court in two processes, about 15 minutes
 npm run verify -- --joint    # read-only: both recorded runs of demo:joint and their accounts' signers (--offline, --history)
 npm run authority -- request --account <G...> --from <2026-12-20> --until <2026-12-27> --legal-file <path>   # asks for a person and a period (--dry-run shows it, --record files the sealed orders)
@@ -51,7 +53,7 @@ npm run verify -- --statement <file>    # the statement someone holds is the one
 npm run request-run       # that request again with fresh accounts on testnet, about 22 minutes
 npm run authority -- joint --cosigner <G...>     # makes the authority's account need another party's signature too
 npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, request, extend and publish
-npm run cosign -- <file>  # the other party reads the call, signs and sends it (npm run cosign -- init makes its key)
+npm run cosign -- <file>  # the other party sees the transfers and the order, checked against the call's hashes, signs and sends it (npm run cosign -- init makes its key)
 npm run checked-run       # checked deliveries with fresh accounts on testnet: wrong parts refused, a false blinded point caught, about 20 minutes
 npm run authority -- open --ordinary ...   # sealed bundles, one transaction per guardian, where the instance's build has checked deliveries
 npm run verify -- --instance reference/checked.json   # read-only: the recorded run of checked-run (--snapshot reference/checked-snapshot.json: no network)
@@ -70,7 +72,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 929 tests (964 in the runner's count, with subtests) and `npm run test:repo` runs 69
+On Dec 27, 2026, `npm test` runs 983 tests (1018 in the runner's count, with subtests) and `npm run test:repo` runs 69
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 146 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -89,7 +91,10 @@ anyone can check it afterwards. The guardian's review compares the request with 
 a transfer missing, repeated, of another account or outside the period, and says `COMPLETE` only when it read the whole
 period and every part. `npm run verify` and `npm run holder` make the same comparison once the orders are published.
 Limits: complete means what the network shows for that token and that account. The RPC keeps about 7 days: for an
-older start the command refuses unless `--partial`, and the review says from which ledger it cannot tell. `verify` then
+older start the command refuses unless `--partial`, and the review says from which ledger it cannot tell. `review` and
+`approve` take `--history`: when the RPC no longer covers the period, they read it from the SDF history archives, up to
+about a day, and trust them. Each transfer's own event must still be readable, from the RPC or the token's archive
+(`npm run archive`). No recorded run used the option. `verify`
 reads the history archives, up to about 2 hours of ledgers by itself and about a day with `--history`; a request opened
 with `--partial` stays `CANNOT TELL` there. Transfers made through a spender cannot be opened by a warrant, and an
 account that has one never reads as complete. About 45 parts fit in one order text
@@ -97,11 +102,14 @@ account that has one never reads as complete. About 45 parts fit in one order te
 
 **Joint authority.** The authority can be a Stellar account that needs two keys, a requester's and a court's. The
 contract is unchanged: the network checks the signatures before the call runs. The requester signs into a file; the
-court completes it with `npm run cosign`. Limits: a lone attempt is refused before entering a ledger, so only the
-account's signers are on chain; the court sees the scope only as a hash; and losing one key of the two locks the
+court completes it with `npm run cosign`. For a new warrant or an extension the file carries the transfers and the order
+with their salts: before signing, `cosign` recomputes the scope hash and the order's hash, shows both texts, and refuses
+a mismatch or a file without them. The account and period of a request are the order's own words, which `cosign` does not
+check; the guardians do. The file reveals the sealed scope: send it by a private channel and delete it. Limits: a lone attempt is refused before entering a ledger, so only the
+account's signers are on chain; and losing one key of the two locks the
 account. On testnet, a requester and a court signed every transaction of a joint authority (register, open, extend,
 publish) in separate processes, each holding only its own key, passing a file between them. Both processes ran on one
-computer; the commands are made for two. `cosign` ran with `--yes`, so its question to a person was not exercised
+computer; the commands are made for two. `cosign` ran with `--yes`, so its question to a person was not exercised, and before it recomputed those hashes
 ([docs/EVIDENCE.md](EVIDENCE.md), section 23).
 
 **Organisation seat.** A guardian's account can belong to an organisation: three officers, any two of whom must sign
@@ -297,7 +305,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    those circuits need one prover with the whole key (use mixed mode, whose choice of accounts needs a hook in the token). Only
    `Transfer` events are opened.
 9. **With the v0.8.0 registry, its admin can re-grant `manager`** unless it
-   renounces. On the reference instance it has not: the author's account that deployed it is admin and `manager` of the registry, and alone could put another key there for future transfers ([docs/THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). Our #983 registry prevents it, but it is our proposal ([offered on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
+   renounces. On the reference instance it has not: the author's account that deployed it is admin and `manager` of the registry, and alone could put another key there for future transfers; `npm run verify` warns about it ([docs/THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). Our #983 registry prevents it, but it is our proposal ([offered on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
    on Dec 15, 2026; draft pull request [#1066](https://github.com/OpenZeppelin/stellar-contracts/pull/1066) since Dec 22, 2026, not reviewed yet: a maintainer answered that the review waits for the holidays; [upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)).
 10. **The OpenZeppelin stack.** Its diff audit of v0.8.0 covers, per Remura's
    reading, only part of the confidential code; proofs use the non-ZK

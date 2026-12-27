@@ -340,7 +340,7 @@ export function codeLine(w: string, pins: readonly PinnedBuild[], file: string):
   if (!pin) return fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`);
   const which = pin.name ? ` (${pin.name}${pin.commit ? `, built from commit ${pin.commit.slice(0, 7)} of this repository` : ""})` : " (built from a commit of this repository)";
   if (pin.role === "gate" || pin.role === "bench")
-    return fail(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, which is ${pin.role === "gate" ? "the gate skeleton" : "a cost bench"} and not a build for a Warrant instance: it does not hold the protocol's checks`);
+    return fail(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, which is ${pin.role === "gate" ? "the gate skeleton" : "a cost bench"} and not a build for a Countersign instance: it does not hold the protocol's checks`);
   if (pin.supersededBy)
     return warn(`the instance runs wasm ${short(w)}${file}, the pinned build ${pin.name ?? short(w)}, ${supersededText(pin, pins)}`);
   if (file) return warn(`the instance runs wasm ${short(w)}${file}, a pinned build of deployments/warrant-wasm.json${which}: no ledger entry was read, so the code it runs now is not checked`);
@@ -820,7 +820,7 @@ export interface EvidenceResult {
 /** `token`: the pins the snapshot's token is judged with (tokenVerdict); left out, a named token is a SKIP. */
 export function evidenceChecks(s: Snapshot, e: Evidence, token?: TokenPins): EvidenceResult {
   const out: CheckLine[] = [];
-  if (e.kind !== "warrant-evidence" || e.version !== 1 || e.network !== "testnet") return { lines: [fail("not a Warrant evidence file (kind, version or network)")], verdict: "REJECTED" };
+  if (e.kind !== "warrant-evidence" || e.version !== 1 || e.network !== "testnet") return { lines: [fail("not a Countersign evidence file (kind, version or network)")], verdict: "REJECTED" };
   if (e.contract !== s.contract) return { lines: [fail(`evidence names contract ${short(e.contract)}, the snapshot is of ${short(s.contract)}`)], verdict: "REJECTED" };
   const wj: WarrantJson | undefined = s.warrants.find((x) => x.id === e.warrant);
   if (!wj) return { lines: [fail(`warrant ${e.warrant} does not exist`)], verdict: "REJECTED" };

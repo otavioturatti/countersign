@@ -18,7 +18,7 @@ import { REPO_ROOT } from "../src/infra.js";
 import { LiveReader } from "../src/live.js";
 import { liveDeps, parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { toJsonText } from "../src/snapshot.js";
-import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, scenario, type Scenario } from "./helpers.js";
+import { LEGAL, approveWith, evidence, passNotice, publish, publishTexts, quorumOnly, scenario, type Scenario } from "./helpers.js";
 
 // Every temporary folder a test makes is removed when the file ends.
 const made: string[] = [];
@@ -57,6 +57,7 @@ function deps(sc: Scenario | null, out: string[], extra: Partial<VerifyDeps> = {
       return { reader: sc.reader, info: sc.info };
     },
     sleep: async () => undefined,
+    registry: quorumOnly,
     ...extra,
   };
 }
@@ -100,7 +101,7 @@ test("--evidence on an instance that runs a superseded build: the verdict names 
   assert.match(text, new RegExp(`WARN .*${old.name}, superseded \\(the current build is ${current}\\)`), text);
   assert.ok(text.includes(`verdict: `) && text.includes(`(the instance runs a superseded build, ${old.name}; the current build is ${current}: the WARN above)`), text);
   // Verification of Dec 20 (round 2), R2: the summary does not call that warning misbehaviour the contract recorded.
-  assert.match(text, /\d+ warnings? \(misbehaviour or lateness the contract recorded, or a superseded build\)/, text);
+  assert.match(text, /\d+ warnings? \(misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key\)/, text);
   assert.equal(code, 0, text);
 });
 

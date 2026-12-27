@@ -22,6 +22,7 @@ import { sha256 } from "@noble/hashes/sha2";
 import { Keypair } from "@stellar/stellar-sdk";
 import {
   ContractError,
+  HandoffSigner,
   TESTNET,
   warrantVerification,
   withSealedDocument,
@@ -206,6 +207,8 @@ export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o:
   const now = await chain.now();
   const noticeAt = now + o.noticeIn;
   const expiresAt = now + o.expiresIn;
+  const items = o.items.map((i) => ({ txHash: toHex(i.event.txHash), eventIndex: i.event.eventIndex, rE: toHex(i.rE) }));
+  if (auth.keypair instanceof HandoffSigner) auth.keypair.carry({ scope: { items, salt: toHex(salt) }, order: { text: o.legalText, salt: toHex(legal.salt) } });
   const args = { scopeHash: sh, legalBasisHash: legalHash, envelope, noticeAt, expiresAt };
   const tx = checked ? await chain.openCheckedWarrant(auth.keypair, { ...args, points: blindedPoints(o.items, salt) }) : await chain.openWarrant(auth.keypair, { ...args, sunsetAt: null });
   return { id: tx.id, checked, tx, scopeHash: sh, legalHash, legalSalt: legal.salt, legalDocument: sealedDocument("legal-basis", auth, legal.boxes), noticeAt, expiresAt };
@@ -253,6 +256,7 @@ export async function requestExtension(chain: WarrantApi, auth: AuthorityIdentit
   if ((o.noticeIn === undefined) === (o.noticeAt === undefined)) throw new Error("give the new notice date either as a duration from now or as a date");
   const newNoticeAt = o.noticeAt ?? (await chain.now()) + o.noticeIn!;
   const order = sealOrderText(o.orderText, instanceOf(chain), auth.address, await orderRecipients(chain, auth));
+  if (auth.keypair instanceof HandoffSigner) auth.keypair.carry({ order: { text: o.orderText, salt: toHex(order.salt) } });
   const tx = await chain.requestExtension(auth.keypair, id, newNoticeAt, order.commitment);
   return { tx, newNoticeAt, orderHash: order.commitment, orderSalt: order.salt, orderDocument: sealedDocument("extension-order", auth, order.boxes) };
 }

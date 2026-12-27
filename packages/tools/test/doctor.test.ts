@@ -22,7 +22,7 @@ function facts(over: Partial<Facts> = {}): Facts {
     entries: [
       { name: "verifier instance", kind: "instance", id: "CAEY", live: true, left: 100 * day },
       { name: "verifier wasm", kind: "code", id: "f6ca", live: true, left: 100 * day, role: "verifier" },
-      { name: "Warrant wasm", kind: "code", id: "7b53", live: true, left: 100 * day, role: "warrant" },
+      { name: "Countersign wasm", kind: "code", id: "7b53", live: true, left: 100 * day, role: "warrant" },
     ],
     demo: { exists: false },
     ...over,
@@ -38,7 +38,7 @@ test("all healthy: every line ok, nothing to do", () => {
   assert.ok(has(p.lines, "ok", /Node 22\.14\.0/));
   assert.ok(has(p.lines, "ok", /testnet RPC/));
   assert.ok(has(p.lines, "ok", /Friendbot/));
-  assert.ok(has(p.lines, "ok", /Warrant wasm: live, about 100 days left/));
+  assert.ok(has(p.lines, "ok", /Countersign wasm: live, about 100 days left/));
 });
 
 test("old Node, a wrong network or no RPC fail with what to do", () => {
@@ -62,9 +62,9 @@ test("Friendbot down is a warning that points to the offline demo", () => {
 });
 
 test("an entry with less than 14 days left is renewed to 30 days", () => {
-  const p = plan(facts({ entries: [{ name: "Warrant wasm", kind: "code", id: "7b53", live: true, left: 3 * day, role: "warrant" }] }));
-  assert.ok(has(p.lines, "warn", /Warrant wasm: about 3 days left/));
-  assert.deepEqual(p.actions, [{ kind: "extend", names: ["Warrant wasm"], ids: [{ kind: "code", id: "7b53" }], to: 30 * day }]);
+  const p = plan(facts({ entries: [{ name: "Countersign wasm", kind: "code", id: "7b53", live: true, left: 3 * day, role: "warrant" }] }));
+  assert.ok(has(p.lines, "warn", /Countersign wasm: about 3 days left/));
+  assert.deepEqual(p.actions, [{ kind: "extend", names: ["Countersign wasm"], ids: [{ kind: "code", id: "7b53" }], to: 30 * day }]);
 });
 
 test("an archived or missing code entry is restored, else uploaded again", () => {
@@ -108,14 +108,14 @@ function run(argv: string[], f: Facts) {
   return doctor(argv, (l) => out.push(l), deps).then((code) => ({ code, out, signed, text: out.join("\n") }));
 }
 
-const lowTtl = () => facts({ entries: [{ name: "Warrant wasm", kind: "code", id: "7b53", live: true, left: 3 * day, role: "warrant" }] });
+const lowTtl = () => facts({ entries: [{ name: "Countersign wasm", kind: "code", id: "7b53", live: true, left: 3 * day, role: "warrant" }] });
 
 test("doctor without options only reads: nothing is signed, and it says how to repair", async () => {
   const r = await run([], lowTtl());
   assert.deepEqual(r.signed, []);
   assert.match(r.text, /read only/i);
   assert.match(r.text, /npm run doctor -- --fix/);
-  assert.match(r.text, /renew Warrant wasm/);
+  assert.match(r.text, /renew Countersign wasm/);
   assert.doesNotMatch(r.text, /renewing to/);
   assert.equal(r.code, 0);
 });
@@ -132,7 +132,7 @@ test("doctor --fix says what it will sign, and with which account, before signin
   const signAt = r.out.indexOf("<signing>");
   assert.ok(warnAt >= 0 && warnAt < signAt, r.text);
   assert.match(r.out[warnAt]!, /GISSUER/);
-  assert.match(r.text, /renew Warrant wasm to 30 days/);
+  assert.match(r.text, /renew Countersign wasm to 30 days/);
 });
 
 test("doctor --fix with nothing to repair signs nothing", async () => {

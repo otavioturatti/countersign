@@ -34,7 +34,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 
@@ -76,7 +76,7 @@ import { createCosigner, fileHandOff, runCosign } from "../../../cli/src/cosign.
 import { approveAndDeliver, dkgStep, guardianContext, runNext, type GuardianContext } from "../../../guardian/src/guardian.js";
 import { initIdentity, type Identity } from "../../../guardian/src/identity.js";
 import { REPO_ROOT, currentVerifier, demoDir, deployContract, deployVerifier, ensureWasm, verifierHealthy, wasmBytes } from "../infra.js";
-import { jointLiveChecks, jointRecordChecks, jointRecordPath, liveJointReader, type JointAccount, type JointRecord, type JointTx, type RefusedAttempt } from "../joint-record.js";
+import { keepSeparate, readJointRecord, jointLiveChecks, jointRecordChecks, jointRecordPath, liveJointReader, type JointAccount, type JointRecord, type JointTx, type RefusedAttempt } from "../joint-record.js";
 import { bold, checkLine, dim, xlm } from "../ui.js";
 import { runSeparate } from "./joint-separate.js";
 import { DEMO_PROFILE } from "./profile.js";
@@ -192,12 +192,14 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
   const bothParties: AuthorityIdentity = { ...requester, keypair: new JointSigner(requester.address, [requester.keypair, court]) };
 
   // ------------------------------------------------------------ 2. stack, instance, key ceremony
-  say(bold("\n2. A fresh token and Warrant instance, and the key ceremony"));
+  say(bold("\n2. A fresh token and Countersign instance, and the key ceremony"));
   const stack = await deployStack(issuer);
   const cards = homes.map((h) => parseCard(readFileSync(join(h, "card.txt"), "utf8")));
   const wasmSha256 = wasmBytes("warrant").sha256;
+  // Before anything is sent: --record rewrites the committed record, and this run does not play its separate part.
+  const complete = toReference ? keepSeparate(existsSync(jointRecordPath()) ? readJointRecord(jointRecordPath()) : null, wasmSha256) : (r: JointRecord) => r;
   const d = await deployWarrant(issuer, { wasmHash: wasmSha256, registry: stack.registry, auditorId: 0, cards, profile: DEMO_PROFILE, salt: randomBytes(32) });
-  await record(`Warrant deployed: ${d.contractId} (the pinned build ${wasmSha256.slice(0, 8)})`, d.tx.hash);
+  await record(`Countersign deployed: ${d.contractId} (the pinned build ${wasmSha256.slice(0, 8)})`, d.tx.hash);
   await grantManager(issuer, stack.registry, d.contractId);
   const file: InstanceFile = {
     network: "testnet",
@@ -273,8 +275,8 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
   const courtLines: string[] = [];
   let courtSigned: Promise<number> | undefined;
   const toFile = fileHandOff(handoff, () => {}, rpcServer(), 2000);
-  const signer = new HandoffSigner(requester.address, [requester.keypair], 1800, (tx, method) => {
-    const done = toFile(tx, method); // writes the file before it waits
+  const signer = new HandoffSigner(requester.address, [requester.keypair], 1800, (tx, method, sealed) => {
+    const done = toFile(tx, method, sealed); // writes the file before it waits
     say("  the requester signs and writes the transaction to a file; the court reads it, signs and sends:");
     courtSigned = runCosign([handoff, "--identity", courtHome, "--yes"], { say: (l) => courtLines.push(l), home: courtHome, instanceContract: d.contractId, readSigners: (a) => readAccountSigners(a), port: rpcServer(), confirm: null });
     return Promise.all([done, courtSigned]).then(([t]) => t);
@@ -320,7 +322,7 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
   for (const x of refused) if ((await rpcServer().getTransaction(x.hash)).status !== "NOT_FOUND") throw new Error(`${x.what}: the RPC knows transaction ${x.hash}`);
 
   // ------------------------------------------------------------ the record
-  const rec: JointRecord = {
+  const rec: JointRecord = complete({
     kind: "warrant-joint-run",
     version: 1,
     network: "testnet",
@@ -349,7 +351,7 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
       walletBalance: walletBalance.toString(),
     },
     transactions,
-  };
+  });
   const out = toReference ? jointRecordPath() : join(demoDir(), "joint", "joint-testnet.json");
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${JSON.stringify(rec, null, 2)}\n`);

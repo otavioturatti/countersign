@@ -459,7 +459,7 @@ export async function measure(say: (s: string) => void): Promise<Record<string, 
   const upRes = up.transactionData.build().resources();
   const upTx = TransactionBuilder.cloneFrom(unsigned(MAINNET, Operation.uploadContractWasm({ wasm: wasm.bytes })), { fee: "100", sorobanData: up.transactionData.build() }).build();
   const upNonRef = nonRefundableFee({ instructions: upRes.instructions(), diskReadEntries: 0, writeEntries: upRes.footprint().readWrite().length, diskReadBytes: upRes.diskReadBytes(), writeBytes: upRes.writeBytes(), txSize: upTx.toEnvelope().toXDR().length + 72 }, m.params);
-  say(`mainnet: uploading the Warrant wasm (${wasm.bytes.length} bytes, sha256 ${wasm.sha256.slice(0, 8)}) simulates at ${up.minResourceFee} stroops`);
+  say(`mainnet: uploading the Countersign wasm (${wasm.bytes.length} bytes, sha256 ${wasm.sha256.slice(0, 8)}) simulates at ${up.minResourceFee} stroops`);
 
   // The same code entry on both networks: the v0.8.0 token wasm, extended toward the maximum TTL; and the Warrant wasm on the testnet.
   const tokenHash = wasmBytes("token").sha256;
@@ -497,7 +497,7 @@ export async function measure(say: (s: string) => void): Promise<Record<string, 
   const exact = costs.filter((c) => c.rentReproduced).length;
   const available = costs.filter((c) => c.feeCharged !== null).length;
   const billed = [...sizes].map(([h, s]) => `${h.slice(0, 8)} as ${s}`).join(", ") || "none solved";
-  say(`testnet: ${costs.length} transactions, ${available} available from the RPC, rent reproduced to the stroop for ${exact}; Warrant code entries billed: ${billed}`);
+  say(`testnet: ${costs.length} transactions, ${available} available from the RPC, rent reproduced to the stroop for ${exact}; Countersign code entries billed: ${billed}`);
 
   // What a simulation asks for and what the network charged: the refundable part (rent and events) is asked with a margin and the rest refunded.
   const margins: number[] = [];

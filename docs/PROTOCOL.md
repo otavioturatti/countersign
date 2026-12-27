@@ -1404,6 +1404,9 @@ package are those of an ordinary warrant.
   with no transfer behind them included, and fails on any difference. It then
   makes its parts over the points it computed, never over bytes an RPC gave
   it.
+- *The other party of a joint authority account*: `npm run cosign` recomputes
+  the points from the scope its file carries and refuses to sign a call whose
+  points are others.
 - *Anyone*, after the notice date: `reveal_scope` makes the salt public,
   `npm run verify` recomputes the eight points and every part, and
   `challenge_point` has the contract recompute one. A false point is recorded

@@ -176,7 +176,7 @@ What Countersign defends against and what it does not. The cryptography is in
 | The text of a court order tips off the target before the notice date (it names the case and often the person) | The text is sealed to each guardian (X25519 boxes bound to the instance, the authority, the commitment and the recipient); on chain and in the public instance file there are only a salted commitment and the sealed copies; for an approved warrant it becomes public with its salt at the notice date (`npm run authority -- publish <id> --record`; still sealed by then is a warning), and `npm run verify`, the report and the page check it against the commitment. The text of a warrant never approved stays sealed after the notice date too, a normal state (`--unapproved` publishes it on purpose). A guardian's `review` refuses to approve when its copy is missing, does not open or does not match, and flags a text in the clear that opens the commitment before the notice date (an entry that does not open it is set aside with a note) | Built. Run on testnet (`testnet-guide-cycle-tipoff.json`): the texts read from files (`--legal-file`, `--order-file`), the sealed copies, each guardian's review of its own copy, the refusal (review and approve) of a copy sealed for another guardian and of the text leaked with its real salt, an entry that does not open its commitment set aside with a note, the publication at the notice date, the refused warrant's text kept sealed after its notice date (`--unapproved` tried on a copy of the instance file) and `npm run verify`'s checks. Unit tests only: the warnings for an authorized order left unpublished, and an extension of a warrant never approved | Section "Tipping off" below: a guardian must read the order, so a dishonest guardian can still warn the target |
 | A guardian warns the target of a warrant it reviewed | Nothing cryptographic: the guardian must read the order and the scope to review them | Inherent | Section "Tipping off" below |
 | Two guardians collude outside the contract | Nothing on chain can see it | Inherent | Section "Collusion" below |
-| The registry admin re-grants `manager` and rotates the key | `npm run verify` fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
+| The registry admin re-grants `manager` and rotates the key | `npm run verify` warns, before it happens, of each account that could do it; it fails on a registry key that is not the group key, and `npm run verify -- --watch` reports the change when it happens | v0.8.0 registry limit | Section "Registry admin" below |
 | The registry manager swaps the auditor key (#983) | `Bound` mode: the fixed registry binds the id to the Countersign contract and accepts a key only with a proof of possession, which the quorum produces without forming `k` | Built, run on testnet (`npm run demo:pop`, and three guardian processes with `npm run guardian`) | The fix is not in an OpenZeppelin release |
 | A nonce reused in the proof of possession leaks a share | The contract refuses any nonce point it has seen before in the epoch; the guardian command writes each response, with the session and signer set it answers, into the nonce file and erases the nonces in the same atomic write before the response goes out, so a nonce pair answers one challenge, also across runs and whatever the RPC shows (audit of Dec 18, K3) | Built, tested | The signer must keep nonces secret; each nonce hashes 32 fresh random bytes with the share (RFC 9591, section 4.1), so a weak random generator alone does not repeat or expose one |
 | A signer steers the group commitment of the proof of possession (the last to commit, or many sessions at once: Drijvers et al., ROS) | Binding factors of RFC 9591, section 4.4, full size, over `K`, the message and every commitment; one session at a time | Built, run on testnet (`warrant-rfc9591`) | The challenge is the registry's, not RFC 9591's `H2`, and no proof covers that change; instances of `warrant-phase3` and `warrant-phase4` keep 128-bit binding factors (`docs/PROTOCOL.md`, section 9) |
@@ -381,6 +381,9 @@ quorum key.
 the author's (`GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5`), is the admin of its registry and one of the
 17 members of the `manager` role; the instance is another, and the other 15 are contracts. So that account alone
 can put another key on auditor id 21 and read the transfers made from then on. It cannot open the ones already made.
+`npm run verify`, when it checks the setup live, reads the registry's code, admin and managers and warns when anyone but the quorum's
+contract can replace the key. Here it names that account, and says that the 15 contracts cannot: each runs one of our
+builds, which writes only its own auditor id. A warning is not a failure: the command still exits 0. A recorded snapshot does not hold these roles.
 
 Our fix for OpenZeppelin #983 removes this in `Bound` mode: the manager binds
 the id to the Countersign contract once (`bind_auditor`), after which only that
@@ -410,7 +413,7 @@ every proof of knowledge, `K` as the sum of the dealers' commitments, each
 `K_i`, each delivery proof against the revealed scope. Everything else they
 read from the contract's storage through one RPC, the public testnet RPC
 (`https://soroban-testnet.stellar.org`, the page and the command alike):
-votes, deliveries, violations, the group key, the registry's key, the events,
+votes, deliveries, violations, the group key, the registry's key, its admin and managers (the command only), the events,
 the hash of the wasm, and the time of the latest ledger. An RPC that answers
 with a whole, coherent and false instance passes the recomputation, which only
 shows that the data agree with each other. This version has no option to read
@@ -554,9 +557,16 @@ and accepted for this version:
   signatures its high threshold asks for.
   - A lone signature is refused (`txBadAuth`) before entering a ledger, so the
     chain keeps no trace of the attempt, only the signers and thresholds.
-  - The court signs a scope it sees only as a hash: it must get the order and
-    the list of transfers from the requester by another channel. The key that
-    opens the deliveries is the authority's, not split between the two.
+  - What the court signs holds only hashes, so the hand-off file also carries
+    the transfers and the order with their salts. Before signing, `cosign`
+    recomputes the scope hash and the order's hash from the file, shows both,
+    and refuses a mismatch or a file without them. It does not ask the network
+    about the transfers: the account and period of a request are the order's
+    own words, which the guardians check and `cosign` does not.
+  - The hand-off file reveals the sealed scope and the order: keep it private
+    until the notice date. It holds no secret key.
+  - The key that opens the deliveries is the authority's, not split between
+    the two.
   - Officers authorize what the seat sends, but one computer holds the seat's
     whole key share, and whoever controls it can use the share outside the
     contract.
@@ -573,14 +583,22 @@ and accepted for this version:
     holding only its own key, passing a file between them. Both processes ran
     on one computer; the commands are made for two. Two real computers were
     not tried, and `cosign` ran with `--yes`, so the question it asks a person
-    was not exercised ([EVIDENCE.md](EVIDENCE.md), section 23).
+    was not exercised. That run came before `cosign` recomputed the hashes
+    ([EVIDENCE.md](EVIDENCE.md), section 23).
 - **What a complete request means.** `COMPLETE` says that the warrants of a
   request by account and period name exactly the confidential transfers the
   network shows for one account, in one token, in that period. It says nothing
   about other accounts or tokens of the same person, or whether the order is
   just: guardians still approve by judgment.
-  - The guardian's review reads only the RPC (about 7 days) and trusts it. For
-    what it cannot read, a part not open yet, or a transfer made through a
+  - The guardian's review reads the RPC (about 7 days) and trusts it. With
+    `--history`, `review` and `approve` read a period the RPC no longer covers
+    from two SDF history archives that must agree, up to about a day, and trust
+    them: nothing checks them against the validators' signatures. The authority's
+    command reads only the RPC, so a request that was already older when it was
+    made is opened with `--partial` and stays `CANNOT TELL`. And each transfer's
+    own event must still be readable, from the RPC or the token's archive, or
+    the review fails. No recorded run used `--history` here.
+  - For what it cannot read, a part not open yet, or a transfer made through a
     spender, it says `CANNOT TELL`. That is a note, not a failed check: it does
     not block the approval. A transfer missing or extra does.
   - `npm run verify` can read older periods from the SDF's history archives,

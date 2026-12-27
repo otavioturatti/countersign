@@ -121,7 +121,7 @@ test("a folder under a passphrase at a terminal: the passphrase is asked (a wron
   const io = terminal(["a wrong passphrase", "the right passphrase"]);
   const v = await openKeystore(home, "en", "status", io, ctx);
   assert.equal(v!.backend, "passphrase");
-  assert.deepEqual(io.asked, ["Warrant passphrase (not shown):", "Warrant passphrase (not shown):"]);
+  assert.deepEqual(io.asked, ["Countersign passphrase (not shown):", "Countersign passphrase (not shown):"]);
   assert.deepEqual(io.shown, ["Wrong passphrase."]);
   closeVaults();
   await assert.rejects(openKeystore(home, "en", "status", terminal(["x1234567", "x1234567", "x1234567"]), ctx), /does not open with this passphrase/);

@@ -10,7 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import type { RawRpc } from "@warrant/chain";
+import { Account, Asset, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
+import { TESTNET, type RawRpc } from "@warrant/chain";
 
 import { parseAttacksArgs } from "../../guardian/test/e2e/attacks.js";
 import { CHECKED_REFUSALS } from "../src/attacks/checked-plan.js";
@@ -19,6 +20,7 @@ import { ATTACKS_RECORD, DEPLOY, attackTransactions, chainChecks, decodeCall, lo
 import { liveCodeLines, recordedCodeLine } from "../src/facts.js";
 import { REPO_ROOT } from "../src/infra.js";
 import { jointRecordPath, readJointRecord } from "../src/joint-record.js";
+import { quorumOnly } from "./helpers.js";
 import { INCOMPLETE, parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 
 const record = loadAttackRecord();
@@ -139,7 +141,7 @@ test("attacks on the testnet: once the RPC forgot the ledgers nothing passes on 
       asked += 1;
       throw new Error("no network in a test");
     };
-    const code = await runVerify(parseVerifyArgs(["--attacks", path, ...(history ? ["--history"] : [])]), { out: (l: string) => out.push(l), raw, historyFetch, code: async () => record.wasmSha256 } as unknown as VerifyDeps);
+    const code = await runVerify(parseVerifyArgs(["--attacks", path, ...(history ? ["--history"] : [])]), { out: (l: string) => out.push(l), raw, historyFetch, registry: quorumOnly, code: async () => record.wasmSha256 } as unknown as VerifyDeps);
     return { code, asked, text: out.join("\n") };
   };
   // Neither the RPC nor the archives answer: nothing passes, the run is incomplete.
@@ -192,4 +194,73 @@ test("attacks: arguments of npm run attacks and of verify --attacks", () => {
   assert.throws(() => parseVerifyArgs(["--attacks", "--reference"]), /run it alone/);
   assert.equal(parseVerifyArgs(["--attacks", "--history"]).history, true);
   assert.throws(() => parseVerifyArgs(["--attacks", "--history", "--setup"]), /run it alone/);
+});
+
+test("attacks: each claim of the record, changed alone, is refused", () => {
+  const id = record.attacks[2]!.id;
+  const other = record.registry;
+  const unsigned = (envelope: string) => {
+    const tx = TransactionBuilder.fromXDR(envelope, TESTNET.passphrase);
+    tx.signatures.length = 0;
+    return tx.toXDR();
+  };
+  const cases: [string, (r: AttackRecord) => void, RegExp][] = [
+    ["signature", (r) => (r.attacks[2]!.envelope = unsigned(r.attacks[2]!.envelope)), /outsider-votes: its envelope is not signed by its source/],
+    ["function of an honest step", (r) => (r.honest.at(-1)!.function = "nothing"), /honest step .*it calls \w+, not nothing/],
+    ["result", (r) => (r.attacks[2]!.result = "txSuccess"), /outsider-votes: its result is .*, not txSuccess/],
+    ["link", (r) => (r.attacks[2]!.link = r.attacks[3]!.link), /outsider-votes: its link is for another/],
+    ["an attack nobody planned", (r) => void r.attacks.push({ ...r.attacks[2]!, id: "made-up" }), /unknown: made-up/],
+    ["one transaction twice", (r) => void r.honest.push(structuredClone(r.honest[0]!)), /names one transaction twice/],
+    ["contract", (r) => (r.attacks[2]!.contract = other), /outsider-votes: its description/],
+    ["role", (r) => (r.attacks[2]!.attacker.role = "x" as never), /outsider-votes: its description/],
+    ["address", (r) => (r.attacks[2]!.attacker.address = Keypair.random().publicKey()), /outsider-votes: its description/],
+    ["expected name", (r) => (r.attacks[2]!.expected.name = "Suspended"), /outsider-votes: it expects Suspended/],
+    ["expected code", (r) => (r.attacks[2]!.expected.code = 22), /outsider-votes: it expects .*22/],
+    ["error text", (r) => (r.attacks[2]!.onChain.error = "Error(Contract, #2)"), /outsider-votes: its diagnostic events say/],
+  ];
+  assert.equal(id, "outsider-votes");
+  for (const [name, change, why] of cases) assert.match(after(change), why, name);
+  const honestLine = (r: AttackRecord) => recordChecks(r).filter((l) => l.verdict === "ok" && /^honest path/.test(l.text)).length;
+  assert.equal(honestLine(record), 1);
+  const one = structuredClone(record);
+  one.honest[1]!.link = "x";
+  assert.equal(honestLine(one), 0, "one bad honest step: the line that vouches for all of them is gone");
+  assert.equal(honestLine({ ...record, honest: [] }), 0);
+});
+
+test("attacks: an envelope that is not one contract call has no call to read, and a file that is not a record is refused", () => {
+  const k = Keypair.random();
+  const tx = (...ops: ReturnType<typeof Operation.payment>[]) => {
+    const b = new TransactionBuilder(new Account(k.publicKey(), "1"), { fee: "100", networkPassphrase: TESTNET.passphrase });
+    for (const o of ops) b.addOperation(o);
+    return b.setTimeout(0).build().toXDR();
+  };
+  const pay = Operation.payment({ destination: k.publicKey(), asset: Asset.native(), amount: "1" });
+  assert.throws(() => decodeCall(tx(pay)), /the operation is payment/);
+  assert.throws(() => decodeCall(tx(pay, pay)), /not a single operation/);
+  const dir = mkdtempSync(join(tmpdir(), "warrant-attacks-test-"));
+  try {
+    for (const over of [{ version: 2 }, { network: "public" }, { attacks: {} }, { honest: {} }]) {
+      writeFileSync(join(dir, "r.json"), JSON.stringify({ ...record, ...over }));
+      assert.throws(() => loadAttackRecord(join(dir, "r.json")), /is not a record of npm run attacks/, JSON.stringify(over));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("attacks on the testnet: another ledger, an RPC that does not say how far it reaches, and an honest step that differs", async () => {
+  const [attack, honest] = [record.attacks[2]!.hash, record.honest[1]!.hash];
+  const run = async (hash: string, patch: Record<string, unknown>) => chainChecks(record, rpcOf((h, a) => (h === hash ? { ...a, ...patch } : a)));
+  assert.match((await run(attack, { ledger: 5 })).lines[2]!.text, /it is in ledger 5/);
+  assert.equal((await run(attack, { ledger: 5 })).lines[2]!.verdict, "fail");
+  const silent = await run(attack, { status: "NOT_FOUND", oldestLedger: undefined });
+  assert.deepEqual([silent.lines[2]!.verdict, silent.gone], ["info", [attack]]);
+  const bad = (await run(honest, { status: "FAILED" })).lines;
+  assert.ok(bad.some((l) => l.verdict === "fail" && /^honest step/.test(l.text)));
+  assert.ok(bad.some((l) => l.verdict === "ok" && l.text.includes(`${record.honest.length - 1} of ${record.honest.length} transactions succeeded`)));
+  const old = (await run(honest, { status: "NOT_FOUND", oldestLedger: 99_999_999 })).lines;
+  assert.ok(old.some((l) => l.verdict === "info" && /ledgers of 1 of/.test(l.text)));
+  const none = (await chainChecks(record, rpcOf(() => ({ status: "NOT_FOUND", oldestLedger: 99_999_999 })))).lines;
+  assert.ok(!none.some((l) => /succeeded on testnet/.test(l.text)));
 });

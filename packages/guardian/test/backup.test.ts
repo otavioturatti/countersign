@@ -121,7 +121,7 @@ test("backup refuses to overwrite a file; restore refuses a wrong passphrase, an
   writeFileSync(evil, JSON.stringify({ warrantBackup: 1, createdAt: "x", address: "G", files: 2, sealed }));
   assert.throws(() => importBackup(join(dir(), ".warrant"), evil, PASS), /^Error: restore: .+evil\.json holds an entry this version does not restore: \.\.\/outside\.json$/);
   writeFileSync(evil, "{}");
-  assert.throws(() => importBackup(join(dir(), ".warrant"), evil, PASS), /^Error: restore: .+evil\.json is not a Warrant backup$/);
+  assert.throws(() => importBackup(join(dir(), ".warrant"), evil, PASS), /^Error: restore: .+evil\.json is not a Countersign backup$/);
 });
 
 test("restore over the same identity keeps the files this computer already has (a newer share is never replaced by an older one)", async () => {

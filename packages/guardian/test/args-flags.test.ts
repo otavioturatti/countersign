@@ -22,6 +22,17 @@ test("args: --no-allow-key-change and --allow-key-change=false through npm do no
   assert.deepEqual(parseArgs(["reshare", "3", "--allow-key-change"]), { command: "reshare", id: 3, allowKeyChange: true });
 });
 
+test("args: --history on review and approve, written after -- or kept by npm, and refused with a value or elsewhere", () => {
+  assert.deepEqual(parseArgs(["review", "3"]), { command: "review", id: 3 });
+  assert.deepEqual(parseArgs(["review", "3", "--history"]), { command: "review", id: 3, history: true });
+  assert.deepEqual(parseArgs(["review", "3"], { npm_config_history: "true" }), { command: "review", id: 3, history: true });
+  assert.deepEqual(parseArgs(["review", "3"], { npm_config_history: "" }), { command: "review", id: 3 });
+  const approve = parseArgs(["approve", "3", "--history", "--confirm", "0123abcd"]);
+  assert.deepEqual([approve.command, (approve as { history?: true }).history, (approve as { confirm?: string }).confirm], ["approve", true, "0123abcd"]);
+  assert.throws(() => parseArgs(["review", "3", "--history=no"]), /--history takes no value/);
+  assert.throws(() => parseArgs(["reject", "3", "--history"]), /unknown option --history/);
+});
+
 test("args: --allow-key-change with any other value is refused, not read as yes (verification 20/12, V5)", () => {
   assert.throws(() => parseArgs(["reshare", "3"], { npm_config_allow_key_change: "yes" }), /--allow-key-change takes no value/);
   assert.throws(() => parseArgs(["reshare", "3", "--allow-key-change=false"]), /--allow-key-change takes no value/);

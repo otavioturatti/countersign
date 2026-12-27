@@ -19,7 +19,7 @@ import { REPO_ROOT } from "./infra.js";
 import { bold, checkLine, dim, stdout, type Sink } from "./ui.js";
 
 export interface RecordedProof {
-  /** The comment: https://github.com/otavioturatti/warrant/issues/<n>#issuecomment-<id> */
+  /** The comment: https://github.com/otavioturatti/countersign/issues/<n>#issuecomment-<id>, or the same under the repository's first name, warrant. */
   url: string;
   text: string;
 }
@@ -31,11 +31,11 @@ export interface Comment {
 
 export type ReadComment = (id: string) => Promise<Comment>;
 
-const COMMENT = /^https:\/\/github\.com\/otavioturatti\/warrant\/issues\/\d+#issuecomment-(\d+)$/;
+const COMMENT = /^https:\/\/github\.com\/otavioturatti\/(?:countersign|warrant)\/issues\/\d+#issuecomment-(\d+)$/;
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 export const readGithubComment: ReadComment = async (id) => {
-  const r = await fetch(`https://api.github.com/repos/otavioturatti/warrant/issues/comments/${id}`, {
+  const r = await fetch(`https://api.github.com/repos/otavioturatti/countersign/issues/comments/${id}`, {
     headers: { accept: "application/vnd.github+json", "user-agent": "warrant-guardian-proofs" },
     signal: AbortSignal.timeout(15_000),
   });

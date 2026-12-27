@@ -7,7 +7,11 @@
  *                     [--show] [--yes]
  *
  * The file comes from `npm run authority -- <command> --handoff <file>`. What
- * is shown is read from the transaction inside it, never from its note.
+ * is shown is read from the transaction inside it, never from its note. A new
+ * warrant and an extension commit to their transfers and order by hash: the
+ * file carries both with their salts, the hashes are recomputed here
+ * (committedLines), and a file whose list or order is not what the call
+ * commits to, or that carries none, is not signed.
  */
 
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -25,16 +29,22 @@ import {
   instancePath,
   loadInstance,
   parseCosignFile,
+  parseCosignSealed,
   readAccountSigners,
   rpcServer,
   signedBy,
   submitCosigned,
   waitForCosigned,
   type AccountSigners,
+  type CosignCall,
+  type CosignSealed,
   type HandOff,
   type TxPort,
 } from "@warrant/chain";
 
+import { MAX_ITEMS, fromHex, publishedOrderMatches, scopeHash, statementIn, toHex, utcText, wrongPoints } from "@warrant/core";
+
+import { terminalText } from "../../guardian/src/ui.js";
 import { one, parseCommandLine } from "./args.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 
@@ -48,19 +58,86 @@ export const HANDOFF_LIMITS = `Limits of a hand-off:
   - For open, the notice and expiry dates are fixed when the file is made: choose them
     longer than the hand-off.`;
 
-const HELP = `Warrant co-signing (testnet only): the other signature of a joint account
+const HELP = `Countersign co-signing (testnet only): the other signature of a joint account
   npm run cosign -- init [--identity <folder>]
                         make this party's key, in <folder>/cosigner.json (default: WARRANT_HOME or
                         ~/.warrant, mode 600), and print its public half. The key needs no funded account
   npm run cosign -- <file> [--identity <folder or JSON file with stellarSecret>] [--show] [--yes]
                         show what the transaction does, ask, add this signature and send it;
                         --show stops before signing, --yes answers the question
-The file holds no secret key. With more signatures still needed, it is updated for the next party.
-A warrant's transfers and order are sealed: open_warrant shows only their hashes, the dates and the
-account. Get the order and the list of transfers from the requester by another channel before signing.
+With more signatures still needed, the file is updated for the next party. It holds no secret key.
+A call that opens a warrant or asks for an extension holds only the hashes of its transfers and of
+its order: the file carries both with their salts, this command recomputes the hashes, shows the
+transfers and the order, and refuses to sign when they are not what the call commits to or when the
+file does not carry them. They are sealed on chain until the notice date: send the file by a
+private channel, and delete it afterwards. The account and the period of a request are what its
+order says: the guardians hold them against the network, this command does not.
 ${HANDOFF_LIMITS}`;
 
 type Say = (line: string) => void;
+
+/**
+ * What a call that commits by hash does, in words: its transfers and its
+ * order, recomputed from what the file carries. Throws when they are not what
+ * the call commits to; null when the file does not carry them; no lines for a
+ * call that hides nothing.
+ */
+export function committedLines(call: CosignCall, sealed: CosignSealed | null): string[] | null {
+  const checked = call.method === "open_checked_warrant";
+  const opens = checked || call.method === "open_warrant";
+  if (!opens && call.method !== "request_extension") return [];
+  if (!sealed || (opens && !sealed.scope)) return null;
+  const [text, salt] = [sealed.order.text, fromHex(sealed.order.salt)];
+  const order = (hash: string, name: string) => {
+    if (!publishedOrderMatches(fromHex(hash), text, salt)) throw new Error(`the order text in this file is NOT the one the call commits to (${name}): do not sign it, and ask the requester why`);
+    return ["order     (its salted hash is the call's)", ...terminalText(text).split("\n").map((l) => `  | ${l}`)];
+  };
+  if (!opens) {
+    const [id, noticeAt, hash] = call.args as [string, string, string];
+    return [`YOU SIGN  a request to move the notice date of warrant ${id} to ${utcText(Number(noticeAt))}`, ...order(hash, "order_hash")];
+  }
+  const [, scope, legal] = call.args as [string, string, string];
+  const [noticeAt, expiresAt] = call.args.slice(-2) as [string, string];
+  const items = sealed.scope!.items;
+  const scopeItems = items.map((i) => ({ event: { txHash: fromHex(i.txHash), eventIndex: i.eventIndex }, rE: fromHex(i.rE) }));
+  const scopeSalt = fromHex(sealed.scope!.salt);
+  if (toHex(scopeHash(scopeItems, scopeSalt)) !== scope) {
+    throw new Error("the transfers in this file do NOT hash to the scope_hash of the call: the warrant would open something else. Do not sign it, and ask the requester why");
+  }
+  if (checked) {
+    // The points the guardians' parts are made on: a false one would open something the list does not name.
+    const points = call.args[4]!.slice(1, -1).split(", ").map((x) => fromHex(x));
+    const wrong = wrongPoints(scopeItems, scopeSalt, points);
+    if (wrong.length > 0) throw new Error(`blinded ${wrong.length === 1 ? "point" : "points"} ${wrong.join(", ")} of the call ${wrong.length === 1 ? "is" : "are"} NOT what these transfers give: the warrant would open something else. Do not sign it, and ask the requester why`);
+  }
+  const orderLines = order(legal, "legal_basis_hash");
+  const many = `${items.length} ${items.length === 1 ? "transfer" : "transfers"}`;
+  const out = [`YOU SIGN  a warrant to open ${many} (recomputed here: the list below is what the call commits to)`];
+  let found: ReturnType<typeof statementIn>;
+  try {
+    found = statementIn(text);
+  } catch (err) {
+    throw new Error(`the order carries a request by account and period that cannot be read (${errorMessage(err)}): do not sign it`);
+  }
+  if (found) {
+    const s = found.statement;
+    if (s.contract !== call.contract) throw new Error(`the order's request is about another instance (${s.contract}): do not sign it`);
+    const part = s.parts.indexOf(scope) + 1;
+    if (part === 0) throw new Error("the order's request does not list this warrant among its parts: do not sign it");
+    const expected = Math.min(MAX_ITEMS, s.transfers - MAX_ITEMS * (part - 1));
+    if (items.length !== expected) throw new Error(`the order's request says ${s.transfers} transfers in all, so this part would name ${expected}, and it names ${items.length}: do not sign it`);
+    out.push(
+      `request   every transfer of account ${s.account}`,
+      `  from ${utcText(s.from)} until ${utcText(s.to)} (not included), token ${s.token}`,
+      `  part ${part} of ${s.parts.length}, ${s.transfers} transfers in all${s.wholePeriod ? "" : "; the requester did NOT read the whole period"}`,
+      "  these are the order's words: that the transfers are of this account and period is not checked here",
+    );
+  } else out.push("request   for no account or period: the order names them one by one");
+  out.push("transfers", ...items.map((i, k) => `  ${k + 1}. ${i.txHash}, event ${i.eventIndex}\n     ${explorerTx(i.txHash)}`));
+  if (checked) out.push(`blinded points  the ${MAX_ITEMS} of the call are the ones of these transfers, recomputed here`);
+  out.push(...orderLines, `notice date  ${utcText(Number(noticeAt))}: from then on anyone can see the transfers and the order`, `expires      ${utcText(Number(expiresAt))}: no vote and no delivery after it`);
+  return out;
+}
 
 interface CosignerFile {
   version: 1;
@@ -96,11 +173,12 @@ export function handoffPath(path: string, n: number): string {
 /** The first party's side: writes the signed transaction to `path`, says what to do with it, and waits until it is in a ledger. */
 export function fileHandOff(path: string, say: Say, port: Pick<TxPort, "getTransaction"> = rpcServer(), pollMs?: number): HandOff {
   let n = 0;
-  return async (tx, method) => {
+  return async (tx, method, sealed) => {
     const file = handoffPath(path, (n += 1));
-    writeFileSync(file, cosignFileText(tx, `${method}: signed by one party, waiting for the other`));
+    writeFileSync(file, cosignFileText(tx, `${method}: signed by one party, waiting for the other`, sealed), { mode: 0o600 });
     say(`${method}: signed here and written to ${file}, not sent. Send the file to the other party, who runs:`);
     say(`  npm run cosign -- ${file} --identity <their folder>`);
+    if (sealed) say("  it shows the order and what it opens, sealed on chain until the notice date: use a private channel, and delete it afterwards");
     say(`  waiting for it until ${new Date(Number(tx.timeBounds!.maxTime) * 1000).toISOString()}; keep this command running, it finishes the work afterwards`);
     return waitForCosigned(tx, port, pollMs);
   };
@@ -133,8 +211,11 @@ export async function runCosign(argv: string[], d: CosignDeps): Promise<number> 
   }
   const file = p.command;
   if (!existsSync(file)) throw new Error(`no file ${file} (npm run cosign -- --help)`);
-  const tx = parseCosignFile(readFileSync(file, "utf8"));
+  const content = readFileSync(file, "utf8");
+  const tx = parseCosignFile(content);
+  const sealed = parseCosignSealed(content);
   const call = describeCall(tx);
+  const committed = committedLines(call, sealed);
   const a = await d.readSigners(call.account);
   const have = signedBy(tx, a);
   d.say(`account   ${call.account}`);
@@ -143,7 +224,10 @@ export async function runCosign(argv: string[], d: CosignDeps): Promise<number> 
   d.say(`call      ${call.method}(${call.args.map((x) => (x.length > 130 ? `${x.slice(0, 64)}... (${x.length} characters)` : x)).join(", ")})`);
   d.say(`valid     until ${new Date(call.expiresAt * 1000).toISOString()}`);
   d.say(`signed    by ${have.keys.join(", ") || "nobody the account knows"}: weight ${have.weight} of ${a.thresholds.medium}`);
+  const blind = `this file does not carry the transfers and the order that ${call.method} commits to, only their hashes`;
+  for (const l of committed ?? [`  WARNING: ${blind}`]) d.say(l);
   if (p.opts.show) return 0;
+  if (committed === null) throw new Error(`${blind}: nothing was signed. Ask the requester for a new file, made by this version`);
   if (Date.now() / 1000 > call.expiresAt) throw new Error("its time bound passed: ask for a new file");
   const key = loadKey(identity);
   if (!p.opts.yes) {
@@ -155,7 +239,7 @@ export async function runCosign(argv: string[], d: CosignDeps): Promise<number> 
   }
   const r = addSignature(tx, key, a);
   if (!r.ready) {
-    writeFileSync(file, cosignFileText(tx, `${call.method}: more signatures needed`));
+    writeFileSync(file, cosignFileText(tx, `${call.method}: more signatures needed`, sealed ?? undefined), { mode: 0o600 });
     d.say(`signed; weight ${r.have} of ${r.needed}: ${file} was updated for the next party, nothing was sent`);
     return 0;
   }

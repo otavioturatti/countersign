@@ -90,9 +90,9 @@ export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
   const demoGone = f.demo.exists && f.demo.contract !== undefined && (!f.demo.contractLive || !f.demo.tokenLive);
   if (demoGone) {
     const why = "the testnet was reset or the demo expired";
-    lines.push({ verdict: "warn", text: `the demo's contracts are gone (${f.demo.contractLive ? "" : `Warrant ${f.demo.contract}`}${!f.demo.contractLive && !f.demo.tokenLive ? ", " : ""}${f.demo.tokenLive ? "" : `token ${f.demo.token}`}): ${why}; npm run doctor -- --fix deploys a new demo (about 6 minutes)` });
+    lines.push({ verdict: "warn", text: `the demo's contracts are gone (${f.demo.contractLive ? "" : `Countersign ${f.demo.contract}`}${!f.demo.contractLive && !f.demo.tokenLive ? ", " : ""}${f.demo.tokenLive ? "" : `token ${f.demo.token}`}): ${why}; npm run doctor -- --fix deploys a new demo (about 6 minutes)` });
     actions.push({ kind: "redeploy-demo", why });
-  } else if (f.demo.exists && f.demo.contract) lines.push({ verdict: "ok", text: `demo contracts are live (Warrant ${f.demo.contract}, token ${f.demo.token})` });
+  } else if (f.demo.exists && f.demo.contract) lines.push({ verdict: "ok", text: `demo contracts are live (Countersign ${f.demo.contract}, token ${f.demo.token})` });
 
   const low: EntryFact[] = [];
   for (const e of f.entries) {
@@ -143,25 +143,25 @@ async function probe(dir: string): Promise<Facts> {
     { name: "verifier wasm", kind: "code", id: wasmBytes("verifier").sha256, live: false, left: null, role: "verifier" },
     { name: "auditor registry wasm", kind: "code", id: wasmBytes("registry").sha256, live: false, left: null, role: "registry" },
     { name: "token wasm", kind: "code", id: wasmBytes("token").sha256, live: false, left: null, role: "token" },
-    { name: "Warrant wasm", kind: "code", id: wasmBytes("warrant").sha256, live: false, left: null, role: "warrant" },
+    { name: "Countersign wasm", kind: "code", id: wasmBytes("warrant").sha256, live: false, left: null, role: "warrant" },
   ];
   const statePath = join(dir, "state.json");
   if (existsSync(statePath)) {
     const st = JSON.parse(readFileSync(statePath, "utf8")) as DemoState;
     if (st.contract && st.token) {
       facts.demo = { exists: true, contract: st.contract, token: st.token };
-      want.push({ name: "demo Warrant instance", kind: "instance", id: st.contract, live: false, left: null });
+      want.push({ name: "demo Countersign instance", kind: "instance", id: st.contract, live: false, left: null });
       want.push({ name: "demo token instance", kind: "instance", id: st.token, live: false, left: null });
       if (st.registry) want.push({ name: "demo registry instance", kind: "instance", id: st.registry, live: false, left: null });
     } else facts.demo = { exists: true };
   }
   const ref = loadInstance(join(REPO_ROOT, "reference", "testnet.json"));
-  if (ref.deployed) want.push({ name: "reference Warrant instance", kind: "instance", id: ref.contract, live: false, left: null, reportOnly: true });
+  if (ref.deployed) want.push({ name: "reference Countersign instance", kind: "instance", id: ref.contract, live: false, left: null, reportOnly: true });
   const keys: xdr.LedgerKey[] = want.map((e) => (e.kind === "instance" ? instanceKey(e.id) : codeKey(e.id)));
   const { lives } = await entryLives(keys);
   facts.entries = want.map((e, i) => ({ ...e, live: lives[i]!.live, left: lives[i]!.left }));
   if (facts.demo.contract) {
-    facts.demo.contractLive = facts.entries.find((e) => e.name === "demo Warrant instance")!.live;
+    facts.demo.contractLive = facts.entries.find((e) => e.name === "demo Countersign instance")!.live;
     facts.demo.tokenLive = facts.entries.find((e) => e.name === "demo token instance")!.live;
   }
   return facts;
@@ -246,7 +246,7 @@ const liveDeps = (): DoctorDeps => ({
 export async function doctor(argv: string[], out: Sink, deps: DoctorDeps = liveDeps()): Promise<number> {
   const fix = argv.includes("--fix");
   const noRedeploy = argv.includes("--no-redeploy");
-  out(bold("Warrant doctor") + dim(fix ? " (--fix: repairs after saying what it signs; testnet only)" : " (read only: reads the testnet, signs nothing)"));
+  out(bold("Countersign doctor") + dim(fix ? " (--fix: repairs after saying what it signs; testnet only)" : " (read only: reads the testnet, signs nothing)"));
   const facts = await deps.probe();
   const p = plan(facts);
   for (const l of p.lines) out(checkLine(l));
