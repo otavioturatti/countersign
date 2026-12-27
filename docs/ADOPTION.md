@@ -1,11 +1,11 @@
-# Adopting Warrant: a guide for issuers
+# Adopting Countersign: a guide for issuers
 
 For an issuer of an OpenZeppelin confidential token that wants to tell its
 users: no single party here reads new transfers, and a court order opens only
 the transfers it names, with two of three guardians, and leaves a trail. Each
 opening also reveals the sender's balance right after the transfer, with its
 blinding factor, and transfers made before adoption stay readable by the old
-key. Testnet only. The profiles below are examples, not legal advice.
+key. Testnet only; examples, not legal advice.
 
 ## What changes, and for whom
 
@@ -14,7 +14,8 @@ key. Testnet only. The profiles below are examples, not legal advice.
 - **The issuer**: can no longer read new transfers between accounts under that id.
   Accounts that need a standing reader go under another auditor id (mixed
   mode).
-- **An authority** files a warrant with `npm run authority`, and receives,
+- **An authority** files a warrant with `npm run authority`, by transfer or by
+  account and period ([ISSUERS.md](ISSUERS.md)), and receives,
   for each transfer it names and no other, what OpenZeppelin's auditor format
   holds: the amount, the sender's balance right after it with its blinding,
   and the blinding of the transfer commitment.
@@ -50,27 +51,25 @@ is not seen. The share is a file on the guardian's computer
 
 ## Who pays, and how much
 
-Testnet fees paid on Dec 16 and 20, 2026, and the mainnet estimate of
-`npm run costs` for Dec 20, signing nothing ([docs/COSTS.md](COSTS.md)).
-Most of each fee is storage rent, whose rate follows each network's state.
+Testnet fees paid from Dec 16 to 27, 2026, and the mainnet estimate of Dec 20
+([docs/COSTS.md](COSTS.md)). Most of each fee is storage rent,
+whose rate follows each network's state. The testnet's fell after Dec 20: a warrant
+of one transfer then paid 1.02 XLM to 1.11 XLM (Dec 23 to 27).
 
 | What | Who pays | Testnet, XLM | Mainnet, XLM |
 |---|---|---|---|
 | Upload the wasm, once per network | anyone | 20.74 to 49.78 | about 110.4 |
 | Deploy, then grant the role or bind, once | issuer | 0.72 to 1.23 | 0.32 to 0.35 |
 | Create the key, once | guardians | 1.04 to 4.00 (once 707.25) | 0.45 to 0.85 |
-| One warrant of one transfer, no extension or violation | authority, two guardians | 4.12 to 7.80 | 1.85 to 1.98 |
+| One warrant of one transfer, no extension or violation | authority, two guardians | 4.12 to 7.80 (Dec 16, 20) | 1.85 to 1.98 |
 | Move a notice date | authority, two guardians | 0.87 | 0.16 to 0.18 |
 | `challenge_item` | anyone | 0.008 | 0.008 |
 | Instance alive 30 more days without calls | issuer (anyone may) | 0.22 to 0.40 | 0.05 |
 | Wasm alive 30 more days, shared by every instance | anyone | 213.21 (computed, current wasm) | about 27.6 |
 
-Per honest warrant in the Dec 20 demo, the authority paid about 5.69 XLM,
-each guardian about 1.05 XLM.
-
 ## Clawback and mixed mode
 
-Accounts under a Warrant key lose clawback and the auditor-side disclosure
+Accounts under a Countersign key lose clawback and the auditor-side disclosure
 proofs (D-auditor), whose circuits need one prover holding the whole key, and
 continuous monitoring, which needs a standing reader. An issuer that needs
 them registers those accounts under another auditor id of the same token,
@@ -105,27 +104,27 @@ testnet RPC keeps events for about 7 days. Run `npm run archive` daily (from
 cron): it appends the token's new events, each with its signed envelope, to a
 file chained by SHA-256 (`reference/archive/<token>.json` for the reference
 instance), which `review` and `npm run verify -- --archive` read for older
-transfers. A day missed more than a week back is a gap it cannot fill.
+transfers. A day missed over a week ago stays a gap.
 
 ## Adopting on an existing deployment (the Remura example)
 
 Remura, the confidential USDC pilot of the company Remi, runs contracts that
-its README identifies as OpenZeppelin v0.8.0; Warrant's testnet stack uses the
+its README identifies as OpenZeppelin v0.8.0; Countersign's testnet stack uses the
 same bytes. Auditor key 0 is held by Remura.
 `npm run check-mainnet` reads them (signing nothing): the wasm hashes, the
 registry's 2-of-3 multisig admin, and a simulated `grant_role`.
 
 1. Three guardians send their cards (`npm run guardian -- init`).
-2. The operator deploys a Warrant instance for the registry, auditor id 0 and
+2. The operator deploys a Countersign instance for the registry, auditor id 0 and
    the three cards (`npm run operator -- deploy`).
 3. The registry admin signs one transaction: `grant_role` of `manager` to the
-   Warrant contract.
+   Countersign contract.
 4. The guardians run the key ceremony with `npm run guardian`. The last
    confirmation makes the contract call `rotate_key` on auditor id 0 with the
    group key (or `finalize_key` writes it if the role arrives later).
 5. From that ledger on, **future transfers** of the accounts under id 0 are
    encrypted to the quorum. Transfers made before adoption stay readable by the
-   old key, which Remura should retire; Warrant cannot change that.
+   old key, which Remura should retire; Countersign cannot change that.
 6. Start the daily archive.
 
 With the v0.8.0 registry the admin can still re-grant `manager` and rotate the
@@ -133,5 +132,5 @@ key back; `npm run verify -- --watch` reports it, and the admin can renounce ([K
 With the registry from our fix for OpenZeppelin #983
 ([upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)), a
 proposal, not an OpenZeppelin release, the manager instead binds the id to the
-Warrant contract once (`bind_auditor`) and the guardians prove possession of
+Countersign contract once (`bind_auditor`) and the guardians prove possession of
 the key without assembling it.

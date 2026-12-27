@@ -1,4 +1,4 @@
-/* Warrant transparency page: built by npm run site:build from site/src (MIT). Third-party code keeps its license comments. */
+/* Countersign transparency page: built by npm run site:build from site/src (MIT). Third-party code keeps its license comments. */
 "use strict";
 (() => {
   // site/src/shim/buffer.ts
@@ -32,7 +32,7 @@
   }
   function parseArchive(value) {
     const a = value;
-    if (!a || typeof a !== "object" || a.kind !== ARCHIVE_KIND) throw new Error("not a Warrant transparency archive");
+    if (!a || typeof a !== "object" || a.kind !== ARCHIVE_KIND) throw new Error("not a Countersign transparency archive");
     if (a.version !== ARCHIVE_VERSION) throw new Error(`archive version ${String(a.version)}, expected ${ARCHIVE_VERSION}`);
     if (a.network !== "testnet") throw new Error("not a testnet archive");
     if (!a.records || typeof a.records !== "object" || !a.reference) throw new Error("archive without records");
@@ -4492,7 +4492,7 @@
   }
 
   // site/src/runs.ts
-  var REPO_URL = "https://github.com/otavioturatti/warrant";
+  var REPO_URL = "https://github.com/otavioturatti/countersign";
   var doc2 = (path, anchor = "") => `${REPO_URL}/blob/main/${path}${anchor ? `#${anchor}` : ""}`;
   var ONE_COMPUTER = "Three guardian accounts on one computer";
   var RUNS = [
@@ -4547,7 +4547,7 @@
         }
       },
       recordedTxs: [
-        { hash: "1c629217640192ef8da57b580f0a74492590f5e8e2536bede4deee56cd37ae01", what: "The issuer deploys the Warrant contract (no admin; three guardians, two needed)" },
+        { hash: "1c629217640192ef8da57b580f0a74492590f5e8e2536bede4deee56cd37ae01", what: "The issuer deploys the Countersign contract (no admin; three guardians, two needed)" },
         { hash: "d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7", what: "The issuer grants the contract the registry's manager role, its only signature" }
       ]
     },
@@ -4573,7 +4573,7 @@
         "23737ec6b67edbcd2235dc4f7ee955d4745a56dec87e5504e52545ff1d67d25f": "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order."
       },
       recordedTxs: [
-        { hash: "fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54", what: "The issuer deploys the Warrant contract (no admin; three guardians, two needed)" },
+        { hash: "fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54", what: "The issuer deploys the Countersign contract (no admin; three guardians, two needed)" },
         { hash: "62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c", what: "The issuer grants the contract the registry's manager role, its only signature" }
       ]
     },
@@ -4589,7 +4589,7 @@
         { label: "contracts/warrant/evidence/testnet-pop.json", href: doc2("contracts/warrant/evidence/testnet-pop.json") }
       ],
       recordedTxs: [
-        { hash: "cdf4b2971027c5da0961de7c5ebd2c6da96f103df40b5502bc1559a9cb35f022", what: "The issuer deploys the Warrant contract in Bound mode" },
+        { hash: "cdf4b2971027c5da0961de7c5ebd2c6da96f103df40b5502bc1559a9cb35f022", what: "The issuer deploys the Countersign contract in Bound mode" },
         { hash: "d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c", what: "The registry's manager binds auditor id 0 to the contract (bind_auditor)" },
         { hash: "f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73", what: "The registry's manager tries rotate_key on id 0 with a key of its own: fails on chain" }
       ]

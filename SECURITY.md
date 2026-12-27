@@ -2,7 +2,7 @@
 
 ## Status
 
-Warrant is a hackathon prototype that runs on the Stellar **testnet only**. It
+Countersign is a hackathon prototype that runs on the Stellar **testnet only**. It
 has not been audited. Do not use it to protect real funds, real accounts or
 real personal data. The cryptography is ours, built from known techniques and
 tested against the confidential-token SDK (`brozorec/stellar-confidential-token-sdk`,
@@ -10,7 +10,7 @@ a personal repository marked not audited) and, for the contract's arithmetic,
 against arkworks on random inputs (`contracts/warrant-diff`), but no external
 cryptographer has reviewed it yet. An internal adversarial review, which is
 not an external audit, is recorded in `docs/INTERNAL_REVIEW.md` with each
-finding and what was done about it. `docs/THREAT_MODEL.md` lists what Warrant
+finding and what was done about it. `docs/THREAT_MODEL.md` lists what Countersign
 defends against and what it does not.
 
 ## Reporting a vulnerability
@@ -37,15 +37,20 @@ commit hash) and what you think the impact is. You will get an answer within
   possession, encrypted delivery, sealed envelopes and the opening of
   OpenZeppelin auditor ciphertexts.
 - `packages/guardian` (the command each guardian runs, with its allowed hosts,
-  file permissions and archive reader), `packages/cli` (`npm run authority`
-  and `npm run operator`) and `packages/tools` (`npm run demo`, `verify`,
-  `doctor`, `report`, `check-mainnet`, `archive`).
+  file permissions and archive reader), `packages/cli` (`npm run authority`,
+  `npm run cosign` and `npm run operator`) and `packages/tools` (`npm run demo`,
+  `verify`, `holder`, `attacks`, `machines`, `doctor`, `report`,
+  `check-mainnet`, `archive`).
 - The encodings shared between Rust and TypeScript (`contracts/warrant/INTERFACE.md`).
 - Our patches for OpenZeppelin #983 in `upstream/openzeppelin-983`, as far as
-  Warrant relies on them; a flaw in them also belongs upstream once they are
+  Countersign relies on them; a flaw in them also belongs upstream once they are
   proposed there.
 
-Especially welcome: a way for fewer than two guardians to open an event, a
+- The request by account and period (`packages/core/src/request.ts`): its
+  statement, and the checks that say `COMPLETE` in `review`, `verify` and `holder`.
+
+Especially welcome: a request reported `COMPLETE` that leaves out or adds a
+transfer, a way for fewer than two guardians to open an event, a
 delivery that passes `verifyDelivery` or `challenge_item` but carries a wrong
 partial, a threshold proof of possession that passes for a key nobody holds
 shares of, a scope or bundle that hashes the same in a different way on the

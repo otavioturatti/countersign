@@ -24,7 +24,7 @@ sha256 26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185,
 25,771 bytes. Two independent builds gave the same hash. Check:
 `sha256sum -c SHA256SUMS` in this folder.
 
-Warrant uses it in bound mode (`npm run demo:pop`): the guardian quorum
+Countersign uses it in bound mode (`npm run demo:pop`): the guardian quorum
 produces the proof of possession of the group key with a two-round threshold
-Schnorr signature, and the Warrant contract checks the aggregate before it
+Schnorr signature, and the Countersign contract checks the aggregate before it
 calls `register_key` or `rotate_key`. The protocol never assembles the key.

@@ -19,7 +19,7 @@ What this means:
 - No Stellar account secret is here or anywhere in the repository. Accounts
   are created through Friendbot on every run and their keys stay in `.state/`,
   which git ignores.
-- A real Warrant deployment never writes a share to a file like this. In the
+- A real Countersign deployment never writes a share to a file like this. In the
   product each guardian keeps only its own share, in a file on its own
   computer (`share.json`, see `packages/guardian/README.md` for how it is
   protected), and no production code path combines the shares into the key.

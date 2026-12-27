@@ -22,6 +22,8 @@ the terms, and the limits in full.
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
 | The contract refuses votes, deliveries, reveals, publications and key ceremony messages that break its rules | `npm run attacks -- --check`; `npm run verify -- --attacks`; 18 refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), section 24) | Works, for the 18 attacks listed |
 | An authority that needs a court's key, and a seat that needs two officers, cannot act on one key | `npm run verify -- --joint` reads the accounts' signers from the ledger ([docs/EVIDENCE.md](EVIDENCE.md), section 23) | Works; the refused attempts are in our record, not on the ledger |
+| A request by account and period names every transfer, and no other | `npm run verify -- --request --history` compares it with the RPC and with two history archives ([docs/EVIDENCE.md](EVIDENCE.md), section 25) | Works; the programs check it, not the contract, and a guardian's review only for what the RPC keeps (about 7 days) |
+| Three machines with three operating systems made and held the shares of one instance | `npm run machines -- check --history`; the job logs ([docs/EVIDENCE.md](EVIDENCE.md), section 26) | Works; the ledger shows three accounts, and that each was made on one machine is what the logs say |
 | Nobody ever held the whole key | **Not provable from outside.** The protocol never needs it, but nothing public can show that it was never assembled | Stated, not proven |
 
 ## Commands
@@ -64,7 +66,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 916 tests (950 in the runner's count, with subtests) and `npm run test:repo` runs 68
+On Dec 27, 2026, `npm test` runs 916 tests (950 in the runner's count, with subtests) and `npm run test:repo` runs 69
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -144,7 +146,7 @@ opens it with the whole key.
 transfer with its blinding factor, and the blinding of the transfer
 commitment: that is OpenZeppelin's auditor format, and a balance sums up the
 sender's whole history. Transfers made before adoption stay readable by the
-old key; Warrant cannot change that.
+old key; Countersign cannot change that.
 
 **What the violations deter.** At publication, an item a guardian committed
 in its delivery outside the scope (`OutOfScope`) or under another event's
@@ -172,7 +174,7 @@ to end on Dec 20, 2026 in the recorded `npm run demo -- --full`, contract
 
 | What | Transaction |
 |---|---|
-| The issuer grants the Warrant contract the registry's `manager` role, its only signature | [d4382bba...](https://stellar.expert/explorer/testnet/tx/d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7) |
+| The issuer grants the Countersign contract the registry's `manager` role, its only signature | [d4382bba...](https://stellar.expert/explorer/testnet/tx/d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7) |
 | Three guardians run the DKG; the third confirmation writes the group key into the unmodified registry | [05e0b422...](https://stellar.expert/explorer/testnet/tx/05e0b422cefe67c9a4665767f139741ac24a798b6f49bbb7e519e5138ee5868c) |
 | A real confidential transfer (25 XLM) under the quorum key | [07470316...](https://stellar.expert/explorer/testnet/tx/07470316cf2d37303432795068f1bd716d9cf1d6b60247e6e4670dc02ed36beb) |
 | The warrant for it; two guardians deliver; the authority's opening equals the sender's wallet and `C_transfer` | open [6a41a474...](https://stellar.expert/explorer/testnet/tx/6a41a474aebfb068e75665aee1c073489cbf7e21ba6f1c72bedfa9586236bde7), deliver [359546f2...](https://stellar.expert/explorer/testnet/tx/359546f2905d2b2f26f26f42a6d3edc7d002e3d8a8ec059daf7ce7b75ed94173), [b58bac56...](https://stellar.expert/explorer/testnet/tx/b58bac5637f211b79990cd4974158871ddac37057fd5c1882abffcf9ae60c5f4) |
@@ -182,7 +184,7 @@ to end on Dec 20, 2026 in the recorded `npm run demo -- --full`, contract
 | The contract checks a published delivery proof (`challenge_item`): valid, 250.6M of the 400M instruction limit | [637211be...](https://stellar.expert/explorer/testnet/tx/637211be18453716779c5b148c67ddcccbc470c2a96723b65d14d141b30f2457) |
 
 The key ceremony, the two warrants and the guardian swap of the reference instance ran between three people
-([Guardians](../README.md#guardians)); in every other run the three guardians were three accounts on one machine, which shows the
+([Guardians](../README.md#guardians)); one public run used three machines of one company; in every other run the three guardians were three accounts on one machine. Those show the
 protocol, not separate operators. The proof of possession, complaints and timeouts in the key ceremony, `OutOfScope`,
 `BadProof` and every earlier run, oldest first: [docs/EVIDENCE.md](EVIDENCE.md).
 
@@ -195,8 +197,8 @@ Set up once (Node 22.12 or newer and git):
 
 ```
 cd ~
-git clone https://github.com/otavioturatti/warrant.git
-cd warrant
+git clone https://github.com/otavioturatti/countersign.git
+cd countersign
 npm ci
 npm run guardian -- init --label "<your name or nickname>"
 ```
@@ -210,11 +212,14 @@ public guardian card. Details and `backup`: [packages/guardian](../packages/guar
 Every later step, when asked:
 
 ```
-cd ~/warrant
+cd ~/countersign
 git pull
 npm ci
 npm run guardian
 ```
+
+The project was named Warrant until Dec 28, 2026. A clone made before that is in a folder named `warrant`: use `cd ~/warrant`
+there, and `git pull` keeps working.
 
 `npm run guardian` with no arguments shows what is pending and does your part
 (on an instance for the #983 registry, that includes the proof of possession).
@@ -244,7 +249,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 
 - **Remi and Remura.** Remi FZC LLC is the company; Remura is its confidential
   USDC product, whose pilot runs OpenZeppelin's Confidential Tokens on Stellar
-  mainnet. Warrant has no relationship with either; it reads their contracts.
+  mainnet. Countersign has no relationship with either; it reads their contracts.
 - **Guardian card.** The public part of a guardian: its testnet `G...` address
   and X25519 public key, printed by `npm run guardian -- init`.
 - **Notice date.** When an approved warrant's scope, deliveries and court order texts become public; a warrant never approved keeps its order text sealed.
@@ -255,7 +260,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
   of OpenZeppelin's unmodified v0.8.0 registry and writes the key with
   `rotate_key`. In `Bound` mode the registry of our #983 fix binds the auditor
   id to the contract, which writes the key only with a proof of possession.
-- **Pinned build.** Each Warrant build we deployed, in [deployments/warrant-wasm.json](../deployments/warrant-wasm.json)
+- **Pinned build.** Each Countersign build we deployed, in [deployments/warrant-wasm.json](../deployments/warrant-wasm.json)
   with its wasm SHA-256 and commit; `npm run verify` passes only `warrant-dec20` (the
   current one), warns on older instance builds, fails the gate skeleton and cost bench; a warning names the fixes that build lacks, and CI rebuilds and compares each.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, by the `gate:*`
@@ -264,7 +269,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 ## Limits, stated plainly
 
 1. **Testnet only**, with a fictional authority; the legal profiles are
-   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies, the warrants and the guardian swap of the reference instance.
+   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies, the warrants and the guardian swap of the reference instance, and one public run on three machines.
 2. **An opening reveals more than the amount** (the sender's balance after the
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
@@ -281,11 +286,11 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    publication; at delivery the scope is still sealed. The authority checks
    them off chain on receipt.
 7. **A silent DKG guardian costs a day per stalled step** before `dkg_timeout` (it ran on testnet on Dec 17, 2026, and on the current build on Dec 22). Any two guardians can replace the third, keeping the key; that cannot take the old share away: a guardian that left, with another old share, still opens everything under the key, past and future; from generation 2 on, a share also comes back from the chain with the `identity.json` of its guardian, so a refresh that should outlive a stolen `identity.json` moves the guardians to new identities; a stalled redistribution blames nobody; a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
-8. **No clawback, D-auditor or continuous monitoring** under a Warrant key:
+8. **No clawback, D-auditor or continuous monitoring** under a Countersign key:
    those circuits need one prover with the whole key (use mixed mode, whose choice of accounts needs a hook in the token). Only
    `Transfer` events are opened.
 9. **With the v0.8.0 registry, its admin can re-grant `manager`** unless it
-   renounces. Our #983 registry prevents it, but it is our proposal ([offered on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
+   renounces. On the reference instance it has not: the author's account that deployed it is admin and `manager` of the registry, and alone could put another key there for future transfers ([docs/THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). Our #983 registry prevents it, but it is our proposal ([offered on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
    on Dec 15, 2026; draft pull request [#1066](https://github.com/OpenZeppelin/stellar-contracts/pull/1066) since Dec 22, 2026, not reviewed yet: a maintainer answered that the review waits for the holidays; [upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)).
 10. **The OpenZeppelin stack.** Its diff audit of v0.8.0 covers, per Remura's
    reading, only part of the confidential code; proofs use the non-ZK
@@ -300,7 +305,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
     no time lock, and `LATE` makes silence visible.
 13. **Fees are mostly rent** ([docs/COSTS.md](COSTS.md)), whose rates move
     with each network. A warrant of one transfer cost 4.12 to 7.80 XLM
-    on the testnet, an estimated 1.85 to 1.98 XLM on the mainnet; keeping the
+    on the testnet on Dec 16 and 20 and 1.02 to 1.11 XLM from Dec 23 to 27, and an estimated 1.85 to 1.98 XLM on the mainnet; keeping the
     wasm alive 30 more days, shared by every instance of the build, would cost 213.21 XLM
     on the testnet and about 27.6 XLM on the mainnet.
     The guardians' fees are far larger ([docs/MARKET.md](MARKET.md)).
@@ -315,7 +320,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 contracts/warrant/         the Soroban contract (interface: INTERFACE.md; testnet evidence: evidence/)
 contracts/warrant-diff/    the contract's Grumpkin arithmetic tested against arkworks (and grumpkin-bench/, a cost bench)
 packages/core/             DKG, proofs, threshold combination, encrypted delivery, sealed boxes, opening
-packages/chain/            client of the Warrant contract, transactions, host allowlist, in-memory contract
+packages/chain/            client of the Countersign contract, transactions, host allowlist, in-memory contract
 packages/guardian/         npm run guardian, the command each guardian runs on their own computer
 packages/cli/              npm run authority, npm run cosign and npm run operator
 packages/tools/            npm run demo, demo:joint, verify, holder, doctor, check-mainnet, report, archive and costs
@@ -325,7 +330,7 @@ site/, scripts/            the transparency page and its testnet archive; the bu
 upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/ the registry built from them
 vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, MIT, not audited (VENDORED.md)
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build
-deployments/               every Warrant build we deployed, pinned to its commit
+deployments/               every Countersign build we deployed, pinned to its commit
 fixtures/, reference/      a recorded demo run and archives; the reference instance and the runs with joint accounts
 docs/                      REFERENCE, PROTOCOL, THREAT_MODEL, MARKET, PRIOR_ART, ADOPTION, ISSUERS, KEY_LIFECYCLE, COSTS, EVIDENCE, INTERNAL_REVIEW, report/, sep/
 ```
