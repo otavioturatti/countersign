@@ -11,6 +11,8 @@
  *   npm run verify -- --snapshot <file>     verify a recorded snapshot, no network (fixtures/demo)
  *   npm run verify -- --attacks [file]      the attacks of npm run attacks: each recorded transaction FAILED on testnet
  *                                           (default: contracts/warrant/evidence/testnet-attacks.json)
+ *   npm run verify -- --attacks --history, --joint --history   every transaction of that record against the history
+ *                                           archives too; without --history, only those the RPC no longer keeps
  *   npm run verify -- --archive <file>      transfers older than the RPC's 7 days from npm run archive's file
  *                                           (default: reference/archive/<token>.json, when the repository has it)
  *   npm run verify -- --reference --history the recorded transactions against the SDF's history archives, which keep
@@ -37,15 +39,15 @@ import { pathToFileURL } from "node:url";
 import { errorMessage, explorerContract, loadInstance, rawRpc, tokenPins, type Instance, type RawRpc, type TokenPins } from "@warrant/chain";
 
 import { ArchiveTransferLookup, archiveFor, loadArchive } from "../../guardian/src/archive.js";
-import { ATTACKS_RECORD, chainChecks, loadAttackRecord, recordChecks } from "./attacks/record.js";
+import { ATTACKS_RECORD, attackHistory, chainChecks, loadAttackRecord, recordChecks } from "./attacks/record.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence, type Pinned } from "./checks.js";
 import { collect, type CollectOptions, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
-import { pinnedBuilds } from "./facts.js";
-import { checkHistory, historyLines, recordedTransactions, type HistoryFetch } from "./history.js";
-import { REPO_ROOT, demoDir } from "./infra.js";
+import { liveCodeLines, pinnedBuilds } from "./facts.js";
+import { checkHistory, historyLines, recordedTransactions, type HistoryFetch, type RecordedTx } from "./history.js";
+import { REPO_ROOT, contractWasmHash, demoDir } from "./infra.js";
 import { loadInstanceLog } from "./instance-log.js";
-import { jointLiveChecks, jointRecordChecks, jointRecordPath, liveJointReader, readJointRecord, type JointReader } from "./joint-record.js";
+import { jointLiveChecks, jointRecordChecks, jointRecordPath, jointTransactions, liveJointReader, readJointRecord, type JointReader } from "./joint-record.js";
 import { LiveReader, infoOf } from "./live.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
 import { bold, checkLine, dim, green, red, tally, yellow, type Sink } from "./ui.js";
@@ -90,6 +92,8 @@ export interface VerifyDeps {
   joint?: JointReader;
   /** Raw JSON-RPC calls, for --attacks (default: the testnet RPC). */
   raw?: RawRpc;
+  /** The wasm hash a contract runs, for --attacks and --joint (default: read from the testnet). */
+  code?: (contract: string) => Promise<string | null>;
 }
 
 export function parseVerifyArgs(argv: string[]): VerifyArgs {
@@ -156,10 +160,11 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
     }
   }
   if (a.offline && !a.joint) throw new Error("--offline goes with --joint; for a recorded instance use --snapshot <file>");
-  if (a.joint && argv.some((k) => k !== "--joint" && k !== "--offline")) throw new Error("--joint checks its own recorded run: give it alone, or with --offline");
+  if (a.joint && argv.some((k) => !["--joint", "--offline", "--history"].includes(k))) throw new Error("--joint checks its own recorded run: give it alone, or with --offline or --history");
+  if (a.offline && a.history) throw new Error("--history reads the network's history archives: --offline reads no network");
   // Combinations that would check less than they seem to are refused (verification of Dec 20, N5).
   const sources = (["contract", "instance", "reference", "snapshot"] as const).filter((n) => (n === "reference" ? a.reference : a[n] !== undefined));
-  if (a.attacks !== undefined && argv.filter((x) => x.startsWith("--")).length > 1) throw new Error("--attacks checks the record of npm run attacks and nothing else: run it alone");
+  if (a.attacks !== undefined && argv.some((x) => x.startsWith("--") && x !== "--attacks" && x !== "--history")) throw new Error("--attacks checks the record of npm run attacks and nothing else: run it alone, or with --history");
   if (sources.length > 1) throw new Error(`give one instance: ${sources.map((n) => `--${n}`).join(" and ")} name different things`);
   if (a.token !== undefined && a.contract === undefined) throw new Error("--token goes with --contract: an instance file or a snapshot names its own token");
   if (a.watch !== undefined && a.evidence !== undefined) throw new Error("--watch gives no verdict: check --evidence without --watch");
@@ -231,9 +236,22 @@ async function historySection(info: InstanceInfo, reader: InstanceReader, asked:
   if (!asked && !archive?.used) return [];
   sectionHead(d.out, "Recorded transactions, in the network's history archives");
   if (!asked) d.out(dim("  the RPC no longer has a transfer checked above (it came from the repository's event archive), so the records are checked against the network's own"));
-  const lines = historyLines(await checkHistory(recordedTransactions(info, archive?.file ?? null, loadInstanceLog(d.root, info.contract)), d.historyFetch ? { fetch: d.historyFetch } : {}));
+  return archiveLines(recordedTransactions(info, archive?.file ?? null, loadInstanceLog(d.root, info.contract)), d);
+}
+
+async function archiveLines(txs: readonly RecordedTx[], d: VerifyDeps): Promise<CheckLine[]> {
+  const lines = historyLines(await checkHistory(txs, d.historyFetch ? { fetch: d.historyFetch } : {}));
   printLines(d.out, lines);
   return lines;
+}
+
+/** A recorded run's transactions against the history archives: all of them with --history, else those the RPC no longer keeps. */
+async function recordHistory(all: readonly RecordedTx[], gone: readonly string[], asked: boolean, d: VerifyDeps): Promise<CheckLine[]> {
+  const txs = asked ? all : all.filter((t) => gone.includes(t.hash));
+  if (txs.length === 0) return [];
+  sectionHead(d.out, "Recorded transactions, in the network's history archives");
+  if (gone.length > 0) d.out(dim(`  the RPC no longer has ${gone.length} of the transactions above, so their ledger and outcome are checked against the network's history archives`));
+  return archiveLines(txs, d);
 }
 
 /**
@@ -372,7 +390,7 @@ async function watch(info: InstanceInfo, a: VerifyArgs, d: VerifyDeps): Promise<
 // ---------------------------------------------------------------- attacks
 
 /** The record of npm run attacks against itself, then each of its transactions against the testnet. */
-async function verifyAttacks(path: string, d: VerifyDeps): Promise<number> {
+async function verifyAttacks(path: string, history: boolean, d: VerifyDeps): Promise<number> {
   const out = d.out;
   out(bold("Warrant verifier: recorded attacks") + dim(" (read-only: testnet RPC, signs nothing)"));
   const r = loadAttackRecord(path);
@@ -381,9 +399,13 @@ async function verifyAttacks(path: string, d: VerifyDeps): Promise<number> {
   const own = recordChecks(r);
   printLines(out, own);
   sectionHead(out, "Each transaction on the testnet");
-  const chain = await chainChecks(r, d.raw ?? rawRpc);
+  const { lines: chain, gone } = await chainChecks(r, d.raw ?? rawRpc);
+  chain.push(...(await liveCodeLines(r.contract, r.wasmSha256, d.code ?? contractWasmHash)));
   printLines(out, chain);
-  return summary(out, [...own, ...chain]);
+  const archives = await recordHistory(attackHistory(r), gone, history, d);
+  const uncoded = r.attacks.filter((a) => gone.includes(a.hash)).length;
+  if (uncoded > 0) printLines(out, [{ verdict: "info", text: `the error code of ${uncoded} ${uncoded === 1 ? "attack" : "attacks"} now rests on the committed record alone: the RPC no longer has the diagnostic events, and the archives hold only that the call trapped` }]);
+  return summary(out, [...own, ...chain, ...archives]);
 }
 
 // ---------------------------------------------------------------- main
@@ -404,9 +426,10 @@ async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   printLines(out, lines);
   if (!a.offline) {
     sectionHead(out, "From the ledger");
-    const live = await jointLiveChecks(r, d.joint ?? liveJointReader);
+    const { lines: live, gone } = await jointLiveChecks(r, d.joint ?? liveJointReader);
+    live.push(...(await liveCodeLines(r.contract, r.wasmSha256, d.code ?? contractWasmHash)));
     printLines(out, live);
-    lines.push(...live);
+    lines.push(...live, ...(await recordHistory(jointTransactions(r), gone, a.history ?? false, d)));
   }
   return summary(out, lines);
 }
@@ -414,7 +437,7 @@ async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
 export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   if (a.joint) return verifyJoint(a, d);
   const out = d.out;
-  if (a.attacks !== undefined) return verifyAttacks(a.attacks, d);
+  if (a.attacks !== undefined) return verifyAttacks(a.attacks, a.history ?? false, d);
   out(bold("Warrant verifier") + dim(a.snapshot ? " (recorded snapshot, no network)" : " (read-only: testnet RPC, signs nothing)"));
   let ev: Evidence | undefined;
   if (a.evidence) {

@@ -11,7 +11,7 @@ For example (illustrative), a fund's shares are a confidential token on Stellar.
 
 ## Try it
 
-**In your browser, nothing to install:** [open one transfer yourself](https://otavioturatti.github.io/warrant/#try), as the court and two guardians (real cryptography, no chain). The [same page](https://otavioturatti.github.io/warrant/) shows the recorded warrants, and [tells an account holder](https://otavioturatti.github.io/warrant/#holder) which revealed ones named their transfers. [Video](https://youtu.be/2mzx0N8ev48) (2:37).
+**In your browser, nothing to install:** [open one transfer yourself](https://otavioturatti.github.io/warrant/#try), as the court and two guardians (no chain). The [same page](https://otavioturatti.github.io/warrant/) shows the recorded warrants, and [tells an account holder](https://otavioturatti.github.io/warrant/#holder) which revealed ones named their transfers. [Video](https://youtu.be/2mzx0N8ev48) (2:37).
 
 **From a clone:** Node 22.12 or newer, npm and git; no Rust, Docker, secret or wallet.
 
@@ -21,10 +21,10 @@ npm ci
 npm run judge             # about a minute, no network: rechecks the recorded run
 npm run demo              # 6 to 8 minutes: the whole story on testnet, a cheating guardian included
 npm run verify -- --reference   # read-only: rechecks the instance held by three people
-                                # --history: also against the network's history archives
+                                # --history: also the network's history archives
 ```
 
-`npm test` runs 791 tests (823 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Commands and claims: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 845 tests (877 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Commands and claims: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
@@ -47,10 +47,11 @@ What is new in Warrant is the deployment, not the cryptography. The techniques a
 
 - **A quorum as the auditor key of OpenZeppelin's Confidential Tokens**, with openings identical to the SDK's and no change to the token.
 - **One warrant, one scope.** A guardian that slips another transfer into its official delivery is recorded on chain and suspended once that delivery is published.
+- **Joint accounts.** The authority can be a two-key account of requester and court; a guardian seat, an organisation's account ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Guardians replaced, same key.** [It happened on the reference instance](#guardians).
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md) of the same contract.
 
-The closest relatives (Concordium, ARLEAS, Silent Protocol, CipherProtocol, MPC custody): [docs/PRIOR_ART.md](docs/PRIOR_ART.md).
+[Closest relatives](docs/PRIOR_ART.md).
 
 ## How it works
 
@@ -79,11 +80,11 @@ sequenceDiagram
     X->>W: challenge_item checks one delivery proof, flag_late records LATE
 ```
 
-**What an opening reveals:** the amount, and also the sender's balance right after the transfer, with the blinding factors. That is OpenZeppelin's auditor format. Transfers made before adoption stay readable by the old key.
+**What an opening reveals:** the amount, and the sender's balance right after the transfer, with the blinding factors (OpenZeppelin's auditor format). Transfers made before adoption stay readable by the old key.
 
 **What the violations deter:** using the official delivery to hand over more than the warrant names (`OutOfScope`, `WrongPoint`, `BadProof`). A part or a share leaked through a side channel is undetectable.
 
-[Step by step](docs/REFERENCE.md#how-each-step-works). What is proven and what is not: [docs/PROTOCOL.md](docs/PROTOCOL.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+[Step by step](docs/REFERENCE.md#how-each-step-works), [what is proven](docs/PROTOCOL.md), [what is not](docs/THREAT_MODEL.md).
 
 ## What runs on testnet today
 
@@ -96,7 +97,7 @@ The current build ran end to end on Dec 20, 2026, on contracts byte-identical to
 | A warrant for it; two guardians deliver, and the amount matches the sender's wallet | open [6a41a474...](https://stellar.expert/explorer/testnet/tx/6a41a474aebfb068e75665aee1c073489cbf7e21ba6f1c72bedfa9586236bde7), deliver [359546f2...](https://stellar.expert/explorer/testnet/tx/359546f2905d2b2f26f26f42a6d3edc7d002e3d8a8ec059daf7ce7b75ed94173), [b58bac56...](https://stellar.expert/explorer/testnet/tx/b58bac5637f211b79990cd4974158871ddac37057fd5c1882abffcf9ae60c5f4) |
 | A cheating guardian's extra item becomes a violation and suspends it | [c1c6a893...](https://stellar.expert/explorer/testnet/tx/c1c6a8935654c87292359763955d74b734d0758b298168cfe97a9b638d41c911) |
 
-[Every step](docs/REFERENCE.md#the-recorded-run-of-the-current-build). Every earlier run: [docs/EVIDENCE.md](docs/EVIDENCE.md).
+We sent [18 attacks](docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet); the contract refused each. [Every step](docs/REFERENCE.md#the-recorded-run-of-the-current-build), [every run](docs/EVIDENCE.md).
 
 ## Guardians
 
@@ -115,9 +116,9 @@ Setup: [packages/guardian](packages/guardian/README.md).
 
 - **Mixed mode.** One token can have several auditor ids. Accounts an intermediary serves go under the Warrant key; self-custodied accounts stay under the issuer's own key, with monitoring and clawback. When both sides are under Warrant the issuer reads no amount without a warrant; when one side is under its own key, it still reads that transfer. Sender, receiver and time are always public.
 - **US payment stablecoins: not today.** The GENIUS Act asks for the capability to seize, which needs a proof made with the whole key.
-- **Tipping off.** The scope and the order's text stay sealed until a **notice date**. A guardian must read the order, so a dishonest one can still warn the target. An instance can also run without a public trail (`public_trail: false`).
+- **Tipping off.** The scope and the order's text stay sealed until a **notice date**. A guardian must read the order, so a dishonest one can still warn the target. An instance can run without a public trail (`public_trail: false`).
 
-Duties, personal data and unresponsive guardians: [docs/ISSUERS.md](docs/ISSUERS.md).
+[Duties, personal data, unresponsive guardians](docs/ISSUERS.md).
 
 ## Limits, stated plainly
 
@@ -127,7 +128,7 @@ Duties, personal data and unresponsive guardians: [docs/ISSUERS.md](docs/ISSUERS
 4. **No clawback and no continuous monitoring** under a Warrant key.
 5. **With the v0.8.0 registry, its admin can take the key back** unless it renounces. Our fix is a [draft pull request](https://github.com/OpenZeppelin/stellar-contracts/pull/1066), not reviewed yet ([upstream/openzeppelin-983](upstream/openzeppelin-983/README.md)).
 
-All 14, in full: [docs/REFERENCE.md](docs/REFERENCE.md#limits-stated-plainly).
+[All 14, in full](docs/REFERENCE.md#limits-stated-plainly).
 
 ## Prior work and pre-existing code
 
@@ -139,4 +140,4 @@ Built with an AI coding assistant (Claude), directed and reviewed by the author.
 
 ## License and security
 
-MIT: [LICENSE](LICENSE). How to report a vulnerability: [SECURITY.md](SECURITY.md).
+MIT: [LICENSE](LICENSE). Vulnerabilities: [SECURITY.md](SECURITY.md).

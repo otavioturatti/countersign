@@ -23,6 +23,8 @@ import { TESTNET, WarrantClient, actsAlone, describeCall, readAccountSigners, rp
 import { toHex } from "@warrant/core";
 
 import type { CheckLine } from "./checks.js";
+import { recordedCodeLine } from "./facts.js";
+import type { RecordedTx } from "./history.js";
 import { REPO_ROOT } from "./infra.js";
 import { shortAddr, xlm } from "./ui.js";
 
@@ -98,6 +100,18 @@ export function readJointRecord(path: string): JointRecord {
   return r;
 }
 
+/** Every recorded transaction, for the network's history archives (history.ts); the refused attempts are in no ledger. */
+export function jointTransactions(r: JointRecord): RecordedTx[] {
+  const callOf = (t: JointTx): { contract?: string; fn?: string } => {
+    if (t.ledger === r.deployedLedger) return { contract: r.contract, fn: "create contract" };
+    if (!t.envelope) return {};
+    const tx = TransactionBuilder.fromXDR(t.envelope, TESTNET.passphrase);
+    const call = describeCall(tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx);
+    return { contract: call.contract, fn: call.method };
+  };
+  return r.transactions.map((t) => ({ hash: t.hash, ledger: t.ledger, ...callOf(t), label: t.what }));
+}
+
 const line = (ok: boolean, text: string): CheckLine => ({ verdict: ok ? "ok" : "fail", text });
 const nameOf = (a: JointAccount, key: string) => a.names[key] ?? shortAddr(key);
 
@@ -161,6 +175,7 @@ function coSignedLine(r: JointRecord, a: JointAccount, hash: string, method: str
 export function jointRecordChecks(r: JointRecord): CheckLine[] {
   const out: CheckLine[] = [];
   const accounts = { authority: r.authority, organisation: r.organisation };
+  out.push(recordedCodeLine(r.wasmSha256));
   out.push(...configurationLines("authority", r.authority, r.authority, "as recorded"));
   out.push(...configurationLines("organisation", r.organisation, r.organisation, "as recorded"));
   for (const [who, account] of Object.entries(accounts)) if (!r.refused.some((x) => x.account === who)) out.push(line(false, `the record has no refused attempt on the ${who} account ${shortAddr(account.account)}`));
@@ -205,9 +220,10 @@ const sameSigners = (a: AccountSigners, b: AccountSigners) => {
   return flat(a) === flat(b);
 };
 
-/** What the ledger says now of the recorded accounts, transactions and warrant. */
-export async function jointLiveChecks(r: JointRecord, reader: JointReader): Promise<CheckLine[]> {
+/** What the ledger says now of the recorded accounts, transactions and warrant. `gone`: the hashes the RPC does not return as a success. */
+export async function jointLiveChecks(r: JointRecord, reader: JointReader): Promise<{ lines: CheckLine[]; gone: string[] }> {
   const out: CheckLine[] = [];
+  const gone: string[] = [];
   for (const [what, a] of [["authority", r.authority], ["organisation", r.organisation]] as const) {
     const now = await reader.signers(a.account);
     out.push(...configurationLines(what, now, a, "on the ledger now"));
@@ -228,8 +244,10 @@ export async function jointLiveChecks(r: JointRecord, reader: JointReader): Prom
   for (const [label, hash] of [["open_warrant", r.warrant.openTx], ["the organisation's approve", r.warrant.organisationApproveTx]] as const) {
     const env = await reader.envelope(hash);
     const recorded = r.transactions.find((t) => t.hash === hash)?.envelope;
-    if (env === null) out.push({ verdict: "info", text: `${label} (${hash.slice(0, 8)}...): the RPC no longer has it (it keeps about 7 days); its signatures were checked on the recorded envelope, which hashes to it` });
-    else out.push(line(env === recorded, `${label} (${hash.slice(0, 8)}...): the envelope in the ledger ${env === recorded ? "is" : "is NOT"} the recorded one, with its two signatures`));
+    if (env === null) {
+      gone.push(hash);
+      out.push({ verdict: "info", text: `${label} (${hash.slice(0, 8)}...): the RPC no longer has it (it keeps about 7 days); its signatures were checked on the recorded envelope, which hashes to it` });
+    } else out.push(line(env === recorded, `${label} (${hash.slice(0, 8)}...): the envelope in the ledger ${env === recorded ? "is" : "is NOT"} the recorded one, with its two signatures`));
   }
-  return out;
+  return { lines: out, gone };
 }

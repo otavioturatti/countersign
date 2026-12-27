@@ -350,7 +350,7 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, `${JSON.stringify(rec, null, 2)}\n`);
   say(bold("\nChecks of this run"));
-  const lines = [...jointRecordChecks(rec), ...(await jointLiveChecks(rec, liveJointReader))];
+  const lines = [...jointRecordChecks(rec), ...(await jointLiveChecks(rec, liveJointReader)).lines];
   for (const l of lines) say(checkLine(l));
   say(`\nwrote ${relative(REPO_ROOT, out)}${toReference ? "; npm run verify -- --joint checks it again" : " (not versioned; --record writes reference/joint-testnet.json)"}`);
   if (lines.some((l) => l.verdict === "fail")) throw new Error("a check of this run failed");

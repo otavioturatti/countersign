@@ -10,7 +10,8 @@ What Warrant defends against and what it does not. The cryptography is in
   channels hide in each confidential transfer, readable with `S = k·R_e`.
 - **Guardians** (3): each holds one share `k_i`. Two can open one event.
 - **Authority**: registers a key with a proof of possession, files warrants,
-  asks for extensions, receives encrypted deliveries.
+  asks for extensions, receives encrypted deliveries. Its account can need two
+  keys, a requester's and a court's ("Joint accounts", in "Known limits").
 - **Registry admin**: the admin of the OpenZeppelin v0.8.0 auditor registry
   that grants Warrant the `manager` role, or, in `Bound` mode, the manager of
   the registry with our fix for OpenZeppelin #983, which binds the auditor id
@@ -411,7 +412,9 @@ contract through another RPC or a node of your own.
 `npm run verify -- --reference --history` adds one source that is not the RPC:
 the SDF's history archives, two of which must agree on each recorded
 transaction (section "RPC window"). `verify` also asks them without the flag
-when a transfer had to come from this repository's event archive. That
+when a transfer had to come from this repository's event archive. With
+`--attacks` or `--joint` it does the same for every transaction of those
+recorded runs and, without `--history`, for those the RPC no longer has. That
 confirms the recorded calls entered the ledger with their outcomes. It does
 not confirm the storage the verifier reads (votes, deliveries, keys), nor
 events. It is not independent of the SDF, which runs all the archives and the
@@ -533,6 +536,35 @@ and accepted for this version:
   requests too; whether a jurisdiction wants that is a policy choice this
   version does not offer.
 
+- **Joint accounts.** An authority that needs a requester's and a court's key,
+  or a guardian seat that needs two of an organisation's officers, is a
+  Stellar account with several signers. The contract sees one address and
+  does not know the rule: the network enforces it, for every transaction the
+  account sends, and the account's own signers can change it with the
+  signatures its high threshold asks for.
+  - A lone signature is refused (`txBadAuth`) before entering a ledger, so the
+    chain keeps no trace of the attempt, only the signers and thresholds.
+  - The court signs a scope it sees only as a hash: it must get the order and
+    the list of transfers from the requester by another channel. The key that
+    opens the deliveries is the authority's, not split between the two.
+  - Officers authorize what the seat sends, but one computer holds the seat's
+    whole key share, and whoever controls it can use the share outside the
+    contract.
+  - `npm run guardian` has no hand-off between officers; the recorded run
+    signed for them in one process through the library.
+  - In a ceremony dispute the guardian command accepts a complaint only under
+    the account's own key (`packages/chain/src/signed.ts`), so complaints by
+    or against an organisation's seat would not be verifiable by the other
+    guardians. This was read in the code, not tested.
+  - Losing one key of a two-of-two account locks it: that authority can open,
+    extend and publish nothing more.
+  - With `--handoff`, only `register` was run as separate processes.
+- **What the recorded attacks show.** 18 attacks were refused by the contract
+  on testnet ([EVIDENCE.md](EVIDENCE.md), section 24). They are the ones we
+  thought of, not a proof that no other works. The error codes come from
+  diagnostic events the RPC keeps about 7 days; the ledger and the history
+  archives keep only that the call trapped, so afterwards the codes rest on
+  this repository's record. The transfers in those scopes are synthetic.
 - **A share is as safe as the guardian's account.** The encryption at rest
   protects the guardian's files in copies of `~/.warrant` and from other
   accounts, not malware or another

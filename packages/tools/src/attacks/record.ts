@@ -4,7 +4,8 @@
  * the recorded transaction hash under the testnet passphrase, is signed by the
  * account named as the attacker, and calls the function the description names
  * on the recorded contract. chainChecks asks the RPC for each transaction: a
- * transaction the RPC no longer keeps is NOT checked, never passed.
+ * transaction the RPC no longer keeps is not passed, it is returned apart, for
+ * npm run verify to look up in the network's history archives.
  */
 
 import { readFileSync } from "node:fs";
@@ -14,6 +15,8 @@ import { Address, FeeBumpTransaction, Keypair, Transaction, TransactionBuilder, 
 import { TESTNET, chainFailure, explorerTx, resultName, type RawRpc } from "@warrant/chain";
 
 import type { CheckLine } from "../checks.js";
+import { recordedCodeLine } from "../facts.js";
+import type { RecordedTx as HistoryTx } from "../history.js";
 import { REPO_ROOT } from "../infra.js";
 import { ATTACKS, errorCode, type Role } from "./plan.js";
 
@@ -80,19 +83,23 @@ export interface ExpectedTx {
   ledger: number;
   expected: "failed" | "success";
   what: string;
+  contract: string;
+  /** As history.ts names it: "create contract" for a deployment. */
+  fn: string;
 }
 
 /** Every transaction of the record with what its ledger must say: the attacks failed, the honest steps succeeded. */
 export function attackTransactions(r: AttackRecord): ExpectedTx[] {
-  return [
-    ...r.attacks.map((a) => ({ hash: a.hash, ledger: a.ledger, expected: "failed" as const, what: a.what })),
-    ...r.honest.map((h) => ({ hash: h.hash, ledger: h.ledger, expected: "success" as const, what: h.what })),
-  ];
+  const of = <E extends "failed" | "success">(t: RecordedAttack | HonestStep, expected: E) => ({ hash: t.hash, ledger: t.ledger, expected, what: t.what, contract: t.contract, fn: t.function === DEPLOY ? "create contract" : t.function });
+  return [...r.attacks.map((a) => of(a, "failed")), ...r.honest.map((h) => of(h, "success"))];
 }
+
+/** The same, for the network's history archives (history.ts). */
+export const attackHistory = (r: AttackRecord): HistoryTx[] => attackTransactions(r).map(({ what, ...t }) => ({ ...t, label: what.replace(/\.$/, "") }));
 
 const ok = (text: string, tx?: string): CheckLine => ({ verdict: "ok", text, ...(tx ? { tx } : {}) });
 const fail = (text: string, tx?: string): CheckLine => ({ verdict: "fail", text, ...(tx ? { tx } : {}) });
-const unchecked = (text: string, tx?: string): CheckLine => ({ verdict: "unchecked", text, ...(tx ? { tx } : {}) });
+const info = (text: string, tx?: string): CheckLine => ({ verdict: "info", text, ...(tx ? { tx } : {}) });
 const codeText = (name: string, code: number) => `${name} (${code})`;
 
 /** The contract a createContract operation makes: its address follows from the network, the deployer and the salt. */
@@ -187,6 +194,7 @@ export function recordChecks(r: AttackRecord): CheckLine[] {
     // reported above
   }
   if (wasm !== r.wasmSha256) lines.push(fail(`the record's deployment does not create contract ${r.contract} with wasm ${r.wasmSha256}`));
+  lines.push(recordedCodeLine(r.wasmSha256));
   if (r.honest.length > 0 && good === r.honest.length) lines.push(ok(`honest path of the same run: ${good} successful transactions, each envelope matching its hash and its call, the deployment of this contract included`));
   if (r.honest.length === 0) lines.push(fail("the record has no honest step: nothing shows that the instance was working"));
   return lines;
@@ -200,9 +208,10 @@ interface RpcTx {
   diagnosticEventsXdr?: string[];
 }
 
-/** Each recorded transaction against the RPC, while it still has it. */
-export async function chainChecks(r: AttackRecord, raw: RawRpc): Promise<CheckLine[]> {
+/** Each recorded transaction against the RPC, while it still has it. `gone`: the hashes the RPC no longer keeps, checked nowhere here. */
+export async function chainChecks(r: AttackRecord, raw: RawRpc): Promise<{ lines: CheckLine[]; gone: string[] }> {
   const lines: CheckLine[] = [];
+  const gone: string[] = [];
   /** Null when the RPC no longer keeps the ledger; otherwise what does not match. */
   const read = async (t: RecordedTx, status: "FAILED" | "SUCCESS"): Promise<{ tx: RpcTx; why: string[] } | null> => {
     const tx = (await raw("getTransaction", { hash: t.hash })) as RpcTx;
@@ -219,7 +228,8 @@ export async function chainChecks(r: AttackRecord, raw: RawRpc): Promise<CheckLi
   for (const a of r.attacks) {
     const got = await read(a, "FAILED");
     if (got === null) {
-      lines.push(unchecked(`${a.id}: NOT checked, the RPC no longer keeps ledger ${a.ledger}`, a.hash));
+      gone.push(a.hash);
+      lines.push(info(`${a.id}: the RPC no longer keeps ledger ${a.ledger}, nor the error code of this transaction`, a.hash));
       continue;
     }
     const f = chainFailure(got.tx.diagnosticEventsXdr ?? [], r.contract);
@@ -228,14 +238,16 @@ export async function chainChecks(r: AttackRecord, raw: RawRpc): Promise<CheckLi
     lines.push(got.why.length ? fail(`${a.id}: ${got.why.join("; ")}`, a.hash) : ok(`${a.id}: FAILED on testnet in ledger ${a.ledger}, ${code}`, a.hash));
   }
   let good = 0;
-  let gone = 0;
+  let old = 0;
   for (const h of r.honest) {
     const got = await read(h, "SUCCESS");
-    if (got === null) gone += 1;
-    else if (got.why.length) lines.push(fail(`honest step "${h.what}": ${got.why.join("; ")}`, h.hash));
+    if (got === null) {
+      gone.push(h.hash);
+      old += 1;
+    } else if (got.why.length) lines.push(fail(`honest step "${h.what}": ${got.why.join("; ")}`, h.hash));
     else good += 1;
   }
   if (good > 0) lines.push(ok(`honest path: ${good} of ${r.honest.length} transactions succeeded on testnet, as recorded`));
-  if (gone > 0) lines.push(unchecked(`honest path: ${gone} of ${r.honest.length} transactions NOT checked, the RPC no longer keeps their ledgers`));
-  return lines;
+  if (old > 0) lines.push(info(`honest path: the RPC no longer keeps the ledgers of ${old} of ${r.honest.length} transactions`));
+  return { lines, gone };
 }

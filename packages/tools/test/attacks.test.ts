@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -15,6 +15,9 @@ import type { RawRpc } from "@warrant/chain";
 import { parseAttacksArgs } from "../../guardian/test/e2e/attacks.js";
 import { ATTACKS, errorCode } from "../src/attacks/plan.js";
 import { ATTACKS_RECORD, DEPLOY, attackTransactions, chainChecks, decodeCall, loadAttackRecord, recordChecks, type AttackRecord } from "../src/attacks/record.js";
+import { liveCodeLines, recordedCodeLine } from "../src/facts.js";
+import { REPO_ROOT } from "../src/infra.js";
+import { jointRecordPath, readJointRecord } from "../src/joint-record.js";
 import { INCOMPLETE, parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 
 const record = loadAttackRecord();
@@ -90,15 +93,18 @@ test("attacks: one function lists every transaction with its ledger and what it 
   const all = attackTransactions(record);
   assert.equal(all.filter((t) => t.expected === "failed").length, ATTACKS.length);
   assert.equal(all.filter((t) => t.expected === "success").length, record.honest.length);
-  assert.ok(all.every((t) => /^[0-9a-f]{64}$/.test(t.hash) && t.ledger > 0));
+  assert.ok(all.every((t) => /^[0-9a-f]{64}$/.test(t.hash) && t.ledger > 0 && t.contract && t.fn));
+  const deploy = all.find((t) => t.hash === record.honest.find((h) => h.function === DEPLOY && h.contract === record.contract)!.hash)!;
+  assert.equal(deploy.fn, "create contract", "a deployment is named as the history check names it");
 });
 
 test("attacks on the testnet: a transaction the RPC has is checked; a success, another code or a missing one fails", async () => {
-  const lines = await chainChecks(record, rpcOf());
+  const { lines, gone } = await chainChecks(record, rpcOf());
+  assert.deepEqual(gone, []);
   assert.ok(lines.every((l) => l.verdict === "ok"), JSON.stringify(lines.filter((l) => l.verdict !== "ok")));
   assert.match(lines[2]!.text, /FAILED on testnet in ledger \d+, with NotGuardian \(1\)/);
   const target = record.attacks[2]!.hash;
-  const line = async (patch: Record<string, unknown>) => (await chainChecks(record, rpcOf((h, a) => (h === target ? { ...a, ...patch } : a))))[2]!;
+  const line = async (patch: Record<string, unknown>) => (await chainChecks(record, rpcOf((h, a) => (h === target ? { ...a, ...patch } : a)))).lines[2]!;
   assert.deepEqual((await line({ status: "SUCCESS" })).verdict, "fail");
   assert.match((await line({ diagnosticEventsXdr: record.attacks[3]!.onChain.diagnosticEvents })).text, /the chain answered Error\(Contract, #8\)/);
   assert.equal((await line({ envelopeXdr: "AAAA" })).verdict, "fail");
@@ -108,19 +114,37 @@ test("attacks on the testnet: a transaction the RPC has is checked; a success, a
   assert.match(bare.text, /gave no error code/);
 });
 
-test("attacks on the testnet: once the RPC forgot the ledgers nothing passes, and verify --attacks ends incomplete, not green", async () => {
+test("attacks on the testnet: once the RPC forgot the ledgers nothing passes on its word, and verify --attacks asks the history archives by itself", async () => {
   const gone = rpcOf(() => ({ status: "NOT_FOUND", oldestLedger: 99_999_999 }));
-  const lines = await chainChecks(record, gone);
-  assert.ok(lines.every((l) => l.verdict === "unchecked" && /NOT checked/.test(l.text)));
-  const run = async (raw: RawRpc, path = ATTACKS_RECORD) => {
+  const forgotten = await chainChecks(record, gone);
+  assert.ok(forgotten.lines.every((l) => l.verdict === "info" && /the RPC no longer keeps/.test(l.text)));
+  assert.equal(forgotten.gone.length, record.attacks.length + record.honest.length);
+  const run = async (raw: RawRpc, path = ATTACKS_RECORD, history = false) => {
     const out: string[] = [];
-    const code = await runVerify(parseVerifyArgs(["--attacks", path]), { out: (l: string) => out.push(l), raw } as unknown as VerifyDeps);
-    return { code, text: out.join("\n") };
+    let asked = 0;
+    const historyFetch = async () => {
+      asked += 1;
+      throw new Error("no network in a test");
+    };
+    const code = await runVerify(parseVerifyArgs(["--attacks", path, ...(history ? ["--history"] : [])]), { out: (l: string) => out.push(l), raw, historyFetch, code: async () => record.wasmSha256 } as unknown as VerifyDeps);
+    return { code, asked, text: out.join("\n") };
   };
+  // Neither the RPC nor the archives answer: nothing passes, the run is incomplete.
   const old = await run(gone);
+  assert.ok(old.asked > 0);
   assert.equal(old.code, INCOMPLETE);
-  assert.match(old.text, /19 NOT checked/);
-  assert.equal((await run(rpcOf())).code, 0);
+  assert.match(old.text, new RegExp(`${record.attacks.length + record.honest.length} NOT checked`));
+  assert.match(old.text, /error code of 18 attacks? .*rests? on the committed record alone/);
+  const fresh = await run(rpcOf());
+  assert.deepEqual([fresh.code, fresh.asked], [0, 0]);
+  assert.doesNotMatch(fresh.text, /committed record alone/);
+  const asked = await run(rpcOf(), ATTACKS_RECORD, true);
+  assert.ok(asked.asked > 0, "--history asks the archives also while the RPC has the transactions");
+  assert.equal(asked.code, INCOMPLETE);
+  // One transaction forgotten: only that one is looked up.
+  const target = record.attacks[2]!.hash;
+  const one = await run(rpcOf((h, a) => (h === target ? { status: "NOT_FOUND", oldestLedger: 99_999_999 } : a)));
+  assert.match(one.text, /[^0-9]1 NOT checked/);
   const dir = mkdtempSync(join(tmpdir(), "warrant-attacks-test-"));
   try {
     const bad = structuredClone(record);
@@ -132,6 +156,19 @@ test("attacks on the testnet: once the RPC forgot the ledgers nothing passes, an
   }
 });
 
+test("a recorded run's code is held to the pins, in the record and on the ledger", async () => {
+  assert.equal(recordedCodeLine(record.wasmSha256).verdict, "ok");
+  assert.equal(recordedCodeLine("ab".repeat(32)).verdict, "fail");
+  const pins = JSON.parse(readFileSync(join(REPO_ROOT, "deployments", "warrant-wasm.json"), "utf8")) as { pins: { name: string; sha256: string; contracts: string[] }[] };
+  const joint = readJointRecord(jointRecordPath());
+  for (const r of [record, joint]) assert.ok(pins.pins.find((p) => p.sha256 === r.wasmSha256)?.contracts.includes(r.contract), `${r.contract} is in no pin: scripts/check-wasm-pins.mjs would not read it back`);
+  const live = async (now: string | null) => (await liveCodeLines(record.contract, record.wasmSha256, async () => now)).map((l) => l.verdict);
+  assert.deepEqual(await live(record.wasmSha256), ["ok"]);
+  assert.deepEqual(await live("ab".repeat(32)), ["fail", "fail"]);
+  assert.deepEqual(await live(pins.pins.find((p) => p.name === "warrant-dec18")!.sha256), ["warn", "fail"]);
+  assert.deepEqual(await live(null), ["unchecked"]);
+});
+
 test("attacks: arguments of npm run attacks and of verify --attacks", () => {
   assert.deepEqual(parseAttacksArgs([], { WARRANT_DEMO_DIR: "/x" }).kind, "run");
   assert.deepEqual(parseAttacksArgs(["--record"]), { kind: "run", out: ATTACKS_RECORD });
@@ -140,4 +177,6 @@ test("attacks: arguments of npm run attacks and of verify --attacks", () => {
   assert.throws(() => parseAttacksArgs(["--force"]), /unknown option --force/);
   assert.equal(parseVerifyArgs(["--attacks"]).attacks, ATTACKS_RECORD);
   assert.throws(() => parseVerifyArgs(["--attacks", "--reference"]), /run it alone/);
+  assert.equal(parseVerifyArgs(["--attacks", "--history"]).history, true);
+  assert.throws(() => parseVerifyArgs(["--attacks", "--history", "--setup"]), /run it alone/);
 });
