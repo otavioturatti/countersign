@@ -248,6 +248,8 @@ test("computeState follows INTERFACE.md section 4", () => {
   assert.equal(computeState({ ...ap, delivered: [1, 2] }, { ...p, publicTrail: false, sunset: "Forbidden" }, 10_000), "Delivered");
   assert.equal(computeState({ ...ap, delivered: [1, 2], revealedAt: 300, published: [1] }, p, 400), "Revealed");
   assert.equal(computeState({ ...ap, delivered: [1, 2], revealedAt: 300, published: [2, 1] }, p, 400), "Published");
+  assert.equal(computeState({ ...ap, revealedAt: 300 }, p, 400), "Revealed");
+  assert.equal(computeState({ ...ap, revealedAt: 300 }, p, 400, [1]), "Published", "the parts of a checked warrant are public already");
 });
 
 test("classifyItem: in scope, WrongPoint, OutOfScope", () => {

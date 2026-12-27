@@ -76,6 +76,14 @@ test("wrongPoints names each slot that the scope and the salt do not give", () =
   assert.deepEqual(wrongPoints(its, salt, ps.slice(0, 7)), [7]);
   assert.deepEqual(wrongPoints(its, salt, [...ps, other]), [8]);
   assert.deepEqual(wrongPoints([{ ...its[0]!, rE: new Uint8Array(64) }, its[1]!], salt, ps), [0], "an R_e that is no point matches nothing");
+  // (1, 1) is not on the curve; contracts/warrant/src/test/checked.rs has the same point and finds the same.
+  const off = new Uint8Array(64);
+  off[31] = 1;
+  off[63] = 1;
+  const forged = [{ ...its[0]!, rE: off }, its[1]!];
+  assert.throws(() => blindedPoints(forged, salt), /curve/);
+  const same = pointToBytes(mul(blindingScalar(salt, 0), pointFromBytes(off)));
+  assert.deepEqual(wrongPoints(forged, salt, ps.map((p, j) => (j === 0 ? same : p))), [0], "not even the point its own arithmetic gives");
 });
 
 test("two guardians' parts open k times R_e; one part, or the blinded sum, does not", () => {

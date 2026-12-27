@@ -347,6 +347,7 @@ function warrantPart(w: WarrantView, g: WarrantView["guardians"][number], name: 
   const caught = g.violations.length > 0;
   const tail = caught ? ["caught by the contract"] : [];
   if (g.vote === "approved" && g.delivered) return { look: "filled", lines: [name, "delivered its part", ...tail], caught };
+  if (g.vote === "approved" && g.partial) return { look: "partial", lines: [name, "gave only some", "of its parts", ...tail], caught };
   if (g.vote === "approved") return { look: "partial", lines: [name, "approved, did not", "deliver", ...tail], caught };
   if (g.vote === "rejected") return { look: "hollow", lines: [name, "refused", ...tail], caught };
   return { look: "waiting", lines: [name, w.state === "Open" ? "has not voted" : "did not take part", ...tail], caught };
@@ -357,7 +358,8 @@ function warrantCaption(w: WarrantView): string {
   const pick = (f: (g: WarrantView["guardians"][number]) => boolean) => w.guardians.filter(f).map((g) => g.index);
   const delivered = pick((g) => g.vote === "approved" && g.delivered);
   const approved = pick((g) => g.vote === "approved");
-  const onlyApproved = pick((g) => g.vote === "approved" && !g.delivered);
+  const onlyApproved = pick((g) => g.vote === "approved" && !g.delivered && !g.partial);
+  const partly = pick((g) => g.partial === true);
   const refused = pick((g) => g.vote === "rejected");
   const none = pick((g) => g.vote === null);
   const out: string[] = [];
@@ -369,7 +371,7 @@ function warrantCaption(w: WarrantView): string {
     out.push(`refused by ${guardiansText(refused)}, so nothing can be opened.`);
     if (approved.length) out.push(`${Guardians(approved)} approved.`);
   } else {
-    out.push(approved.length ? `approved by ${guardiansText(approved)}${delivered.length ? `, delivered by ${guardiansText(delivered)}` : ", with no part delivered"}; not opened.` : "no guardian has approved it; not opened.");
+    out.push(approved.length ? `approved by ${guardiansText(approved)}${delivered.length ? `, delivered by ${guardiansText(delivered)}` : partly.length ? "" : ", with no part delivered"}${partly.length ? `; ${guardiansText(partly)} gave only some of the parts, which with another guardian's may open a transfer.` : "; not opened."}` : "no guardian has approved it; not opened.");
     if (refused.length) out.push(`${Guardians(refused)} refused.`);
   }
   if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? `${none.length === 1 ? "has" : "have"} not voted yet` : "did not take part"}.`);
@@ -439,7 +441,7 @@ const VOTE_TEXT = { approved: "approved", rejected: "refused" } as const;
 
 /** One guardian on one warrant, in words: its vote, what it delivered and published, what it was caught at. */
 function guardianWords(g: WarrantView["guardians"][number]): string {
-  const did = [g.vote ? VOTE_TEXT[g.vote] : "no vote", g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean);
+  const did = [g.vote ? VOTE_TEXT[g.vote] : "no vote", g.delivered ? "delivered" : g.partial ? "delivered only some parts" : "", g.published ? "published" : ""].filter(Boolean);
   return `Guardian ${g.index}: ${did.join(", ")}${g.violations.length ? `; caught: ${g.violations.map(violationWords).join("; ")}` : ""}`;
 }
 
@@ -701,7 +703,7 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
             null,
             h("th", { scope: "row" }, `Guardian ${g.index}`),
             h("td", null, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
-            h("td", null, g.delivered ? "yes" : "no"),
+            h("td", null, g.delivered ? "yes" : g.partial ? "some parts" : "no"),
             h("td", null, g.published ? "yes" : "no"),
             h("td", { class: g.violations.length ? "no" : "", title: g.violations.length ? g.violations.map((k) => VIOLATION_TEXT[k] ?? k).join(". ") : null }, g.violations.length ? g.violations.join(", ") : "none"),
           ),

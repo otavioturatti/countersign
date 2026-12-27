@@ -550,8 +550,9 @@ the current notice date. Each applied extension is stored with its order hash.
 **LATE.** If the profile has a public trail and `notice_at + grace` passes with
 no reveal, the warrant's status is `LATE` until the scope is revealed, and
 anyone can record that with `flag_late`, which names the guardians whose
-delivered bundles are unpublished and the approvers that never delivered; the
-record stays after the reveal, and `npm run verify` reports it.
+delivered bundles are unpublished, the approvers of a checked warrant that
+posted only some of their parts (section 16) and the approvers that gave
+nothing; the record stays after the reveal, and `npm run verify` reports it.
 
 **No sunset.** There is no sunset date and no time lock in this version: the
 contract has no sunset policy, `open_warrant` takes no sunset date, and
@@ -1391,7 +1392,43 @@ ctx = instance || be32(warrant id) || be32(s) || B_s (64) || be32(i)
 or guardian, or with another share, is not stored. One check fits a
 transaction, so a guardian sends eight, always: fewer would show how many
 transfers there are. With the eighth it has delivered, and as its parts are
-already public it counts as published too.
+already public it counts as published too. Nothing is accepted after the
+expiry, nor once the scope is revealed: `challenge_point` records a false
+point once, with the guardians that had given a part for it by then.
+
+**A delivery cut off halfway.** Eight transactions can be interrupted, by the
+expiry for one, and one part is enough to matter: if another guardian gave
+the part of the same slot, the authority opens that transfer, though neither
+guardian delivered in full. So one accepted part counts as a delivery in what
+it owes:
+
+- the guardian's command reveals the scope at the notice date if it has any
+  part in, as after a whole delivery;
+- it posts the slots from 7 down to 0. The transfers take the first slots, so
+  unless the warrant names eight, a delivery cut off early has given nothing
+  that opens;
+- it does not begin, nor vote, with less than 120 s left before the expiry,
+  and finishes one it began. Eight parts took 40 s on testnet, one per ledger
+  of 5 s; 120 s is three times that, and as long as one of these transactions
+  stays valid. The authority's command refuses to open a checked warrant with
+  so short a life;
+- the contract lists such a guardian as `partial`, in `status` and in the
+  `LATE` record, and not among those that gave nothing;
+- `npm run verify` warns when two guardians' parts meet on a slot and fewer
+  than two of them are listed as delivered.
+
+The margin is the client's rule, by the ledger time its RPC reports. A
+guardian that wants to collude can post one part and stop; the contract shows
+it as `partial`, and the honest one reveals.
+
+**The order's length.** The sealed order texts are public by size, and an
+order often names its transfers. An ordinary warrant pads its text to a
+multiple of 256 bytes, which can hint at their number; the orders of a checked
+warrant all have 4,352 bytes before sealing, the size of the longest text
+(4,096 bytes), extensions included. The boxes stay in the instance file, not
+on chain, so this costs no fee and about 35 KB of that file per order. A
+request by account and period that needs more than eight transfers opens
+several warrants, and their number shows.
 
 **Opening.** The authority computes `V - a·U = k_i·B_s`, multiplies by
 `b_s^-1`, and has the `k_i·R_e,s` of section 4. The amounts and the evidence
@@ -1407,7 +1444,7 @@ package are those of an ordinary warrant.
 - *The other party of a joint authority account*: `npm run cosign` recomputes
   the points from the scope its file carries and refuses to sign a call whose
   points are others.
-- *Anyone*, after the notice date: `reveal_scope` makes the salt public,
+- *Anyone*, once the scope is revealed: `reveal_scope` makes the salt public,
   `npm run verify` recomputes the eight points and every part, and
   `challenge_point` has the contract recompute one. A false point is recorded
   as a fault of the authority (`point_faults`), and each guardian that had
@@ -1415,9 +1452,15 @@ package are those of an ordinary warrant.
 
 **What the contract does not know.** Before the reveal it knows that a part is
 right for the published point, not that the point is one of the scope: an
-authority and two guardians that agree on a false point are seen only after
-the notice date, and only if the scope is revealed. The `LATE` rule covers a
-scope that is not. The contract records an authority's fault but has no way
+authority and two guardians that agree on a false point are seen only once the
+scope is revealed. `LATE` marks a scope that nobody reveals; it does not
+reveal it, and the false point then stays unseen. Nor does the contract read
+the token: if the sealed scope itself gives one transfer's event with the
+`R_e` of another, the points are right for that scope and every
+`challenge_point` returns true. Each guardian's review compares `R_e` with the
+transfer's event before it approves; if two guardians go along, only
+`npm run verify`, which reads the token's events, catches it, after the
+reveal. The contract records an authority's fault but has no way
 to bar an authority. Two warrants over the same scope under the same salt
 would show the same points; the authority's command draws a fresh salt for
 each, and `scope_hash` would already show it. A refused part leaves a failed
@@ -1425,8 +1468,10 @@ transaction, not a violation. A checked warrant costs more transactions and
 rent ([COSTS.md](COSTS.md)).
 
 An RPC that lies to a client can make it take the instance for one of the
-earlier build. The authority's client would then open an ordinary warrant,
-which shows on chain and in the guardians' review. A guardian told that a
+earlier build. The authority's client would then open an ordinary warrant.
+That shows on chain, and the guardians' `review` says it in a note of its
+own whenever a warrant is ordinary on a build that has checked deliveries; it
+does not refuse it, since `--ordinary` is a legitimate choice. A guardian told that a
 checked warrant is an ordinary one would send a sealed bundle, and the
 contract refuses it (`CheckedWarrant`).
 

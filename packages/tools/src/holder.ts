@@ -16,6 +16,7 @@
  * Node API.
  */
 
+import { partialOf } from "./checked-checks.js";
 import { eventKey, type Snapshot, type WarrantJson } from "./snapshot.js";
 
 export type HolderRole = "sender" | "receiver" | "sender and receiver";
@@ -65,6 +66,8 @@ export interface HolderWarrant {
   rejections: HolderGuardian[];
   delivered: HolderGuardian[];
   published: HolderGuardian[];
+  /** Checked warrant: gave some but not all of its parts. */
+  partial: HolderGuardian[];
   /** When LATE was recorded, or null; `late` is also true for a warrant whose state is Late. */
   lateFlaggedAt: number | null;
   late: boolean;
@@ -172,6 +175,7 @@ export function holderLookup(s: Snapshot, account: string): HolderAnswer {
       rejections: w.warrant.rejections.map(seat),
       delivered: w.warrant.delivered.map(seat),
       published: w.warrant.published.map(seat),
+      partial: partialOf(w).map(seat),
       lateFlaggedAt: w.warrant.lateFlaggedAt,
       late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
       violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
@@ -237,10 +241,11 @@ export function lateText(w: Pick<HolderWarrant, "late" | "lateFlaggedAt">): stri
   return w.lateFlaggedAt !== null ? `LATE recorded on ${utc(w.lateFlaggedAt)}: nothing was published by the notice date plus its grace` : "LATE: nothing was published by the notice date plus its grace";
 }
 
-export function deliveredText(w: Pick<HolderWarrant, "delivered" | "published">): string {
-  if (w.delivered.length === 0) return "no guardian: nothing can be opened";
+export function deliveredText(w: Pick<HolderWarrant, "delivered" | "published" | "partial">): string {
+  const some = w.partial.length > 0 ? `${guardiansText(w.partial)} gave only some parts, public since they were posted: with another guardian's parts they may be enough to open a transfer` : "";
+  if (w.delivered.length === 0) return some || "no guardian: nothing can be opened";
   const enough = w.delivered.length >= 2 ? "two deliveries are enough for the authority to open the amount of each transfer the warrant names" : "one delivery alone opens nothing";
-  return `${guardiansText(w.delivered)}; ${enough}; published by ${guardiansText(w.published)}`;
+  return `${guardiansText(w.delivered)}; ${enough}; published by ${guardiansText(w.published)}${some ? `; ${some}` : ""}`;
 }
 
 /** The answer as plain lines, for the terminal. */

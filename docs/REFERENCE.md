@@ -266,7 +266,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
   and X25519 public key, printed by `npm run guardian -- init`.
 - **Notice date.** When an approved warrant's scope, deliveries and court order texts become public; a warrant never approved keeps its order text sealed.
 - **`LATE`.** What anyone can record when an approved warrant's scope is still unrevealed at its
-  notice date plus a grace period. It names the guardians whose deliveries are unpublished and the approvers that never delivered,
+  notice date plus a grace period. It names the guardians whose deliveries are unpublished, those that gave only some parts of a checked warrant and the approvers that gave nothing,
   not the authority, which also holds the scope; the flag stays on record after the scope is revealed, and `npm run verify` reports it.
 - **`V080` mode and `Bound` mode.** In `V080` mode the contract is a `manager`
   of OpenZeppelin's unmodified v0.8.0 registry and writes the key with
@@ -298,6 +298,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    publication; at delivery the scope is still sealed. The authority checks
    them off chain on receipt. On a checked warrant (build `warrant-dec27`) the contract verifies
    every part when it is posted, at eight transactions per guardian ([PROTOCOL.md](PROTOCOL.md), section 16).
+   A delivery cut off halfway may already open a transfer: it counts as one, and its guardian reveals the scope at the notice date.
    The reference instance runs `warrant-dec20`, without it: its four published proofs were
    checked by its contract on Dec 27 ([EVIDENCE.md](EVIDENCE.md), section 27).
 7. **A silent DKG guardian costs a day per stalled step** before `dkg_timeout` (it ran on testnet on Dec 17, 2026, and on the current build on Dec 22). Any two guardians can replace the third, keeping the key; that cannot take the old share away: a guardian that left, with another old share, still opens everything under the key, past and future; from generation 2 on, a share also comes back from the chain with the `identity.json` of its guardian, so a refresh that should outlive a stolen `identity.json` moves the guardians to new identities; a stalled redistribution blames nobody; a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).

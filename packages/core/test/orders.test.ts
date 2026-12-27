@@ -12,6 +12,7 @@ import { sha256 } from "@noble/hashes/sha2";
 
 import {
   AUTHORITY_RECIPIENT,
+  MAX_ORDER_PAYLOAD,
   MAX_ORDER_TEXT,
   decodeOrderText,
   encodeOrderText,
@@ -60,6 +61,11 @@ test("an order text is padded: its sealed size reveals only a 256-byte bucket", 
   assert.equal(short.length, longer.length);
   assert.equal(short.length % 256, 0);
   assert.equal(encodeOrderText(salt, "z".repeat(300)).length, 512);
+  // A checked warrant hides even that: one size for every text, read by the same decoder.
+  for (const t of ["x", "z".repeat(300), "a".repeat(MAX_ORDER_TEXT)]) {
+    assert.equal(encodeOrderText(salt, t, true).length, MAX_ORDER_PAYLOAD);
+    assert.equal(decodeOrderText(encodeOrderText(salt, t, true)).text, t);
+  }
   const back = decodeOrderText(encodeOrderText(salt, "ação, ordem nº 7"));
   assert.equal(back.text, "ação, ordem nº 7");
   assert.equal(toHex(back.salt), toHex(salt));

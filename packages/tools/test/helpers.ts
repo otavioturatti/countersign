@@ -138,7 +138,7 @@ export async function scenario(o: { checked?: boolean } = {}): Promise<Scenario>
   const auth = createAuthority(fresh(), "Example Court, testnet fiction");
   await registerAuthority(chain, auth);
   const items = await scopeFromTransfers(transfers, [{ txHash: t1.event.txHash }]);
-  const opened = await openWarrant(chain, auth, { items, legalText: LEGAL, noticeIn: 120, expiresIn: 100 });
+  const opened = await openWarrant(chain, auth, { items, legalText: LEGAL, ...(o.checked ? { noticeIn: 190, expiresIn: 180 } : { noticeIn: 120, expiresIn: 100 }) });
   // The operator names the authority and files the sealed legal basis (never its text) in the instance file the guardians read.
   instance.labels[auth.address] = auth.label;
   instance.sealedDocuments[toHex(opened.legalHash)] = opened.legalDocument;

@@ -45,6 +45,7 @@ export interface OlderWarrant {
   decision: string | null;
   delivered: number[];
   published: number[];
+  partial?: number[];
   revealedAt: number | null;
   lateFlaggedAt: number | null;
   state: string | null;

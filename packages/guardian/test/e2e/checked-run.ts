@@ -8,10 +8,11 @@
  *   warrant 2 over the first one with a false point: slot 0 stands for the
  *   third transfer. Guardians 1 and 2 review warrant 2, see the false point,
  *   and reject it. Both approve warrant 1. Guardian 1 delivers its eight
- *   parts. Guardian 2's command is stopped after three; then wrong parts are
+ *   parts, from the last slot to the first. Guardian 2's command is stopped
+ *   after three, before the slots of the transfers, so nothing opens yet; then wrong parts are
  *   sent in its name, each refused by the contract in a transaction of its
  *   own (packages/tools/src/attacks/checked-plan.ts); then its command goes on
- *   from the fourth. The authority opens both amounts. At the notice date the
+ *   from the fourth part. The authority opens both amounts. At the notice date the
  *   scopes are revealed and an outsider has the contract recompute points of
  *   both warrants: the false one is recorded. npm run verify checks it all.
  *
@@ -227,7 +228,11 @@ assert.match(first.text, /part 8 of 8 checked and accepted by the contract/);
 await sleep(15_000); // a part guardian 2 sent just before it was stopped may still land
 const before = (await chain.checkedDelivery(1, 2))!;
 run.log(`guardian 2 was stopped with ${before.parts.length} of ${MAX_ITEMS} parts on chain`);
-assert.ok(before.parts.length >= 3 && before.parts.length < MAX_ITEMS - 1);
+assert.ok(before.parts.length >= 3 && before.parts.length < MAX_ITEMS - 2);
+assert.equal(before.parts.at(-1)!.slot, MAX_ITEMS - 1);
+assert.deepEqual((await chain.status(1)).partial, [2], "the contract itself lists the delivery that stopped halfway");
+await assert.rejects(openResult(chain, auth, transfers, 1), /need 2 valid deliveries, have 1/, "the slots of the transfers come last");
+run.log("the contract lists guardian 2 as partial; the authority cannot open either transfer yet");
 
 // 6. Wrong parts, each refused on chain.
 const identity = (i: number) => loadIdentity(run.home(`g${i}`))!;
@@ -236,7 +241,8 @@ const signers: Partial<Record<Role, Keypair>> = { "guardian 1": identity(1).keyp
 const instance = instanceCtx(networkId(TESTNET.passphrase), contract);
 const points = (await chain.blindedPoints(1))!;
 const A = corePoint(auth.A);
-const slot = MAX_ITEMS - 1;
+const last = MAX_ITEMS - 1; // the slot a guardian posts first
+const slot = 0; // the slot it posts last: guardian 2 has not given it yet
 const part = (g: number, s: number, share = shareOf(g)) => makePart(g, share, points[s]!, A, instance, 1, s);
 const args = (g: number, s: number, p: CheckedPart) => [u32Val(1), addrVal(identity(g).address), u32Val(s), bytesVal(p.u), bytesVal(p.v), bytesVal(p.proof)];
 const right = part(2, slot);
@@ -273,9 +279,9 @@ const altered = new Uint8Array(right.proof);
 altered[79] = altered[79]! ^ 1;
 await refuse("part-altered-proof", args(2, slot, { ...right, proof: altered }));
 await refuse("part-of-another-guardian", args(2, slot, (await chain.checkedDelivery(1, 1))!.parts.find((p) => p.slot === slot)!));
-await refuse("part-of-another-slot", args(2, slot, part(2, slot - 1)));
+await refuse("part-of-another-slot", args(2, slot, part(2, slot + 1)));
 await refuse("part-of-another-share", args(2, slot, part(2, slot, secureScalar())));
-await refuse("part-repeated", args(2, 0, part(2, 0)));
+await refuse("part-repeated", args(2, last, part(2, last)));
 await refuse("part-without-vote", args(3, slot, part(3, slot)));
 await refuse("bundle-instead-of-parts", [u32Val(1), addrVal(identity(2).address), bytesVal(new Uint8Array(randomBytes(32))), bytesVal(new Uint8Array(64))], [dataKey("Delivery", u32Val(1), u32Val(2))]);
 assert.equal((await chain.checkedDelivery(1, 2))!.parts.length, before.parts.length, "no refused part was kept");
@@ -299,7 +305,7 @@ await until(Math.max((await chain.warrant(1))!.noticeAt, second.noticeAt) + 1, "
 await authority(["publish", "1", "--record"]);
 run.tx("authority", "scope of warrant 2 revealed (rejected, revealed for its false point)", (await chain.revealScope(auth.keypair, 2, falseItems, falseSalt)).hash);
 const challenged: { warrant: number; slot: number; valid: boolean; tx: string }[] = [];
-for (const [id, s, want] of [[1, 0, true], [1, slot, true], [2, 0, false], [2, 1, true]] as const) {
+for (const [id, s, want] of [[1, 0, true], [1, last, true], [2, 0, false], [2, 1, true]] as const) {
   const r = await chain.challengePoint(outsider, id, s);
   assert.equal(r.valid, want);
   challenged.push({ warrant: id, slot: s, valid: r.valid, tx: r.hash });
@@ -321,9 +327,15 @@ const offline = await run.run("verify", "anyone", ["--snapshot", snapshot], env)
 
 // 10. The record: every contract call of the run, signed envelope included.
 const honest: HonestStep[] = [];
+// A wasm upload is no contract call: it goes in a list of its own (empty when the network already had the code).
+const uploads: { what: string; hash: string; ledger: number; at: string; result: string; link: string }[] = [];
 for (const t of run.txs) {
   const r = (await rawRpc("getTransaction", { hash: t.hash })) as { status: string; ledger: number; createdAt: string; envelopeXdr: string; resultXdr: string };
   if (r.status !== "SUCCESS") throw new Error(`${t.what}: transaction ${t.hash} is ${r.status}`);
+  if (/ wasm (uploaded|restored)$/.test(t.what)) {
+    uploads.push({ what: t.what, hash: t.hash, ledger: r.ledger, at: iso(Number(r.createdAt)), result: resultName(r.resultXdr), link: explorerTx(t.hash) });
+    continue;
+  }
   const c = decodeCall(r.envelopeXdr);
   honest.push({ what: t.what, who: t.who, contract: c.contract, function: c.function, hash: t.hash, ledger: r.ledger, at: iso(Number(r.createdAt)), envelope: r.envelopeXdr, resultXdr: r.resultXdr, result: resultName(r.resultXdr), link: explorerTx(t.hash) });
 }
@@ -350,6 +362,7 @@ const record: AttackRecord & Record<string, unknown> = {
   registry: registry.contractId,
   token: token.contractId,
   accounts: { issuer: me, "guardian 1": cards[0]!.address, "guardian 2": cards[1]!.address, "guardian 3": cards[2]!.address, outsider: outsider.publicKey(), court: auth.address, "second court": auth.address },
+  uploads,
   attacks: refusals,
   honest,
   after: {

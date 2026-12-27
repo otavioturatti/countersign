@@ -36,6 +36,8 @@ import {
   type WarrantApi,
 } from "@warrant/chain";
 import {
+  CHECKED_DELIVERY_MARGIN,
+  MAX_ITEMS,
   AUTHORITY_POP_DOMAIN,
   AUTHORITY_RECIPIENT,
   H,
@@ -198,10 +200,13 @@ function sealedDocument(kind: SealedDocument["kind"], auth: AuthorityIdentity, b
 
 export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o: OpenOptions): Promise<OpenedWarrant> {
   const checked = o.checked ?? (await chain.supportsChecked());
+  if (checked && o.expiresIn <= CHECKED_DELIVERY_MARGIN) {
+    throw new Error(`a checked warrant has to stay open longer than ${CHECKED_DELIVERY_MARGIN} s (--expires, and --notice after it): each guardian posts ${MAX_ITEMS} transactions, and does not begin with less time than that left`);
+  }
   const salt = o.scopeSalt ?? new Uint8Array(randomBytes(32));
   const sh = scopeHash(o.items, salt);
   const guardians = await chain.guardians();
-  const legal = sealOrderText(o.legalText, instanceOf(chain), auth.address, await orderRecipients(chain, auth));
+  const legal = sealOrderText(o.legalText, instanceOf(chain), auth.address, await orderRecipients(chain, auth), checked);
   const legalHash = legal.commitment;
   const envelope = sealEnvelope([...guardians.map((g) => g.x25519), auth.box.publicKey], encodeScope(o.items, salt), scopeEnvelopeInfo(instanceOf(chain), auth.address, legalHash, sh));
   const now = await chain.now();
@@ -255,7 +260,7 @@ export async function requestExtension(chain: WarrantApi, auth: AuthorityIdentit
   if (w.authority !== auth.address) throw new Error(`warrant ${id} belongs to another authority (${w.authority})`);
   if ((o.noticeIn === undefined) === (o.noticeAt === undefined)) throw new Error("give the new notice date either as a duration from now or as a date");
   const newNoticeAt = o.noticeAt ?? (await chain.now()) + o.noticeIn!;
-  const order = sealOrderText(o.orderText, instanceOf(chain), auth.address, await orderRecipients(chain, auth));
+  const order = sealOrderText(o.orderText, instanceOf(chain), auth.address, await orderRecipients(chain, auth), (await chain.blindedPoints(id)) !== null);
   if (auth.keypair instanceof HandoffSigner) auth.keypair.carry({ order: { text: o.orderText, salt: toHex(order.salt) } });
   const tx = await chain.requestExtension(auth.keypair, id, newNoticeAt, order.commitment);
   return { tx, newNoticeAt, orderHash: order.commitment, orderSalt: order.salt, orderDocument: sealedDocument("extension-order", auth, order.boxes) };

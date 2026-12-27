@@ -47,6 +47,8 @@ export interface GuardianRow {
   vote: "approved" | "rejected" | null;
   delivered: boolean;
   published: boolean;
+  /** Checked warrant: some but not all of its parts are on chain. */
+  partial?: boolean;
   violations: string[];
 }
 
@@ -245,7 +247,9 @@ export function describe(e: EventJson, names: Names): { text: string; tone: Tone
       // Builds before the audit of Dec 18 (C2) do not record `undelivered`.
       const nd = list(d.undelivered);
       const never = nd.length ? `; ${guardians(nd)} approved and never delivered` : "";
-      return { text: `LATE recorded: nothing was published by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}${never}`, tone: "warn" };
+      const some = list(d.partial);
+      const part = some.length ? `; ${guardians(some)} posted only some of the parts` : "";
+      return { text: `LATE recorded: nothing was published by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}${part}${never}`, tone: "warn" };
     }
     case "scope_revealed":
       return { text: `Scope revealed: ${n(d.items) ?? "?"} transfer(s), accepted because it hashes to the scope hash committed at opening`, tone: "ok" };
@@ -311,6 +315,7 @@ interface NormWarrant {
   rejections: number[];
   delivered: number[];
   published: number[];
+  partial: number[];
   revealedAt: number | null;
   lateFlaggedAt: number | null;
   state: string | null;
@@ -353,6 +358,7 @@ function normalize(r: InstanceRecord) {
           rejections: w.warrant.rejections,
           delivered: w.warrant.delivered,
           published: w.warrant.published,
+          partial: w.status.partial ?? [],
           revealedAt: w.warrant.revealedAt,
           lateFlaggedAt: w.warrant.lateFlaggedAt,
           state: w.status.state,
@@ -381,6 +387,7 @@ function normalize(r: InstanceRecord) {
     warrants: (o?.warrants ?? []).map(
       (w): NormWarrant => ({
         ...w,
+        partial: w.partial ?? [],
         legalText: null,
         legalSalt: null,
         legalSealedFor: null,
@@ -491,6 +498,7 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
         vote: approvals.includes(i) ? "approved" : rejections.includes(i) ? "rejected" : null,
         delivered: delivered.includes(i),
         published: published.includes(i),
+        ...(w?.partial?.includes(i) ? { partial: true } : {}),
         violations: violations.filter((v) => v.guardian === i).map((v) => v.kind),
       }));
       const tone: Tone = violations.length > 0 ? "bad" : (TONE_OF_STATE[state] ?? "neutral");

@@ -431,10 +431,11 @@ export class MemoryWarrant implements WarrantApi {
     const w = this.rec(id, "status");
     const now = this.clock;
     const unpublished = w.delivered.filter((i) => !w.published.includes(i));
+    const partial = w.approvals.filter((g) => !w.delivered.includes(g) && w.parts.has(g));
     let state: WarrantStatus["state"];
     if (w.decision === "Rejected") state = "Rejected";
     else if (w.decision === "Pending") state = now > w.expiresAt ? "Expired" : "Open";
-    else if (w.revealed) state = w.delivered.length > 0 && unpublished.length === 0 ? "Published" : "Revealed";
+    else if (w.revealed) state = w.delivered.length + partial.length > 0 && unpublished.length === 0 ? "Published" : "Revealed";
     else if (this.profile.publicTrail && now > w.noticeAt + this.profile.grace) state = "Late";
     else state = w.delivered.length >= 2 ? "Delivered" : "Approved";
     return {
@@ -449,6 +450,7 @@ export class MemoryWarrant implements WarrantApi {
       delivered: [...w.delivered],
       published: [...w.published],
       unpublished,
+      ...(this.checked ? { partial } : {}),
       extensions: w.extensions.length,
       violations: w.violations.length,
     };
@@ -1073,6 +1075,7 @@ export class MemoryWarrant implements WarrantApi {
     const d = w.parts.get(i) ?? { parts: [], completedAt: null };
     if (d.parts.some((x) => x.slot === slot)) fail(10, m);
     if (this.clock > w.expiresAt) fail(24, m);
+    if (w.revealed) fail(28, m);
     if (!verifyPart(p, i, this.genVerification(w.generation)[i - 1]!, b, this.authorities.get(w.authority)!.key, this.instance, id, slot)) fail(11, m);
     d.parts = [...d.parts, { slot, u: p.u, v: p.v, proof: p.proof }].sort((x, y) => x.slot - y.slot);
     if (d.parts.length === 8) {

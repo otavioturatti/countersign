@@ -79,6 +79,8 @@ import {
   x25519ToText,
 } from "@warrant/chain";
 import {
+  CHECKED_DELIVERY_MARGIN,
+  MAX_ITEMS,
   H,
   be32,
   bundleHash,
@@ -135,7 +137,7 @@ import {
   type ScopeItem,
 } from "@warrant/core";
 
-import { deliverParts, pointsLine } from "./checked.js";
+import { deliverParts, gaveParts, pointsLine, tooLateError, tooLateToBegin } from "./checked.js";
 import type { Identity } from "./identity.js";
 import { when, type DkgStep, type GuardianEvent, type PopStepName } from "./messages.js";
 import {
@@ -1166,6 +1168,15 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   const points = await ctx.chain.blindedPoints(id);
   const blinded = pointsLine(points, scope);
   if (blinded) checks.push(blinded);
+  const ordinary: Note[] =
+    points === null && (await ctx.chain.supportsChecked())
+      ? [
+          {
+            en: "this is an ORDINARY warrant, although this contract can check the parts at delivery: the authority opened it with sealed bundles, which are checked only once they are published. Nothing is wrong with it by itself; if you agreed on checked warrants with this authority, ask why before you approve",
+            pt: "esta é uma ordem ORDINÁRIA, embora este contrato saiba conferir as partes na entrega: a autoridade a abriu com pacotes lacrados, que só são conferidos depois de publicados. Isso não é um erro por si só; se vocês combinaram ordens conferidas com esta autoridade, pergunte o motivo antes de aprovar",
+          },
+        ]
+      : [];
 
   const found: (FoundTransfer | null)[] = [];
   if (scope && scope.items.length === 0) checks.push({ id: "event", ok: false, en: "the scope has no event", pt: "o escopo não tem nenhuma transferência" });
@@ -1260,12 +1271,13 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   checks.push(...asked.checks);
 
   const open = w.decision === "Pending";
-  const datesOk = !open || (now <= w.expiresAt && w.expiresAt <= w.noticeAt);
+  const late = open && points !== null && now <= w.expiresAt && tooLateToBegin(now, w.expiresAt);
+  const datesOk = !late && (!open || (now <= w.expiresAt && w.expiresAt <= w.noticeAt));
   checks.push({
     id: "dates",
     ok: datesOk,
-    en: datesOk ? "dates: the request is still open and expires before the notice date" : "dates: the request has expired",
-    pt: datesOk ? "datas: o pedido está aberto e vence antes da data de aviso" : "datas: o pedido já venceu",
+    en: late ? `dates: the request expires in less than ${CHECKED_DELIVERY_MARGIN} s, too little for the ${MAX_ITEMS} transactions of a checked delivery` : datesOk ? "dates: the request is still open and expires before the notice date" : "dates: the request has expired",
+    pt: late ? `datas: o pedido vence em menos de ${CHECKED_DELIVERY_MARGIN} s, pouco para as ${MAX_ITEMS} transações de uma entrega conferida` : datesOk ? "datas: o pedido está aberto e vence antes da data de aviso" : "datas: o pedido já venceu",
   });
 
   const share = loadShare(ctx.home, ctx.chain.contractId);
@@ -1300,7 +1312,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     transfers: found,
     checks,
     allOk: checks.every((c) => c.ok),
-    notes: [...legal.notes, ...asked.notes],
+    notes: [...ordinary, ...legal.notes, ...asked.notes],
     myVote: w.approvals.includes(ctx.index) ? "approved" : w.rejections.includes(ctx.index) ? "rejected" : null,
     extension: request ? await extensionReview(ctx, id, w, request, now) : null,
     extensions,
@@ -1542,6 +1554,11 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
   // Past its expiry nothing can be voted or delivered any more: said as such, before the checks (one of them is the expiry).
   const seen = rv.warrant;
   if (!seen.delivered.includes(ctx.index) && seen.decision !== "Rejected" && !seen.rejections.includes(ctx.index) && (await ctx.chain.now()) > seen.expiresAt) throw expiredError(id, seen.expiresAt);
+  // Not enough time left for the parts of a checked warrant: no vote either, unless this guardian already gave some.
+  const checked = rv.points != null;
+  if (checked && seen.decision !== "Rejected" && !seen.rejections.includes(ctx.index) && tooLateToBegin(rv.now, seen.expiresAt) && !(await gaveParts(ctx.chain, id, seen, ctx.index))) {
+    throw tooLateError(id, seen.expiresAt, seen.approvals.includes(ctx.index) ? "posted" : "voted or posted");
+  }
   const failed = rv.checks.filter((c) => !c.ok);
   if (failed.length > 0) {
     throw new Error(`refusing to approve warrant ${id}: ${failed.length} automatic check(s) failed (see review ${id}). The recommendation is to reject it.`);
@@ -1586,11 +1603,13 @@ export async function approveAndDeliver(ctx: GuardianContext, id: number, o: App
     const cur = await getWarrant(ctx, id);
     if (cur.delivered.includes(ctx.index)) return;
     if (cur.decision === "Rejected") throw new Error(`warrant ${id} was rejected by two guardians`);
-    if ((await ctx.chain.now()) > cur.expiresAt) throw expiredError(id, cur.expiresAt);
+    const now = await ctx.chain.now();
+    if (now > cur.expiresAt) throw expiredError(id, cur.expiresAt);
     if (cur.decision === "Approved") {
       await deliverWarrant(ctx, id, o.emit);
       return;
     }
+    if (checked && tooLateToBegin(now, cur.expiresAt)) throw tooLateError(id, cur.expiresAt, "posted");
     if (!told) o.emit({ kind: "waiting-approval", id });
     told = true;
     if (clock() >= deadline) return;
@@ -1673,7 +1692,7 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
       const t = await ctx.transfers.transferAt(it.event);
       if (!t || !same(pointToBytes(t.transfer.rE), it.rE)) throw new Error(`refusing to deliver: the R_e of event ${eventLabel(it.event)} in the scope is not the one on chain`);
     }
-    const last = await deliverParts(ctx.chain, { id, index: ctx.index, share: share.share, signer: signer(ctx), authorityKey: mine.key, instanceBytes: ctx.instanceBytes, scope, points, link, emit });
+    const last = await deliverParts(ctx.chain, { id, expiresAt: w.expiresAt, index: ctx.index, share: share.share, signer: signer(ctx), authorityKey: mine.key, instanceBytes: ctx.instanceBytes, scope, points, link, emit });
     emit({ kind: "delivered", id, link: last ? link(last) : explorerContract(ctx.chain.contractId) });
     return last;
   }
@@ -1731,10 +1750,16 @@ function knownNoticeAt(ctx: GuardianContext, id: number, w: Warrant): number | n
   return Math.max(mine.noticeAt ?? w.noticeAt, loadExtensionVote(ctx.home, ctx.chain.contractId, id) ?? 0, w.noticeAt);
 }
 
-/** At the notice date: reveal the scope and publish every delivered bundle not yet published. */
+/** Whether anyone gave a delivery of the warrant, or a part of a checked one: then the authority may open a transfer, and the scope is owed. */
+async function anyoneGave(ctx: GuardianContext, id: number, w: Warrant): Promise<boolean> {
+  for (const g of w.approvals) if (await gaveParts(ctx.chain, id, w, g)) return true;
+  return false;
+}
+
+/** At the notice date: reveal the scope and publish every delivered bundle not yet published (accepted parts of a checked warrant are public already). */
 export async function publishWarrant(ctx: GuardianContext, id: number, emit: (e: GuardianEvent) => void): Promise<boolean> {
   let w = await getWarrant(ctx, id);
-  if (!ctx.publicTrail || w.decision !== "Approved" || w.delivered.length === 0) return false;
+  if (!ctx.publicTrail || w.decision !== "Approved" || !(await anyoneGave(ctx, id, w))) return false;
   // The decision and the date come from the RPC: only a warrant approved on this computer, at the date it knows (R2).
   const noticeAt = knownNoticeAt(ctx, id, w);
   if (noticeAt === null) return false;
@@ -1840,14 +1865,16 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
         if (!suspended && current && !resharing) out.decide.push(id);
       } else if (w.approvals.includes(me) && current) out.waitingApproval.push(id);
     } else if (w.decision === "Approved") {
-      if (w.approvals.includes(me) && !w.delivered.includes(me) && now <= w.expiresAt && !suspended && current) out.deliver.push(id);
+      if (w.approvals.includes(me) && !w.delivered.includes(me) && w.revealedAt === null && now <= w.expiresAt && !suspended && current) out.deliver.push(id);
       const unpublished = w.delivered.filter((g) => !w.published.includes(g));
-      if (ctx.publicTrail && w.delivered.includes(me) && (w.revealedAt === null || unpublished.length > 0)) {
+      // One accepted part is a delivery in what it owes: the expiry may have cut the rest, and the authority may open with it.
+      const gave = ctx.publicTrail && (await gaveParts(ctx.chain, id, w, me));
+      if (gave && (w.revealedAt === null || unpublished.length > 0)) {
         const at = knownNoticeAt(ctx, id, w);
         if (at === null) out.publishUnrecorded.push(id);
         else if (now >= at) out.publish.push(id);
         else out.publishLater.push({ id, at });
-      } else if (ctx.publicTrail && w.delivered.includes(me)) out.published.push(id);
+      } else if (gave) out.published.push(id);
     }
   }
   return out;

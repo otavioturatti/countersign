@@ -296,6 +296,7 @@ export function toWarrantStatus(v: unknown): WarrantStatus {
     delivered: nums(o.delivered),
     published: nums(o.published),
     unpublished: nums(o.unpublished),
+    ...(o.partial === undefined ? {} : { partial: nums(o.partial) }),
     extensions: num(o.extensions),
     violations: num(o.violations),
   };

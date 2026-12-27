@@ -280,7 +280,7 @@ async function main(): Promise<void> {
       const n = await chain.warrantCount();
       for (let id = 1; id <= n; id += 1) {
         const s = await chain.status(id);
-        say(`#${id} ${s.state} approvals [${s.approvals}] rejections [${s.rejections}] delivered [${s.delivered}] published [${s.published}] violations ${s.violations}`);
+        say(`#${id} ${s.state} approvals [${s.approvals}] rejections [${s.rejections}] delivered [${s.delivered}]${s.partial?.length ? ` partly [${s.partial}]` : ""} published [${s.published}] violations ${s.violations}`);
       }
       return;
     }

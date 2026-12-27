@@ -400,15 +400,15 @@ async function cmdStatus(lang: Lang): Promise<void> {
     const st = w.status;
     say(
       pt
-        ? `  #${w.id} ${st.state.padEnd(9)} aprovações [${st.approvals.join(",")}] recusas [${st.rejections.join(",")}] entregas [${st.delivered.join(",")}] publicados [${st.published.join(",")}] violações ${st.violations}${w.myVote ? ` (você: ${w.myVote === "approved" ? "aprovou" : "recusou"})` : ""}`
-        : `  #${w.id} ${st.state.padEnd(9)} approvals [${st.approvals.join(",")}] rejections [${st.rejections.join(",")}] delivered [${st.delivered.join(",")}] published [${st.published.join(",")}] violations ${st.violations}${w.myVote ? ` (you ${w.myVote})` : ""}`,
+        ? `  #${w.id} ${st.state.padEnd(9)} aprovações [${st.approvals.join(",")}] recusas [${st.rejections.join(",")}] entregas [${st.delivered.join(",")}]${st.partial?.length ? ` incompletas [${st.partial.join(",")}]` : ""} publicados [${st.published.join(",")}] violações ${st.violations}${w.myVote ? ` (você: ${w.myVote === "approved" ? "aprovou" : "recusou"})` : ""}`
+        : `  #${w.id} ${st.state.padEnd(9)} approvals [${st.approvals.join(",")}] rejections [${st.rejections.join(",")}] delivered [${st.delivered.join(",")}]${st.partial?.length ? ` partly [${st.partial.join(",")}]` : ""} published [${st.published.join(",")}] violations ${st.violations}${w.myVote ? ` (you ${w.myVote})` : ""}`,
     );
     if (st.state === "Late") {
       say(
         red(
           pt
-            ? `     LATE: a data de aviso era ${when(st.noticeAt, lang)}; entregas não publicadas dos guardiões ${st.unpublished.join(" e ")}`
-            : `     LATE: notice was ${when(st.noticeAt, lang)}; unpublished deliveries of guardians ${st.unpublished.join(" and ")}`,
+            ? `     LATE: a data de aviso era ${when(st.noticeAt, lang)}; escopo não revelado${st.unpublished.length ? `; entregas não publicadas dos guardiões ${st.unpublished.join(" e ")}` : ""}${st.partial?.length ? `; entregas incompletas dos guardiões ${st.partial.join(" e ")}` : ""}`
+            : `     LATE: notice was ${when(st.noticeAt, lang)}; scope not revealed${st.unpublished.length ? `; unpublished deliveries of guardians ${st.unpublished.join(" and ")}` : ""}${st.partial?.length ? `; guardians ${st.partial.join(" and ")} gave only some of their parts` : ""}`,
         ),
       );
     }

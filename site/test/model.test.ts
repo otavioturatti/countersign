@@ -124,6 +124,7 @@ test("a LATE flag names the approvers that never delivered, when the contract re
   assert.match(now, /guardian 2 approved and never delivered/);
   const before = late({ notice_at: 1, unpublished: [1, 2] });
   assert.doesNotMatch(before, /never delivered/);
+  assert.match(late({ notice_at: 1, unpublished: [], undelivered: [3], partial: [1, 2] }), /guardians 1 and 2 posted only some of the parts; guardian 3 approved and never delivered/);
   assert.equal(late({ notice_at: 1, unpublished: [], undelivered: [] }), "LATE recorded: nothing was published by the notice date plus its grace");
 });
 

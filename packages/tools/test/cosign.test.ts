@@ -285,7 +285,7 @@ test("cosign: what the authority's commands hand off passes the court's check, f
     throw new Written();
   }, port);
   // The memory contract answers the reads; the writes are the real client's, so the real call is what is signed.
-  const chain = new Proxy(memory, { get: (t, k) => (k === "warrant" ? async () => ({ authority: auth.address }) : k === "openWarrant" || k === "requestExtension" ? (real as never as Record<string, (...x: unknown[]) => unknown>)[k as string]!.bind(real) : ((v) => (typeof v === "function" ? v.bind(t) : v))(Reflect.get(t, k) as unknown)) }) as unknown as MemoryWarrant;
+  const chain = new Proxy(memory, { get: (t, k) => (k === "warrant" ? async () => ({ authority: auth.address }) : k === "blindedPoints" ? async () => null : k === "openWarrant" || k === "requestExtension" ? (real as never as Record<string, (...x: unknown[]) => unknown>)[k as string]!.bind(real) : ((v) => (typeof v === "function" ? v.bind(t) : v))(Reflect.get(t, k) as unknown)) }) as unknown as MemoryWarrant;
   const joint = { ...auth, keypair: signer };
   await assert.rejects(openWarrant(chain, joint, { items: ITEMS, legalText: "The first order", noticeIn: 300, expiresIn: 200 }), Written);
   await assert.rejects(requestExtension(chain, joint, 1, { orderText: "The second order", noticeIn: 400 }), Written);

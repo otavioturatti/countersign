@@ -22,6 +22,9 @@ export interface CheckedInput {
 
 const line = (verdict: CheckLine["verdict"], text: string, tx?: string): CheckLine => ({ verdict, text, ...(tx ? { tx } : {}) });
 
+/** The approvers of a checked warrant with some but not all of their parts on chain. */
+export const partialOf = (wj: WarrantJson): number[] => wj.warrant.approvals.filter((g) => !wj.warrant.delivered.includes(g) && wj.checked?.parts.some((d) => d.guardian === g && d.parts.length > 0));
+
 /** Before and after the notice date: the points and each guardian's parts. */
 export function partLines(o: CheckedInput): CheckLine[] {
   const { warrant: w, id, checked } = o.wj;
@@ -51,6 +54,20 @@ export function partLines(o: CheckedInput): CheckLine[] {
   }
   const missing = w.delivered.filter((g) => !checked.parts.some((d) => d.guardian === g));
   if (missing.length > 0) out.push(line("fail", `guardian(s) ${missing.join(", ")} delivered, but their parts could not be read: they were NOT checked`));
+  const partial = partialOf(o.wj);
+  const listed = o.wj.status.partial;
+  if (listed && [...listed].sort().join() !== [...partial].sort().join()) out.push(line("fail", `the contract lists [${listed.join(",")}] as partly delivered, but guardians [${partial.join(",")}] posted some of their parts`));
+  // Two parts for one slot open the transfer it stands for, whole deliveries or not.
+  const met = w.delivered.length >= 2 ? [] : checked.points.map((_, slot) => slot).filter((slot) => checked.parts.filter((d) => d.parts.some((p) => p.slot === slot)).length >= 2);
+  if (met.length > 0) {
+    const revealed = o.wj.scope !== null;
+    out.push(
+      line(
+        revealed ? "info" : "warn",
+        `slot(s) ${met.join(", ")}: the parts of two guardians are on chain, so the authority can already open a transfer there, while the contract lists ${w.delivered.length} guardian(s) as delivered${revealed ? "; the scope was revealed all the same" : ". The scope is owed at the notice date as after two whole deliveries"}`,
+      ),
+    );
+  }
   return out;
 }
 

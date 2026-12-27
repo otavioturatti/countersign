@@ -6,7 +6,8 @@
  * file hold only a salted commitment and one sealed box per recipient:
  *
  *   commitment = SHA-256("WARRANT_ORDER_TEXT_V1" || salt (32) || utf8(text))
- *   payload    = salt (32) || be32(len) || utf8(text) || zeros up to a multiple of 256 bytes
+ *   payload    = salt (32) || be32(len) || utf8(text) || zeros up to a multiple of 256 bytes,
+ *                or up to MAX_ORDER_PAYLOAD for a checked warrant
  *   box_r      = sealTo(x25519_r, payload, info_r)                         (sealing.ts)
  *   info_r     = "WARRANT_ORDER_TEXT_BOX_V1" || instance || authority strkey (56 ASCII)
  *                || commitment || be32(r)
@@ -14,7 +15,9 @@
  * r is the guardian's index (1, 2, 3), or 0 for the authority's own copy. The
  * salt is fresh for every text, so the commitment cannot be checked against
  * guesses of a formulaic order; the padding leaves only the 256-byte bucket
- * of the text visible. At the notice date the authority publishes the text
+ * of the text visible. An order often names its transfers, so its bucket can
+ * hint at their number; a checked warrant promises to hide it, and its orders
+ * all have one size. At the notice date the authority publishes the text
  * and the salt, and anyone recomputes the commitment.
  */
 
@@ -30,6 +33,8 @@ export const ORDER_BOX_TAG = "WARRANT_ORDER_TEXT_BOX_V1";
 /** Most bytes of UTF-8 an order text may have. */
 export const MAX_ORDER_TEXT = 4096;
 const PAD = 256;
+/** The payload of the longest text, in whole buckets: the one size of a checked warrant's orders. */
+export const MAX_ORDER_PAYLOAD = Math.ceil((36 + MAX_ORDER_TEXT) / PAD) * PAD;
 /** The recipient number of the authority's own copy (guardians are 1, 2, 3). */
 export const AUTHORITY_RECIPIENT = 0;
 
@@ -65,10 +70,11 @@ export function orderBoxInfo(instance: Uint8Array, authority: string, commitment
   return concat(utf8(ORDER_BOX_TAG), instance, utf8(authority), commitment, be32(recipient));
 }
 
-export function encodeOrderText(salt: Uint8Array, text: string): Uint8Array {
+/** `oneSize`: padded to MAX_ORDER_PAYLOAD, so that not even the bucket of the text shows. Readers take both. */
+export function encodeOrderText(salt: Uint8Array, text: string, oneSize = false): Uint8Array {
   const b = textBytes(text);
   const body = concat(salt32(salt), be32(b.length), b);
-  const out = new Uint8Array(Math.ceil(body.length / PAD) * PAD);
+  const out = new Uint8Array(oneSize ? MAX_ORDER_PAYLOAD : Math.ceil(body.length / PAD) * PAD);
   out.set(body);
   return out;
 }
@@ -94,10 +100,10 @@ export interface SealedOrder {
   boxes: Map<number, Uint8Array>;
 }
 
-/** Seals `text` to each recipient under a fresh salt; the commitment is what goes on chain. */
-export function sealOrderText(text: string, instance: Uint8Array, authority: string, recipients: readonly OrderRecipient[]): SealedOrder {
+/** Seals `text` to each recipient under a fresh salt; the commitment is what goes on chain. `oneSize`: see encodeOrderText. */
+export function sealOrderText(text: string, instance: Uint8Array, authority: string, recipients: readonly OrderRecipient[], oneSize = false): SealedOrder {
   const salt = new Uint8Array(randomBytes(32));
-  const payload = encodeOrderText(salt, text);
+  const payload = encodeOrderText(salt, text, oneSize);
   const commitment = orderCommitment(salt, text);
   const boxes = new Map<number, Uint8Array>();
   for (const r of recipients) {

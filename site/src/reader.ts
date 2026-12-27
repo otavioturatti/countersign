@@ -545,6 +545,7 @@ export async function readOlder(rpc: Rpc, contract: string): Promise<OlderState>
       revealedAt: numOr(w.revealed_at),
       lateFlaggedAt: numOr(w.late_flagged_at),
       state: enumOr(st.state),
+      partial: numsOr(st.partial),
       violations: vs.map((x) => {
         const o = objOr(x);
         const ev = objOr(o.event);

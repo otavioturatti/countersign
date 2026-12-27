@@ -49,7 +49,7 @@ import {
 } from "@warrant/core";
 import { commit } from "@warrant/confidential-token-sdk";
 
-import { evidencePart, partLines, pointLines, type CheckedInput } from "./checked-checks.js";
+import { evidencePart, partLines, partialOf, pointLines, type CheckedInput } from "./checked-checks.js";
 import {
   deliveryItemOf,
   eventKey,
@@ -498,11 +498,11 @@ export function setupChecks(s: Snapshot, pinned?: readonly Pinned[], token?: Tok
 // ---------------------------------------------------------------- warrants
 
 /** The contract's `status(id).state` rule (INTERFACE.md section 4), recomputed. */
-export function computeState(w: WarrantRecordJson, profile: Profile, now: number): WarrantState {
+export function computeState(w: WarrantRecordJson, profile: Profile, now: number, partial: readonly number[] = []): WarrantState {
   if (w.decision === "Rejected") return "Rejected";
   if (w.decision === "Pending") return now > w.expiresAt ? "Expired" : "Open";
   const unpublished = w.delivered.filter((g) => !w.published.includes(g));
-  if (w.revealedAt !== null) return w.delivered.length > 0 && unpublished.length === 0 ? "Published" : "Revealed";
+  if (w.revealedAt !== null) return w.delivered.length + partial.length > 0 && unpublished.length === 0 ? "Published" : "Revealed";
   if (profile.publicTrail && now > w.noticeAt + profile.grace) return "Late";
   return w.delivered.length >= 2 ? "Delivered" : "Approved";
 }
@@ -624,8 +624,9 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
   if (legal) out.push(legal);
 
   // State by the ledger clock.
-  const st = computeState(w, s.profile, s.ledgerTime);
-  const near = [-15, 15].some((d) => computeState(w, s.profile, s.ledgerTime + d) === wj.status.state);
+  const partial = partialOf(wj);
+  const st = computeState(w, s.profile, s.ledgerTime, partial);
+  const near = [-15, 15].some((d) => computeState(w, s.profile, s.ledgerTime + d, partial) === wj.status.state);
   out.push(st === wj.status.state ? ok(`state ${st}, recomputed from the record and the ledger clock`) : near ? info(`state ${wj.status.state} (a ledger boundary: recomputed ${st} at the snapshot time)`) : fail(`contract says ${wj.status.state}, recomputed ${st}`));
 
   // Votes.
@@ -671,7 +672,7 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
     if (s.ledgerTime < w.noticeAt) out.push(info(`scope and bundles sealed until the notice date ${isoTime(w.noticeAt)}`));
     else if (st === "Late") {
       const unpublished = w.delivered.filter((g) => !w.published.includes(g));
-      out.push(warn(`LATE: notice was ${isoTime(w.noticeAt)} (grace ${s.profile.grace} s); scope not revealed; unpublished deliveries of guardians ${unpublished.join(" and ")}`));
+      out.push(warn(`LATE: notice was ${isoTime(w.noticeAt)} (grace ${s.profile.grace} s); scope not revealed${unpublished.length > 0 ? `; unpublished deliveries of guardians ${unpublished.join(" and ")}` : ""}${partial.length > 0 ? `; guardians ${partial.join(" and ")} posted only some of their parts` : ""}`));
     } else out.push(info(`notice date passed at ${isoTime(w.noticeAt)}; within the grace period`));
     if (w.lateFlaggedAt !== null) out.push(info(`LATE recorded on chain at ${isoTime(w.lateFlaggedAt)}`, eventTx(s, "warrant_late", id)));
     return out;

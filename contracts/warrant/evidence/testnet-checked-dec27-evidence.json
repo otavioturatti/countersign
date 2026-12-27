@@ -2,18 +2,18 @@
   "kind": "warrant-evidence",
   "version": 1,
   "network": "testnet",
-  "contract": "CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3",
+  "contract": "CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z",
   "warrant": 1,
   "event": {
-    "txHash": "97b2956a411aa641e239cbaa7ecf4e95c047245e0fe0406adab7419d0895a956",
+    "txHash": "d436a7fbe4445be79347bb4ce35d56ab4e291c6fad3d99c31d1074ab3c8e2fac",
     "eventIndex": 0
   },
   "amount": "125000000",
-  "rTransfer": "12818271867196014413567427525611302801185740752235706823912210499332791758242",
+  "rTransfer": "18435530346852169344420028267414991050915450299686029246869095754645264641609",
   "guardians": [
     1,
     2
   ],
   "bundleHashes": {},
-  "createdAt": "2026-12-27T21:09:34.484Z"
+  "createdAt": "2026-12-27T22:34:27.436Z"
 }

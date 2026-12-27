@@ -9,13 +9,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { ContractError } from "@warrant/chain";
-import { H, MAX_ITEMS, blindedPoints, decodeScope, instanceCtx, makePart, mul, networkId, openEnvelope, pointToBytes, scopeEnvelopeInfo, toHex } from "@warrant/core";
+import { CHECKED_DELIVERY_MARGIN, H, MAX_ITEMS, MAX_ORDER_TEXT, blindedPoints, decodeScope, instanceCtx, makePart, mul, networkId, openEnvelope, pointToBytes, scopeEnvelopeInfo, toHex } from "@warrant/core";
 
 import { toCheckedDelivery } from "../../chain/src/scval.js";
 import { TESTNET } from "../../chain/src/network.js";
-import { openResult, openWarrant, publishTrail, scopeFromTransfers } from "../../cli/src/authority-core.js";
+import { openResult, openWarrant, publishTrail, requestExtension, scopeFromTransfers } from "../../cli/src/authority-core.js";
 import { approvalCode } from "../../guardian/src/decide.js";
-import { approveAndDeliver, deliverWarrant, publishWarrant, reviewWarrant, warrantWork } from "../../guardian/src/guardian.js";
+import { approveAndDeliver, deliverWarrant, publishWarrant, recordWarrantApproval, reviewWarrant, warrantWork } from "../../guardian/src/guardian.js";
 import { render, type GuardianEvent } from "../../guardian/src/messages.js";
 import { loadShare } from "../../guardian/src/secrets.js";
 import { evidenceChecks, warrantChecks, type CheckLine } from "../src/checks.js";
@@ -38,7 +38,7 @@ async function withWrongPoint(sc: Scenario, slot: number): Promise<number> {
   const open = sc.chain.openCheckedWarrant.bind(sc.chain);
   sc.chain.openCheckedWarrant = (signer, a) => open(signer, { ...a, points: a.points.map((p, j) => (j === slot ? pointToBytes(sc.t2.transfer.rE) : p)) });
   const items = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t1.event.txHash }]);
-  const o = await openWarrant(sc.chain, sc.auth, { items, legalText: LEGAL, noticeIn: 120, expiresIn: 100 });
+  const o = await openWarrant(sc.chain, sc.auth, { items, legalText: LEGAL, noticeIn: 190, expiresIn: 180 });
   sc.chain.openCheckedWarrant = open;
   sc.instance.sealedDocuments[toHex(o.legalHash)] = o.legalDocument;
   sc.info.sealedDocuments![toHex(o.legalHash)] = o.legalDocument;
@@ -112,7 +112,7 @@ test("a checked warrant from opening to the published trail: parts verified when
   await assert.rejects(chain.deliver(sc.ctxs[2]!.identity.keypair, id, new Uint8Array(32), new Uint8Array(1)), refused("NotApprover"));
 });
 
-test("a delivery that stops midway goes on where it stopped, and the parts already in open their transfer", async () => {
+test("a delivery that stops midway goes on where it stopped, from the last slot down to the first", async () => {
   const sc = await scenario({ checked: true });
   const { chain, id } = sc;
   const [g1, g2] = [sc.ctxs[0]!, sc.ctxs[1]!];
@@ -126,23 +126,149 @@ test("a delivery that stops midway goes on where it stopped, and the parts alrea
     return real(...a);
   };
   await assert.rejects(deliverWarrant(g2, id, () => undefined), /network went away/);
-  assert.deepEqual((await chain.checkedDelivery(id, 2))!.parts.map((p) => p.slot), [0, 1, 2]);
+  assert.deepEqual((await chain.checkedDelivery(id, 2))!.parts.map((p) => p.slot), [5, 6, 7], "from the last slot down");
   assert.deepEqual((await warrantWork(g2)).deliver, [id], "still this guardian's to deliver");
-  // Guardian 1 has all eight, guardian 2 the slot that matters: the authority needs no more.
-  assert.equal((await openResult(chain, sc.auth, sc.transfers, id)).events[0]!.amount, 250_000_000n);
+  // Guardian 1 has all eight, guardian 2 only slots no transfer is in: nothing opens yet.
+  await assert.rejects(openResult(chain, sc.auth, sc.transfers, id), /need 2 valid deliveries, have 1/);
   assert.ok(has(warrantChecks(await sc.snapshot(), id, TOKEN_PINS), "info", /guardian 2 posted 3 of 8 parts; each verifies here/));
-  // The fourth was accepted, and only its answer was lost: the contract's AlreadyDelivered is not an error here.
+  // The next was accepted, and only its answer was lost: the contract's AlreadyDelivered is not an error here.
   const read = chain.checkedDelivery.bind(chain);
   chain.deliverItem = real;
-  await chain.deliverItem(g2.identity.keypair, id, 3, makePart(2, loadShare(g2.home, chain.contractId)!.share, (await chain.blindedPoints(id))![3]!, (await chain.authority(sc.auth.address))!.key, instanceOf(sc), id, 3));
+  await chain.deliverItem(g2.identity.keypair, id, 4, makePart(2, loadShare(g2.home, chain.contractId)!.share, (await chain.blindedPoints(id))![4]!, (await chain.authority(sc.auth.address))!.key, instanceOf(sc), id, 4));
   chain.checkedDelivery = async (w, g) => {
     const d = await read(w, g);
-    return d && { ...d, parts: d.parts.filter((p) => p.slot !== 3) };
+    return d && { ...d, parts: d.parts.filter((p) => p.slot !== 4) };
   };
   await deliverWarrant(g2, id, () => undefined);
   chain.checkedDelivery = read;
   assert.deepEqual((await chain.warrant(id))!.delivered, [1, 2]);
   assert.equal(await deliverWarrant(g2, id, () => undefined), null, "nothing left");
+});
+
+/** Guardian g's right part for `slot`, posted outside its command. */
+async function postOne(sc: Scenario, id: number, g: number, slot: number): Promise<void> {
+  const c = sc.ctxs[g - 1]!;
+  await sc.chain.deliverItem(c.identity.keypair, id, slot, makePart(g, loadShare(c.home, sc.chain.contractId)!.share, (await sc.chain.blindedPoints(id))![slot]!, (await sc.chain.authority(sc.auth.address))!.key, instanceOf(sc), id, slot));
+}
+
+test("a delivery cut off by the expiry is still a delivery: the authority can open, so the guardian reveals at the notice date, and everyone says so", async () => {
+  const sc = await scenario({ checked: true });
+  const { chain, id } = sc;
+  const [g1, g2] = [sc.ctxs[0]!, sc.ctxs[1]!];
+  await approveAndDeliver(g1, id, silent);
+  // Guardian 2 plays with the authority: it approves, and posts only the slot of the transfer.
+  await chain.approveAuthority(g2.identity.keypair, sc.auth.address);
+  await chain.approve(g2.identity.keypair, id);
+  await postOne(sc, id, 2, 0);
+  const real = chain.deliverItem.bind(chain);
+  let left = 8;
+  chain.deliverItem = async (...a) => {
+    left -= 1;
+    if (left === 0) chain.clock = (await chain.warrant(id))!.expiresAt + 1; // the network is slow, and the expiry comes before the last part
+    return real(...a);
+  };
+  await assert.rejects(deliverWarrant(g1, id, () => undefined), /expired with 7 of this guardian's 8 parts accepted.*counts as a delivery/);
+  // The transfers take the first slots, posted last: cut off before them, the delivery opened nothing.
+  await assert.rejects(openResult(chain, sc.auth, sc.transfers, id), /need 2 valid deliveries, have 1/);
+  chain.deliverItem = real;
+  assert.deepEqual((await chain.warrant(id))!.delivered, []);
+  assert.deepEqual((await chain.status(id)).partial, [2, 1].sort((a, b) => a - b));
+  const work = await warrantWork(g1);
+  assert.deepEqual([work.deliver, work.publishLater.map((p) => p.id)], [[], [id]], "past the expiry nothing to deliver, and a reveal owed");
+
+  passNotice(sc);
+  assert.deepEqual((await warrantWork(g1)).publish, [id]);
+  const events: GuardianEvent[] = [];
+  assert.equal(await publishWarrant(g1, id, (e) => events.push(e)), true);
+  assert.deepEqual(events.map((e) => e.kind), ["revealed", "trail-published"]);
+  assert.equal((await chain.status(id)).state, "Published");
+  assert.deepEqual((await warrantWork(g1)).published, [id]);
+});
+
+test("two partial deliveries that meet on a slot: the authority reads the amount, and verify, LATE and the guardian's list all name them", async () => {
+  const sc = await scenario({ checked: true });
+  const { chain, id } = sc;
+  for (const g of [sc.ctxs[0]!, sc.ctxs[1]!]) {
+    if ((await chain.authority(sc.auth.address))!.state !== "Active") await chain.approveAuthority(g.identity.keypair, sc.auth.address);
+    await chain.approve(g.identity.keypair, id);
+  }
+  // The guardians' approval records, as their commands write them.
+  for (const g of [sc.ctxs[0]!, sc.ctxs[1]!]) recordWarrantApproval(g, id, await reviewWarrant(g, id));
+  await postOne(sc, id, 1, 7);
+  await postOne(sc, id, 1, 0);
+  assert.ok(!has(warrantChecks(await sc.snapshot(), id, TOKEN_PINS), "warn", /can already open/), "one guardian's parts open nothing");
+  await postOne(sc, id, 2, 0);
+  assert.equal((await openResult(chain, sc.auth, sc.transfers, id)).events[0]!.amount, 250_000_000n);
+  const before = warrantChecks(await sc.snapshot(), id, TOKEN_PINS);
+  assert.ok(has(before, "warn", /slot\(s\) 0: the parts of two guardians are on chain, so the authority can already open a transfer there, while the contract lists 0 guardian\(s\) as delivered/));
+  assert.ok(has(before, "info", /guardian 1 posted 2 of 8 parts/));
+  // A contract that left them out of its own list is caught.
+  const lying = await sc.snapshot();
+  lying.warrants[0]!.status.partial = [2];
+  assert.ok(has(warrantChecks(lying, id, TOKEN_PINS), "fail", /lists \[2\] as partly delivered, but guardians \[1,2\] posted some of their parts/));
+
+  chain.clock += 200 + chain.profile.grace;
+  assert.equal((await chain.status(id)).state, "Late");
+  assert.ok(has(warrantChecks(await sc.snapshot(), id, TOKEN_PINS), "warn", /LATE: .*scope not revealed; guardians 1 and 2 posted only some of their parts/));
+  for (const g of [sc.ctxs[0]!, sc.ctxs[1]!]) assert.deepEqual((await warrantWork(g)).publish, [id]);
+  assert.equal(await publishWarrant(sc.ctxs[1]!, id, () => undefined), true, "any one of them reveals it");
+  const after = warrantChecks(await sc.snapshot(), id, TOKEN_PINS);
+  assert.ok(has(after, "ok", /state Published/));
+  assert.ok(has(after, "info", /slot\(s\) 0: the parts of two guardians are on chain/));
+  await assert.rejects(postOne(sc, id, 1, 3), refused("Expired"));
+});
+
+test("too close to the expiry a guardian does not begin a checked delivery, nor vote for one; one it began it finishes", async () => {
+  const sc = await scenario({ checked: true });
+  const { chain, id } = sc;
+  const [g1, g2, g3] = [sc.ctxs[0]!, sc.ctxs[1]!, sc.ctxs[2]!];
+  await approveAndDeliver(g1, id, silent);
+  const { expiresAt } = (await chain.warrant(id))!;
+  chain.clock = expiresAt - CHECKED_DELIVERY_MARGIN + 1;
+  const txs = chain.txs.length;
+  const rv = await reviewWarrant(g3, id);
+  assert.ok(rv.checks.some((c) => c.id === "dates" && !c.ok && /less than 120 s/.test(c.en)));
+  await assert.rejects(approveAndDeliver(g3, id, silent), /less than 120 s .*Nothing was voted or posted/);
+  assert.equal(chain.txs.length, txs, "no vote either");
+  // The colluding guardian approves seconds before the expiry: the honest one, waiting, posts nothing.
+  await chain.approveAuthority(g2.identity.keypair, sc.auth.address);
+  await chain.approve(g2.identity.keypair, id);
+  await assert.rejects(approveAndDeliver(g1, id, silent), /less than 120 s/);
+  await assert.rejects(deliverWarrant(g1, id, () => undefined), /less than 120 s/);
+  assert.equal(await chain.checkedDelivery(id, 1), null);
+  // At the margin itself it begins, and a delivery already begun goes on inside it.
+  chain.clock = expiresAt - CHECKED_DELIVERY_MARGIN;
+  const real = chain.deliverItem.bind(chain);
+  chain.deliverItem = async (...a) => {
+    const r = await real(...a);
+    chain.clock = expiresAt - 10;
+    chain.deliverItem = async () => {
+      throw new Error("the network went away");
+    };
+    return r;
+  };
+  await assert.rejects(deliverWarrant(g1, id, () => undefined), /network went away/);
+  chain.deliverItem = real;
+  assert.equal((await chain.checkedDelivery(id, 1))!.parts.length, 1);
+  await deliverWarrant(g1, id, () => undefined);
+  assert.deepEqual((await chain.warrant(id))!.delivered, [1]);
+  // The authority's command does not open a checked warrant nobody could deliver.
+  const items = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t1.event.txHash }]);
+  await assert.rejects(openWarrant(chain, sc.auth, { items, legalText: LEGAL, noticeIn: 190, expiresIn: CHECKED_DELIVERY_MARGIN }), /longer than 120 s/);
+});
+
+test("the sealed order of a checked warrant, and of its extension, has one size whatever its text", async () => {
+  const sc = await scenario({ checked: true });
+  const items = await scopeFromTransfers(sc.transfers, [{ txHash: sc.t1.event.txHash }]);
+  const sizes = (d: { boxes: Record<string, string> }) => [...new Set(Object.values(d.boxes).map((b) => b.length))];
+  const open = (legalText: string, checked: boolean) => openWarrant(sc.chain, sc.auth, { items, legalText, noticeIn: 190, expiresIn: 180, checked });
+  const short = await open("x", true);
+  const long = await open("y".repeat(MAX_ORDER_TEXT), true);
+  assert.deepEqual(sizes(short.legalDocument), sizes(long.legalDocument));
+  assert.equal(sizes(short.legalDocument).length, 1);
+  assert.ok(sizes((await open("x", false)).legalDocument)[0]! < sizes(short.legalDocument)[0]!, "an ordinary one keeps its buckets");
+  const ext = await requestExtension(sc.chain, sc.auth, short.id, { orderText: "z", noticeIn: 260 });
+  assert.deepEqual(sizes(ext.orderDocument), sizes(short.legalDocument));
 });
 
 for (const [slot, kind] of [[0, "WrongPoint"], [6, "OutOfScope"]] as const) {
@@ -241,12 +367,18 @@ test("an earlier build keeps the ordinary flow, and an ordinary warrant can stil
   assert.equal((await reviewWarrant(old.ctxs[0]!, old.id)).checks.some((c) => c.id === "points"), false);
   assert.equal((await old.snapshot()).warrants[0]!.checked, undefined);
   const items = await scopeFromTransfers(old.transfers, [{ txHash: old.t1.event.txHash }]);
-  const o = { items, legalText: LEGAL, noticeIn: 120, expiresIn: 100 };
+  const o = { items, legalText: LEGAL, noticeIn: 190, expiresIn: 180 };
   await assert.rejects(openWarrant(old.chain, old.auth, { ...o, checked: true }), /non-existent contract function/);
   const sc = await scenario({ checked: true });
   const w = await openWarrant(sc.chain, sc.auth, { ...o, items: await scopeFromTransfers(sc.transfers, [{ txHash: sc.t1.event.txHash }]), checked: false });
   assert.equal(w.checked, false);
   assert.equal(await sc.chain.blindedPoints(w.id), null);
+  // The review says so where the build could have checked the parts, and only there.
+  const said = (rv: Awaited<ReturnType<typeof reviewWarrant>>) => rv.notes.some((n) => /ORDINARY warrant/.test(n.en) && /ORDINÁRIA/.test(n.pt));
+  sc.instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
+  const rv = await reviewWarrant(sc.ctxs[0]!, w.id);
+  assert.ok(said(rv) && rv.allOk);
+  assert.ok(!said(await reviewWarrant(sc.ctxs[0]!, sc.id)) && !said(await reviewWarrant(old.ctxs[0]!, old.id)));
   await assert.rejects(sc.chain.deliverItem(sc.ctxs[0]!.identity.keypair, w.id, 0, { u: new Uint8Array(64), v: new Uint8Array(64), proof: new Uint8Array(80) }), refused("NotApproved"));
 });
 

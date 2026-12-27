@@ -349,7 +349,7 @@ async function main(): Promise<void> {
       const ids = p.pos[0] ? [idArg(p, "status")] : Array.from({ length: n }, (_, i) => i + 1);
       for (const id of ids) {
         const s = await chain.status(id);
-        say(`#${id} ${s.state} approvals [${s.approvals.join(",")}] delivered [${s.delivered.join(",")}] published [${s.published.join(",")}] violations ${s.violations}`);
+        say(`#${id} ${s.state} approvals [${s.approvals.join(",")}] delivered [${s.delivered.join(",")}]${s.partial?.length ? ` partly [${s.partial.join(",")}]` : ""} published [${s.published.join(",")}] violations ${s.violations}`);
       }
       return;
     }

@@ -170,18 +170,16 @@
     {
       "name": "warrant-dec27",
       "role": "instance",
-      "commit": "2e6e5ae7bfa2d73ec77b123a842935f67a95ba76",
+      "commit": "7ae7beca8237c8e4fef7fb9c121ebb21a36071a8",
       "crate": "contracts/warrant",
       "artifact": "target/wasm32v1-none/release/warrant.wasm",
-      "sha256": "afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b",
-      "bytes": 128786,
+      "sha256": "6420e59cbe97a02e0437ac691eb31741609414b6c6ed62abff50ecd558fca6be",
+      "bytes": 129528,
       "stellarCli": "30.0.1",
       "network": "testnet",
-      "contracts": [
-        "CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3"
-      ],
+      "contracts": ["CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z"],
       "popBinding": "rfc9591",
-      "note": "The contract of warrant-dec20 plus checked deliveries (contracts/warrant/src/checked.rs): open_checked_warrant, deliver_item, challenge_point and their reads. The contract verifies every guardian's part when it is posted, over blinded points that show neither the transfers nor how many. Every function of warrant-dec20 stays as it was, and warrant-dec20 stays a current build: it checks the parts once they are published. Built twice from git archive of this commit, in two folders, with rustc 1.100.1 and stellar-cli 30.0.1: the same hash."
+      "note": "The contract of warrant-dec20 plus checked deliveries (contracts/warrant/src/checked.rs): open_checked_warrant, deliver_item, challenge_point and their reads. The contract verifies every guardian's part when it is posted, over blinded points that show neither the transfers nor how many, refuses a part once the scope is revealed, and lists as partial a guardian with only some of its parts in. Every function of warrant-dec20 stays as it was, and warrant-dec20 stays a current build: it checks the parts once they are published. Built twice from git archive of this commit, in two folders, with rustc 1.100.1 and stellar-cli 30.0.1: the same hash."
     },
     {
       "name": "grumpkin-bench",

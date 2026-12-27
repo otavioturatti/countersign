@@ -84,6 +84,13 @@ const num = (v: unknown): number => Number(v);
 const field = (e: EventJson, k: string): unknown => (e.data !== null && typeof e.data === "object" ? (e.data as Record<string, unknown>)[k] : undefined);
 const list = (v: unknown): string => (Array.isArray(v) ? v.map(num).join(", ") : "");
 
+/** A LATE record: whose sealed deliveries are unpublished, and who gave only some parts of a checked one. */
+function lateLine(e: EventJson): string {
+  const un = list(field(e, "unpublished"));
+  const partial = list(field(e, "partial"));
+  return `LATE: the notice date passed and the scope was not revealed${un ? `; deliveries of guardians ${un} were not published` : ""}${partial ? `; guardians ${partial} had posted only some of their parts` : ""}`;
+}
+
 function eventEntry(s: Snapshot, w: WarrantJson, e: EventJson): Entry | null {
   const id = w.id;
   const top = e.topics[0];
@@ -128,7 +135,7 @@ function eventEntry(s: Snapshot, w: WarrantJson, e: EventJson): Entry | null {
     case "notice_extended":
       return forThis ? { ...base, text: `notice date extended from ${time(num(field(e, "previous_notice_at")))} to ${time(num(field(e, "new_notice_at")))} (court order ${shortHex(String(field(e, "order_hash")))})`, tone: "warn" } : null;
     case "warrant_late":
-      return forThis ? { ...base, text: `LATE: the notice date passed and deliveries of guardians ${list(field(e, "unpublished"))} were not published`, tone: "warn" } : null;
+      return forThis ? { ...base, text: lateLine(e), tone: "warn" } : null;
     case "scope_revealed":
       return forThis ? { ...base, text: `scope revealed (${num(field(e, "items"))} event(s)); it matches the scope_hash committed at opening`, tone: "good" } : null;
     case "delivery_published": {

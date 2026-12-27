@@ -423,7 +423,8 @@ scope payload  = be32(n) || 8 x 100-byte slots || salt (32)           836 bytes
                  slot = tx_hash (32) || be32(event_index) || R_e (64), zeros when empty
 bundle payload = be32(n) || 8 x 308-byte slots                        2468 bytes
                  slot = tx_hash || be32(event_index) || R_e || U || V || proof, zeros when empty
-order payload  = salt (32) || be32(len) || utf8(text) || zeros to a multiple of 256 bytes
+order payload  = salt (32) || be32(len) || utf8(text) || zeros to a multiple of 256 bytes,
+                 or to 4352 bytes for an order of a checked warrant
 ```
 
 Payloads are padded to `MAX_ITEMS` slots so that an envelope's size does not
@@ -433,7 +434,9 @@ commitment (`scope_hash`, `bundle_hash`, `order_commitment`, the dealer's
 Feldman commitments for a share, or `b0 + i*b1` for a subshare) before acting on it. Order boxes stay off
 chain (the reference implementation files them in its public instance file);
 the order payload is padded so that a box shows only the 256-byte bucket of
-its text.
+its text. That bucket can hint at how many events an order names, so the
+orders of a checked warrant, extensions included, MUST have the one size of
+the longest text.
 
 ### Contract interface
 
@@ -629,6 +632,7 @@ pub struct WarrantStatus {
     pub delivered: Vec<u32>,
     pub published: Vec<u32>,
     pub unpublished: Vec<u32>,
+    pub partial: Vec<u32>, // approvers of a checked warrant with some but not all parts in
     pub extensions: u32,
     pub violations: u32,
 }
@@ -886,7 +890,7 @@ pub struct ExtensionVoted { #[topic] pub id: u32, pub guardian: u32, pub new_not
 pub struct NoticeExtended { #[topic] pub id: u32, pub order_hash: BytesN<32>, pub previous_notice_at: u64, pub new_notice_at: u64, pub approvers: Vec<u32> }
 
 #[contractevent(topics = ["warrant_late"])]
-pub struct WarrantLate { #[topic] pub id: u32, pub notice_at: u64, pub unpublished: Vec<u32>, pub undelivered: Vec<u32> }
+pub struct WarrantLate { #[topic] pub id: u32, pub notice_at: u64, pub unpublished: Vec<u32>, pub undelivered: Vec<u32>, pub partial: Vec<u32> }
 
 #[contractevent(topics = ["scope_revealed"])]
 pub struct ScopeRevealed { #[topic] pub id: u32, pub items: u32 }
@@ -1314,7 +1318,7 @@ them would put the event and its `R_e` on chain before the notice date.
 #### `deliver_item`
 
 - Auth: `guardian`, not suspended.
-- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `EarlierGeneration`, `NotApprover`, `NotChecked`, `NoSuchItem`, `AlreadyDelivered`, `Expired`, `BadProof`.
+- Errors, in order: `NotGuardian`, `Suspended`, `UnknownWarrant`, `NotApproved`, `EarlierGeneration`, `NotApprover`, `NotChecked`, `NoSuchItem`, `AlreadyDelivered`, `Expired`, `AlreadyRevealed`, `BadProof`.
 - Events: `part_accepted`, and `delivery_completed` with the guardian's last slot.
 
 One part of a checked delivery, for `slot < MAX_ITEMS`, in any order, each
@@ -1323,7 +1327,10 @@ point of that slot and the authority's key, and MUST fail with `BadProof`
 otherwise, keeping nothing. With the last of the `MAX_ITEMS` slots the
 guardian has delivered, and, its parts being public, published too. A
 guardian always posts `MAX_ITEMS` parts: fewer would show how many events the
-warrant names.
+warrant names. After the reveal every part MUST be refused
+(`AlreadyRevealed`): `challenge_point` stores a fault once, with the guardians
+that had posted a part by then. Until its last slot a guardian with any part in
+is listed as `partial` in `status`.
 
 #### `request_extension`
 
@@ -1422,8 +1429,8 @@ contract no way to bar an authority.
 
 No auth. Records once that the warrant is late: public trail, approved, scope
 not revealed and `now > notice_at + grace`. The event names the delivered
-guardians whose bundles are unpublished, and the approvers that never
-delivered.
+guardians whose bundles are unpublished, the approvers with only some parts of
+a checked warrant in (`partial`), and the approvers that gave nothing.
 
 #### `propose_reshare`
 
@@ -1560,7 +1567,8 @@ warrant holds at the cancellation, a moment whoever cancels chooses.
 1. `decision = Rejected`: `Rejected`.
 2. `decision = Pending`: `Expired` if `now > expires_at`, else `Open`.
 3. `decision = Approved` and the scope revealed: `Published` if at least one
-   delivery exists and every delivered bundle is published, else `Revealed`.
+   delivery exists (a partial one of a checked warrant included) and every
+   delivered bundle is published, else `Revealed`.
 4. `decision = Approved`, not revealed: `Late` if the profile has a public
    trail and `now > notice_at + grace`; else `Delivered` with at least 2
    deliveries; else `Approved`.
@@ -1738,6 +1746,13 @@ and the scope it opened, those past the items included, compare them with
 `blinded_points`, and make its parts over the points it computed, never over
 bytes it only read. A client whose transaction fails midway reads
 `checked_delivery` and goes on with the slots that are missing.
+
+Two guardians' parts for one slot open its event, so a guardian with any part
+accepted MUST treat the warrant as delivered in what it owes, the reveal at
+the notice date above all. It SHOULD post the slots from the last to the
+first, since the items take the first ones, and SHOULD NOT begin with too
+little time left before `expires_at` for `MAX_ITEMS` transactions (the
+reference client: 120 seconds).
 
 A guardian MUST NOT deliver a partial in the clear, nor encrypt it to anyone
 but the authority's `A`. The other guardians' slots in a bundle envelope
@@ -2139,7 +2154,8 @@ proof binds `R_e = r_e*H` to an `r_e` its sender knows.
   date: that a warrant exists, its authority, its timing (opened, expiry,
   notice date and any extension), the votes and deliveries, `scope_hash`,
   `legal_basis_hash` and `order_hash`, the sizes of the envelopes and boxes
-  (the order payload is padded to 256-byte buckets), and that the boxes exist.
+  (the order payload is padded to 256-byte buckets, or to one size for a
+  checked warrant), and that the boxes exist.
   After the notice date the text of a warrant never approved stays sealed; its
   commitment and votes still show that it was requested and who refused it.
 - **Storage expiry.** Working entries expire after their TTL; publication
@@ -2249,14 +2265,14 @@ R of the proof of possession
   [github.com/otavioturatti/countersign](https://github.com/otavioturatti/countersign).
   The quorum contract is `contracts/warrant` (soroban-sdk 30.0.0), deployed
   from the pinned build `warrant-dec27`: commit
-  `2e6e5ae7bfa2d73ec77b123a842935f67a95ba76`, wasm SHA-256
-  `afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b`
+  `7ae7beca8237c8e4fef7fb9c121ebb21a36071a8`, wasm SHA-256
+  `6420e59cbe97a02e0437ac691eb31741609414b6c6ed62abff50ecd558fca6be`
   (`deployments/warrant-wasm.json`; CI rebuilds it from the commit and
   compares the hash). The guardian, authority and verifier clients are
   TypeScript (`packages/core`, `packages/guardian`, `packages/cli`,
   `packages/tools`).
 - A testnet instance of that build, in `V080` mode:
-  `CCOCFVZYNGGDD7NDNIASAP5IS62PMSYCXVTKTQTN6Y4IHOQ2XA2RA5I3`, with a
+  `CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z`, with a
   checked warrant over two real confidential transfers, wrong parts refused on
   chain, and a warrant with a false blinded point.
 - The build before it, which has every function of this draft but those of

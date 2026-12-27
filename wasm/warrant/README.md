@@ -1,9 +1,9 @@
 # Countersign contract wasm for the demo
 
-`warrant-afdc8a3f.wasm` is the build pinned as `warrant-dec27` in
+`warrant-6420e59c.wasm` is the build pinned as `warrant-dec27` in
 [deployments/warrant-wasm.json](../../deployments/warrant-wasm.json)
-(sha256 `afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b`,
-128786 bytes, built from commit `2e6e5ae7` with rustc 1.100.1 and stellar-cli 30.0.1):
+(sha256 `6420e59cbe97a02e0437ac691eb31741609414b6c6ed62abff50ecd558fca6be`,
+129528 bytes, built from commit `7ae7beca` with rustc 1.100.1 and stellar-cli 30.0.1):
 the one `npm run demo`, `npm run demo:pop`, `npm run doctor` and
 `npm run operator -- deploy` deploy. It is the `warrant-dec20` build plus
 checked deliveries (`contracts/warrant/src/checked.rs`).

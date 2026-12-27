@@ -27,6 +27,17 @@ import { MAX_ITEMS, be32, concat, type ScopeItem } from "./wire.js";
 export const BLIND_DST = "WARRANT-BLIND-grumpkin-SHA256-v1";
 export const CHECKED_DELIVERY_DOMAIN = "WARRANT_CHECKED_DELIVERY_V1";
 
+/**
+ * The least time, in seconds before a warrant's expiry, at which a guardian
+ * still begins a checked delivery, and the shortest life of a checked warrant
+ * the authority's client opens. The eight parts are eight transactions, and
+ * the contract accepts none after the expiry. On testnet they took 40 s, one
+ * per ledger of 5 s; 120 s is three times that, and the longest one of these
+ * transactions stays valid. A delivery cut off all the same still counts as
+ * one: whoever has a part in reveals the scope at the notice date.
+ */
+export const CHECKED_DELIVERY_MARGIN = 120;
+
 /** One part as the contract keeps it: the encrypted k_i·B_j and its 80-byte proof. */
 export interface CheckedPart {
   u: Uint8Array;
@@ -40,8 +51,19 @@ export function blindingScalar(salt: Uint8Array, slot: number): bigint {
   return hash_to_field(concat(salt, be32(slot)), 1, { DST: BLIND_DST, p: N, m: 1, k: 128, expand: "xmd", hash: sha256 })[0]![0]!;
 }
 
+/** A point other than the identity, on the curve: pointFromBytes takes any two coordinates, and the contract does not. */
+function curvePoint(b: Uint8Array): Point {
+  const p = pointFromBytes(b);
+  try {
+    p.assertValidity();
+  } catch {
+    throw new Error("not a point of the curve, or the identity");
+  }
+  return p;
+}
+
 function blinded(item: ScopeItem | undefined, salt: Uint8Array, slot: number): Uint8Array {
-  return pointToBytes(mul(blindingScalar(salt, slot), item ? pointFromBytes(item.rE) : H));
+  return pointToBytes(mul(blindingScalar(salt, slot), item ? curvePoint(item.rE) : H));
 }
 
 /** The MAX_ITEMS points of a warrant over `items`. Throws on more items, or on an R_e that is not a point. */
@@ -80,8 +102,8 @@ export function makePart(index: number, share: bigint, b: Uint8Array, A: Uint8Ar
 /** Anyone: the check the contract makes when the part is posted. Never throws. */
 export function verifyPart(p: CheckedPart, index: number, Ki: Uint8Array, b: Uint8Array, A: Uint8Array, instance: Uint8Array, warrant: number, slot: number): boolean {
   try {
-    const d = { index, U: pointFromBytes(p.u), V: pointFromBytes(p.v), proof: deliveryProofFromBytes(p.proof) };
-    return verifyDelivery(d, pointFromBytes(Ki), pointFromBytes(b), pointFromBytes(A), checkedPartCtx(instance, warrant, slot, b), CHECKED_DELIVERY_DOMAIN);
+    const d = { index, U: curvePoint(p.u), V: curvePoint(p.v), proof: deliveryProofFromBytes(p.proof) };
+    return verifyDelivery(d, curvePoint(Ki), curvePoint(b), curvePoint(A), checkedPartCtx(instance, warrant, slot, b), CHECKED_DELIVERY_DOMAIN);
   } catch {
     return false;
   }

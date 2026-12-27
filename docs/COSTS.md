@@ -124,31 +124,32 @@ testnet. The figure to plan with is the mainnet's. Nobody has paid it: nothing o
 ## What a checked warrant costs (Dec 27)
 
 On the build `warrant-dec27` the contract verifies every guardian's part when it is posted
-([PROTOCOL.md](PROTOCOL.md), section 16). Measured in `npm run checked-run` on Dec 27, 2026, at the
-floor rent rate of 1,000 stroops per KB, and repriced for the mainnet by the method of `npm run costs` in one
+([PROTOCOL.md](PROTOCOL.md), section 16). Measured in `npm run checked-run` on Dec 27, 2026, at a
+rent rate of 1,043 to 1,053 stroops per KB, and repriced for the mainnet by the method of `npm run costs` in one
 run whose output is [costs-checked-dec27.json](../contracts/warrant/evidence/costs-checked-dec27.json); the
-rent of all 42 transactions was reproduced to the stroop.
+rent of all 46 transactions was reproduced to the stroop (the 41 of the run on the contract and five of the
+run before it, which uploaded the wasm).
 
 | Step of one honest warrant (two transfers) | Who pays | Transactions | Testnet, XLM | Mainnet, XLM |
 |---|---|---|---|---|
-| `open_checked_warrant` | authority | 1 | 0.4042 | 0.5712 |
-| `approve` | two guardians | 2 | 0.0113 | 0.0273 to 0.0278 |
-| `deliver_item`: eight parts per guardian | two guardians | 16 | 1.3988 | 1.3947 to 1.3988 |
-| `reveal_scope` | authority | 1 | 0.1609 | 0.1608 to 0.1609 |
-| **Total** | | 20 | **1.9752** | 2.15 to 2.16 |
+| `open_checked_warrant` | authority | 1 | 0.4215 | 0.5712 |
+| `approve` | two guardians | 2 | 0.0117 | 0.0273 to 0.0278 |
+| `deliver_item`: eight parts per guardian | two guardians | 16 | 1.4522 | 1.3938 to 1.3979 |
+| `reveal_scope` | authority | 1 | 0.1694 | 0.1608 to 0.1609 |
+| **Total** | | 20 | **2.0548** | 2.15 to 2.16 |
 
 An ordinary warrant took eight transactions and, at about the same rent rate, 1.02 to 1.11 XLM with one transfer
 and 3.25 with eight (table above). A checked one always sends eight parts per guardian, so its delivery costs about
 the same whatever the number of transfers; there is nothing to publish afterwards, and only `reveal_scope` grows with the scope.
-Each guardian pays about 0.70 XLM and waits about five seconds per part: guardian 1's vote and eight parts took 63 seconds.
+Each guardian pays about 0.73 XLM and waits about five seconds per part: guardian 1's vote and eight parts took 67 seconds.
 
-Computation, against the limit of 400,000,000 instructions per transaction: a part declared 249.4M to 257.0M, a
-`challenge_point` 72.4M to 76.9M, the opening 3.1M. `challenge_point` cost 0.0024 to 0.0026 XLM on a right point
-and 0.0537 on a false one, which it records.
+Computation, against the limit of 400,000,000 instructions per transaction: a part declared 244.2M to 256.7M, a
+`challenge_point` 71.4M to 75.9M, the opening 3.1M. `challenge_point` cost 0.0024 to 0.0025 XLM on a right point
+and 0.0566 on a false one, which it records.
 
-The wasm has 128,786 bytes, 2,286 under the network's limit of 131,072 for a contract. Its testnet upload cost
-6.9164 XLM and the first instance after it 22.7440, most of it to extend the new code entry to 30 days. On the mainnet
-the upload simulates at 135.66 XLM, of which about 118.0 would be charged.
+The wasm has 129,528 bytes, 1,544 under the network's limit of 131,072 for a contract. Its testnet upload cost
+7.0901 XLM and the first instance after it 23.3169, most of it to extend the new code entry to 30 days. On the mainnet
+the upload simulates at 136.22 XLM, of which about 118.5 would be charged.
 
 ## Why 30 days of wasm cost more than its upload on the testnet, and less on the mainnet
 

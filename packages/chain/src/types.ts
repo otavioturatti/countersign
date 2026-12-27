@@ -230,6 +230,8 @@ export interface WarrantStatus {
   delivered: number[];
   published: number[];
   unpublished: number[];
+  /** Checked warrant: approvers with some but not all of their parts on chain, which may already open a transfer. Absent in builds without checked deliveries. */
+  partial?: number[];
   extensions: number;
   violations: number;
 }
