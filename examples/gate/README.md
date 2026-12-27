@@ -1,6 +1,6 @@
 # examples/gate: the testnet runs of December 15, 2026
 
-These scripts are how Warrant was first proven on the Stellar testnet, on
+These scripts are how Countersign was first proven on the Stellar testnet, on
 December 15, 2026 (UTC), inside the Stellar Hacks: Full Orbit build period.
 They are kept as runnable examples and as the source of the recorded data in
 `gate/deployments/` (contract ids, every transaction) and `gate/logs/` (one log
@@ -154,7 +154,7 @@ chain and the contract records scope violations instead. Log:
 | `check_dleq` (clear partial), returned true | [37859b74...](https://stellar.expert/explorer/testnet/tx/37859b74220c2690d55f0d800adec16ded51dd582d8f0e6d9426dba10401e357) | 268.7M |
 | `check_delivery` (encrypted partial) | no transaction: refused | 412.7M, above the limit |
 
-### `npm run gate:cycle`: the full Warrant contract, end to end
+### `npm run gate:cycle`: the full Countersign contract, end to end
 
 `src/cycle.ts` deploys `contracts/warrant` (built with `stellar contract build`
 first) for auditor id 3 of our registry and runs a whole cycle: DKG over the

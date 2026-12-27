@@ -1,15 +1,15 @@
 # Sealed register of beneficiaries
 
-**The Warrant quorum as the key of a register of aid beneficiaries, with no
+**The Countersign quorum as the key of a register of aid beneficiaries, with no
 token at all: each record is sealed to the guardians' key, two of the three
 guardians open one record per warrant, and the ledger keeps the trail.**
 
-Warrant was built for the auditor key of OpenZeppelin's Confidential Tokens.
+Countersign was built for the auditor key of OpenZeppelin's Confidential Tokens.
 The mechanism underneath is not tied to money: a key split among three
 guardians by a DKG, a warrant that names one ciphertext by a reference and a
 point `R`, encrypted deliveries of `k_i*R` with proofs, and a public trail.
 In this example the ciphertext is one person's record in the register of an
-aid programme instead of a transfer. The Warrant contract is the same pinned
+aid programme instead of a transfer. The Countersign contract is the same pinned
 build, unchanged.
 
 ## The scenario
@@ -90,8 +90,8 @@ transactions, 12.9688 XLM in testnet fees, about 4 minutes.
 
 | Step | Transaction |
 |---|---|
-| The OpenZeppelin v0.8.0 auditor registry (`wasm/`), only because the Warrant contract writes its key there | [8db3c918...](https://stellar.expert/explorer/testnet/tx/8db3c918e0287e4c54c3caed943bbb6222c03ebdbaf9f48ac0d5f27c0aafe06f) |
-| The Warrant contract, the pinned build, public trail | [c4b767ee...](https://stellar.expert/explorer/testnet/tx/c4b767eefcf8e52347ab64f42eb038c9a05e64de5161164c003e73b4f837b8a4) |
+| The OpenZeppelin v0.8.0 auditor registry (`wasm/`), only because the Countersign contract writes its key there | [8db3c918...](https://stellar.expert/explorer/testnet/tx/8db3c918e0287e4c54c3caed943bbb6222c03ebdbaf9f48ac0d5f27c0aafe06f) |
+| The Countersign contract, the pinned build, public trail | [c4b767ee...](https://stellar.expert/explorer/testnet/tx/c4b767eefcf8e52347ab64f42eb038c9a05e64de5161164c003e73b4f837b8a4) |
 | The DKG, nine transactions of the guardian code; the last confirmation writes the key to the registry | [7e3fa052...](https://stellar.expert/explorer/testnet/tx/7e3fa052089a40707b79f5b2b2699d9abfae68e405674d830a86cd6e43d728cf) to [186c104f...](https://stellar.expert/explorer/testnet/tx/186c104ff76ef1a3561a0e4289338e6f41e4170d6b96d244445260ab43e743d9) |
 | The organization anchors the sealed register's digest (each record with its proof of knowledge of `r`) | [aef5e223...](https://stellar.expert/explorer/testnet/tx/aef5e223ffda6e807593eaaf308bbb9fa82e78d2ac53b393ba044ac49f6a1521) |
 | The court registers its key, with a proof of possession checked on chain | [2c812b40...](https://stellar.expert/explorer/testnet/tx/2c812b40d71c9d46d2f98473182f719cb378b4f57ca44b128083ffc3bfd70e51) |
@@ -165,7 +165,7 @@ version is `R_1 + t*H` with no valid proof.
 - **One instance per register.** If a register shared its key with a token's
   auditor key, the organization could write a transfer's `R_e` into a record,
   and a warrant for that record would open the transfer. Each register gets
-  its own Warrant instance, as here.
+  its own Countersign instance, as here.
 - Testnet only, not audited, and every record is fictitious.
 
 ## Fictitious data
@@ -198,6 +198,6 @@ quorum key, and the claim's proof would also prove that this ciphertext seals
 the same identity the family's registry leaf commits to. Payments would stay
 anonymous to everyone, and a warrant would open who received one payment,
 with the same trail. That needs a new circuit and a new ceremony: Grumpkin,
-the curve of the Warrant key, has native arithmetic in circuits over BN254
+the curve of the Countersign key, has native arithmetic in circuits over BN254
 (the curve of the confidential token's own Noir circuits), not in
 Mandacaru's Circom circuit over BLS12-381. It is not built here.

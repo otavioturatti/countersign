@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Quorum-held, warrant-scoped opening of OpenZeppelin Confidential Token transfers on Stellar.",
+  "description": "Countersign: quorum-held, warrant-scoped opening of OpenZeppelin Confidential Token transfers on Stellar.",
   "license": "MIT",
   "engines": {
     "node": ">=22.12"

@@ -340,7 +340,7 @@ registry's, above, in place of RFC 9591's `H2`. A signer SHOULD draw `d_i`
 and `e_i` with `nonce_generate` of RFC 9591, section 4.1, which hashes 32
 fresh random bytes with its share, `H3(random || be256(k_i))`, where `H3` is
 `H1` above with `DST = contextString || "nonce"`; the reference
-implementation does. The Warrant builds deployed
+implementation does. The Countersign builds deployed
 before this version of the draft derived 128-bit binding factors instead, as
 `challenge(WARRANT_POP_BINDING_V1, ctx_i, K, D_a, E_a, D_b, E_b)` with
 `ctx_i = instance || be32(epoch) || be32(session) || strkey(registry) ||
@@ -2090,27 +2090,27 @@ deterministic files come from fixed public seeds; the testnet files come from
 real testnet transfers encrypted by the OpenZeppelin SDK. Where both the Rust
 contract tests and the TypeScript tests read a file, they read the same
 bytes. The files are in the
-[Warrant repository](https://github.com/otavioturatti/warrant/tree/main/test-vectors).
+[Countersign repository](https://github.com/otavioturatti/countersign/tree/main/test-vectors).
 
 | File | Content | Checked by |
 |---|---|---|
-| [`test-vectors/INSECURE/sep-v1.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/sep-v1.json) | Seed `warrant/sep-v1`: the four challenge transcripts with their preimages, a full DKG (coefficients, commitments, proofs of knowledge, sealed shares with their ephemeral keys and nonces, `K`, `K_i`, shares), Lagrange coefficients, partials and `S` from every pair, the authority key and proof, deliveries, a scope (hash, payload, envelope), a bundle (hash, payload, envelope), and a threshold proof of possession (the message, the RFC 9591 binding factors, `R`, `c`, the partials and `s`) | `test/sep/sep-draft.test.ts` |
-| [`packages/core/test/vectors/contract-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/contract-v1.json) | the contract's byte encodings (contexts, proof of knowledge, authority proof, `scope_hash`, `bundle_hash`), written by the contract's Rust test kit | Rust and TypeScript tests |
-| [`packages/core/test/vectors/dleq-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/dleq-v1.json) | scalar multiplications, and DLEQ proofs (one valid, six invalid) | Rust and TypeScript tests |
-| [`packages/core/test/vectors/delivery-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/delivery-v1.json) | the delivery proof alone, over an arbitrary 32-byte context: one valid case and five invalid ones | Rust and TypeScript tests |
-| [`packages/core/test/vectors/pop-v2.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/pop-v2.json) | the RFC 9591 binding factors, `R`, the #983 challenge, partial responses (valid and invalid) and the aggregate | Rust and TypeScript tests |
-| [`packages/core/test/vectors/rfc9591-e5.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/rfc9591-e5.json) | RFC 9591's own vectors for `compute_binding_factors` (Appendix E.5, FROST(secp256k1, SHA-256)), which the same code reproduces given that ciphersuite's context string, encodings and order | Rust and TypeScript tests |
-| [`packages/core/test/vectors/pop-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/pop-v1.json) | the same for the 128-bit binding factors of the builds before this version | Rust and TypeScript tests |
-| [`packages/core/test/vectors/reshare-v1.json`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/vectors/reshare-v1.json) | a redistribution of the shares of a fixed key: its `K_i`, and for each dealer set the dealers' `b0` and `b1` with the `K'_i` the contract computes (a case whose `b0` do not interpolate `K`, and one whose `B1` is the identity, are refused); the seal `info` of a subshare; a new guardian's proof of possession of its share with its `reshare_ctx` | Rust and TypeScript tests |
-| [`test-vectors/INSECURE/testnet-quorum-key-id0.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-quorum-key-id0.json) | a real testnet transfer encrypted by the OpenZeppelin SDK to a DKG key; every pair of shares opens it exactly as the SDK's `auditTransfer` does with the whole key | TypeScript differential tests; Rust contract tests |
-| [`test-vectors/INSECURE/testnet-single-key.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-single-key.json) | a single auditor key split 2-of-3; every pair opens a real transfer as `auditTransfer` does | TypeScript differential tests |
-| [`test-vectors/INSECURE/testnet-mixed.json`](https://github.com/otavioturatti/warrant/blob/main/test-vectors/INSECURE/testnet-mixed.json) | mixed mode: a compliance key opens only its side of a transfer | TypeScript differential tests |
+| [`test-vectors/INSECURE/sep-v1.json`](https://github.com/otavioturatti/countersign/blob/main/test-vectors/INSECURE/sep-v1.json) | Seed `warrant/sep-v1`: the four challenge transcripts with their preimages, a full DKG (coefficients, commitments, proofs of knowledge, sealed shares with their ephemeral keys and nonces, `K`, `K_i`, shares), Lagrange coefficients, partials and `S` from every pair, the authority key and proof, deliveries, a scope (hash, payload, envelope), a bundle (hash, payload, envelope), and a threshold proof of possession (the message, the RFC 9591 binding factors, `R`, `c`, the partials and `s`) | `test/sep/sep-draft.test.ts` |
+| [`packages/core/test/vectors/contract-v1.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/contract-v1.json) | the contract's byte encodings (contexts, proof of knowledge, authority proof, `scope_hash`, `bundle_hash`), written by the contract's Rust test kit | Rust and TypeScript tests |
+| [`packages/core/test/vectors/dleq-v1.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/dleq-v1.json) | scalar multiplications, and DLEQ proofs (one valid, six invalid) | Rust and TypeScript tests |
+| [`packages/core/test/vectors/delivery-v1.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/delivery-v1.json) | the delivery proof alone, over an arbitrary 32-byte context: one valid case and five invalid ones | Rust and TypeScript tests |
+| [`packages/core/test/vectors/pop-v2.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/pop-v2.json) | the RFC 9591 binding factors, `R`, the #983 challenge, partial responses (valid and invalid) and the aggregate | Rust and TypeScript tests |
+| [`packages/core/test/vectors/rfc9591-e5.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/rfc9591-e5.json) | RFC 9591's own vectors for `compute_binding_factors` (Appendix E.5, FROST(secp256k1, SHA-256)), which the same code reproduces given that ciphersuite's context string, encodings and order | Rust and TypeScript tests |
+| [`packages/core/test/vectors/pop-v1.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/pop-v1.json) | the same for the 128-bit binding factors of the builds before this version | Rust and TypeScript tests |
+| [`packages/core/test/vectors/reshare-v1.json`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/vectors/reshare-v1.json) | a redistribution of the shares of a fixed key: its `K_i`, and for each dealer set the dealers' `b0` and `b1` with the `K'_i` the contract computes (a case whose `b0` do not interpolate `K`, and one whose `B1` is the identity, are refused); the seal `info` of a subshare; a new guardian's proof of possession of its share with its `reshare_ctx` | Rust and TypeScript tests |
+| [`test-vectors/INSECURE/testnet-quorum-key-id0.json`](https://github.com/otavioturatti/countersign/blob/main/test-vectors/INSECURE/testnet-quorum-key-id0.json) | a real testnet transfer encrypted by the OpenZeppelin SDK to a DKG key; every pair of shares opens it exactly as the SDK's `auditTransfer` does with the whole key | TypeScript differential tests; Rust contract tests |
+| [`test-vectors/INSECURE/testnet-single-key.json`](https://github.com/otavioturatti/countersign/blob/main/test-vectors/INSECURE/testnet-single-key.json) | a single auditor key split 2-of-3; every pair opens a real transfer as `auditTransfer` does | TypeScript differential tests |
+| [`test-vectors/INSECURE/testnet-mixed.json`](https://github.com/otavioturatti/countersign/blob/main/test-vectors/INSECURE/testnet-mixed.json) | mixed mode: a compliance key opens only its side of a transfer | TypeScript differential tests |
 
 Files under `test-vectors/INSECURE` publish test secrets on purpose; no key in
 them protects anything. `sep-v1.json` is deterministic: running
 `npx tsx packages/core/scripts/make-sep-vectors.ts` writes the same bytes, and
 the generator is
-[`packages/core/test/sep-vectors.ts`](https://github.com/otavioturatti/warrant/blob/main/packages/core/test/sep-vectors.ts).
+[`packages/core/test/sep-vectors.ts`](https://github.com/otavioturatti/countersign/blob/main/packages/core/test/sep-vectors.ts).
 `npm run test:sep` checks that the committed file is what it writes, verifies
 every value in it with the implementation, and checks that every function,
 type, event, error, constant and domain string in this document matches the
@@ -2142,8 +2142,8 @@ R of the proof of possession
 
 ## Implementations
 
-- **Warrant** (reference implementation, MIT):
-  [github.com/otavioturatti/warrant](https://github.com/otavioturatti/warrant).
+- **Countersign** (reference implementation, MIT):
+  [github.com/otavioturatti/countersign](https://github.com/otavioturatti/countersign).
   The quorum contract is `contracts/warrant` (soroban-sdk 30.0.0), deployed
   from the pinned build `warrant-dec20`: commit
   `892ad3b98304b891a829207dd5eeec6608b63d3f`, wasm SHA-256
@@ -2171,15 +2171,16 @@ R of the proof of possession
   `CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX`, whose key
   three people made, each on their own computer
   ([7031d319...](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9)).
-- Status: testnet only. In every recorded run but the key ceremonies, the
-  first warrant and the guardian swap of the reference instance, whose three guardians are three
-  people on their own computers, the three guardians were three accounts on
-  one machine, so the runs show the protocol, not independent operators. No
+- Status: testnet only. In every recorded run but two groups, the three
+  guardians were three accounts on one machine, so the runs show the protocol, not
+  independent operators. The two are the key ceremonies, the warrants and the guardian swap of the
+  reference instance, whose three guardians are three people on their own computers, and one
+  public run on three machines of one company. No
   external audit.
 
 ## Changelog
 
-- `v0.0.1`: Initial draft, with Warrant as the reference implementation.
+- `v0.0.1`: Initial draft, with Countersign (then named Warrant) as the reference implementation.
 - `v0.0.2`: The threshold proof of possession takes the binding factors of
   RFC 9591, section 4.4, full size (hash functions of FROST(secp256k1,
   SHA-256), context string `WARRANT-FROST-grumpkin-SHA256-v1`), instead of

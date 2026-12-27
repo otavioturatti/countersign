@@ -1,4 +1,4 @@
-# Warrant contract wasm for the demo
+# Countersign contract wasm for the demo
 
 `warrant-a5717a36.wasm` is the build pinned as `warrant-dec20` in
 [deployments/warrant-wasm.json](../../deployments/warrant-wasm.json)

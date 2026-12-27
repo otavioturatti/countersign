@@ -7,7 +7,7 @@ possession, sealed envelopes, delivery proofs) and one on the contract and the
 tools around it (votes, publication, the event archive, deployment). Each
 finding below came with a concrete scenario; most were reproduced as a failing
 test before anything changed. No external cryptographer or auditing firm has
-reviewed Warrant (see [SECURITY.md](../SECURITY.md)). Finding C8 came from a
+reviewed Countersign (see [SECURITY.md](../SECURITY.md)). Finding C8 came from a
 later pass, on December 17, over the published build (`warrant-rfc9591`), and
 is recorded here in the same form. The passes of December 18 and 20, over
 what changed after them, are summarized in "Later passes", below.
@@ -15,7 +15,7 @@ what changed after them, are summarized in "Later passes", below.
 ## Scope
 
 - `contracts/warrant` at commit `58b242e` (the `warrant-phase3` build) and the
-  #983 registry it binds to in `Bound` mode, as far as Warrant uses it.
+  #983 registry it binds to in `Bound` mode, as far as Countersign uses it.
 - `packages/core`, `packages/chain` (with its in-memory contract used by the
   tests), `packages/guardian`, `packages/cli` and `packages/tools`.
 - The documents that make security claims: README, `docs/PROTOCOL.md`,
@@ -529,7 +529,7 @@ which the contract allows until the warrant expires (`892ad3b`).
 - The machines, key storage and operational security of the people who will
   run the guardians.
 - The OpenZeppelin v0.8.0 stack and the #983 registry patches beyond the calls
-  Warrant makes.
+  Countersign makes.
 
 ## Designs reviewed and dropped (Dec 17, 2026)
 
