@@ -8,6 +8,12 @@
  *                                  --record files the sealed copies (never the text) in the
  *                                  instance file. --legal "<text>" also works, for demos: it puts
  *                                  the secret text in the shell history and the process list
+ *   request --account <G...> --from <2026-12-20 | 2026-12-20T10:00Z> --until <...> --legal-file <path>
+ *           [--notice 5m] [--expires 4m] [--record] [--dry-run] [--partial] | --resume <file>
+ *                                  every confidential transfer the network shows for that account from
+ *                                  the first moment (included) until the second (not included): as many
+ *                                  warrants of at most 8 transfers as it takes, bound to one statement at
+ *                                  the end of each one's order text (src/request.ts)
  *   extend <id> --notice <5m | 2026-12-30T12:00Z> --order-file <path> [--record]
  *                                  ask to move the notice date; two guardians approve it
  *                                  (--order "<text>" for demos, as above)
@@ -29,8 +35,9 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { HandoffSigner, RpcTransferLookup, WarrantClient, errorMessage, explorerTx, fundWithFriendbot, instancePath, loadInstance, makeJoint, readAccountSigners, saveInstance, withPublishedDocuments, type DeployedInstance } from "@warrant/chain";
-import { fromHex, pointToBytes, toHex } from "@warrant/core";
+import { StrKey } from "@stellar/stellar-sdk";
+import { HandoffSigner, RpcTransferLookup, WarrantClient, errorMessage, explorerTx, fundWithFriendbot, instancePath, loadInstance, makeJoint, readAccountSigners, readAccountTransfers, saveInstance, withPublishedDocuments, type DeployedInstance } from "@warrant/chain";
+import { fromHex, pointToBytes, renderStatement, toHex } from "@warrant/core";
 
 import { idArg, one, orderTextOption, parseCommandLine, required, type Parsed } from "./args.js";
 import {
@@ -48,7 +55,8 @@ import {
   type AuthorityIdentity,
 } from "./authority-core.js";
 import { HANDOFF_LIMITS, fileHandOff } from "./cosign.js";
-import { warrantHome, writeSecretJson } from "./store.js";
+import { dateUtc, openRequest, prepareRequest, preparedFromJson, preparedToJson, type PreparedRequest } from "./request.js";
+import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const say = (s = "") => process.stdout.write(`${s}\n`);
@@ -64,6 +72,16 @@ const HELP = `Warrant authority (testnet only)
                                                  in the instance file. --legal "<text>" also works, for
                                                  demos: it leaves the secret text in the shell history
                                                  and the process list
+  npm run authority -- request --account <G...> --from <2026-12-20 | 2026-12-20T10:00Z> --until <...>
+                        --legal-file <path> [--notice 5m] [--expires 4m] [--record] [--dry-run] [--partial]
+                                                 ask for a person and a period instead of transactions:
+                                                 finds every confidential transfer the account sent or
+                                                 received (from included, until not included, UTC) and
+                                                 opens one warrant per 8 of them, bound to one statement.
+                                                 --dry-run only shows it. The testnet RPC keeps about 7
+                                                 days: an older start is refused unless --partial, and the
+                                                 statement then says so. --resume <file> goes on with a
+                                                 request that stopped before every part was open
   npm run authority -- extend <id> --notice <5m | 2026-12-30T12:00Z> --order-file <path> [--record]
                                                  ask to move the notice date under a new order;
                                                  two guardians approve it (npm run guardian -- extend <id>);
@@ -84,9 +102,9 @@ const HELP = `Warrant authority (testnet only)
                                                  shows the signers on the ledger
   npm run authority -- status [<id>]
 
-register, open, extend and publish of a joint account take --handoff <file> [--handoff-for 1h]:
+register, open, request, extend and publish of a joint account take --handoff <file> [--handoff-for 1h]:
 the transaction is signed here, written to the file, and the command waits until the other party
-completes it with npm run cosign -- <file>. publish hands off one file for each transaction.
+completes it with npm run cosign -- <file>. publish and request hand off one file for each transaction, one after the other.
 ${HANDOFF_LIMITS}`;
 
 function seconds(text: string): number {
@@ -125,7 +143,7 @@ function signing(p: Parsed): AuthorityIdentity {
 }
 
 async function main(): Promise<void> {
-  const p = parseCommandLine(process.argv.slice(2), ["record", "unapproved"]);
+  const p = parseCommandLine(process.argv.slice(2), ["record", "unapproved", "dry-run", "partial"]);
   switch (p.command) {
     case "help":
       say(HELP);
@@ -185,6 +203,50 @@ async function main(): Promise<void> {
         saveInstance(inst.source, recordOpened(inst.file, a, w));
         say(`legal basis sealed to each guardian and filed in ${inst.source}: its commitment and the sealed copies, not the text (public only at the notice date)`);
       }
+      return;
+    }
+    case "request": {
+      const inst = deployed();
+      const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+      const resume = one(p, "resume");
+      let prepared: PreparedRequest;
+      if (resume !== undefined) {
+        const saved = readSecretJson(resume);
+        if (saved === null) throw new Error(`no prepared request at ${resume}`);
+        prepared = preparedFromJson(saved);
+      } else {
+        const query = { contract: inst.contract, token: inst.token, account: required(p, "account"), from: dateUtc(required(p, "from")), to: dateUtc(required(p, "until")) };
+        if (!StrKey.isValidEd25519PublicKey(query.account) && !StrKey.isValidContract(query.account)) throw new Error(`--account ${query.account} is not a Stellar account (G...) or a contract address (C...)`);
+        const read = await readAccountTransfers(query);
+        prepared = prepareRequest(query, read, { partial: one(p, "partial") !== undefined });
+        if (read.bySpender.length) say(`caution: the account also has ${read.bySpender.length} transfer(s) made through a spender (confidential_transfer_from), which a warrant cannot open; the request does not name them, and the guardians will not see it as complete: ${read.bySpender.join(", ")}`);
+        for (const t of read.transfers) say(`  ${t.txHash}#${t.eventIndex} ledger ${t.ledger} ${new Date(t.closedAt * 1000).toISOString()} ${t.from === query.account ? `sent to ${t.to}` : `received from ${t.from}`}`);
+      }
+      say(renderStatement(prepared.statement));
+      if (one(p, "dry-run") !== undefined) {
+        say("dry run: nothing was opened (the scope hashes above are of this run only)");
+        return;
+      }
+      const a = signing(p);
+      const legal = orderTextOption(p, "legal");
+      const noticeIn = seconds(one(p, "notice") ?? "5m");
+      const expiresIn = seconds(one(p, "expires") ?? String(Math.max(60, noticeIn - 60)));
+      if (one(p, "handoff") !== undefined && expiresIn <= handoffSeconds(p)) throw new Error("a warrant would expire during its hand-off: give --expires (and --notice) longer than --handoff-for, 1h by default");
+      const saved = resume ?? join(warrantHome(), "requests", `${inst.contract}-${prepared.statement.parts[0]!.slice(0, 16)}.json`);
+      if (resume === undefined) writeSecretJson(saved, preparedToJson(prepared));
+      say(`the request, its scopes and salts are kept in ${saved} (mode 600, secret until the notice date); if this stops: --resume <that file>, with the same order text`);
+      let file = inst.file;
+      const parts = await openRequest(chain, a, prepared, { legalText: legal, noticeIn, expiresIn }, (w, part) => {
+        say(`warrant ${w.id} opened: part ${part} of ${prepared.parts.length}, ${prepared.parts[part - 1]!.items.length} event(s), notice at ${new Date(w.noticeAt * 1000).toISOString()}`);
+        say(`  ${explorerTx(w.tx.hash)}`);
+        writeSecretJson(join(warrantHome(), "warrants", `${inst.contract}-${w.id}.json`), { id: w.id, contract: inst.contract, request: saved, part, legalSalt: toHex(w.legalSalt), legalBasisHash: toHex(w.legalHash), sealed: w.legalDocument, tx: w.tx.hash });
+        if (one(p, "record") !== undefined) {
+          file = recordOpened(file, a, w);
+          saveInstance(inst.source, file);
+        }
+      });
+      for (const x of parts) if (x.opened === null) say(`warrant ${x.id}: part ${x.part}, already open`);
+      say(`request: ${prepared.statement.transfers} transfer(s) in ${parts.length} warrant(s): ${parts.map((x) => x.id).join(", ")}`);
       return;
     }
     case "extend": {

@@ -10,4 +10,5 @@ export * from "./wire.js";
 export { ENVELOPE_VERSION, openEnvelope, openSealed, sealEnvelope, sealTo, x25519Keypair, type BoxRandomness, type EnvelopeRandomness, type X25519Keypair } from "./sealing.js";
 export * from "./pop.js";
 export * from "./orders.js";
+export * from "./request.js";
 export * from "./reshare.js";

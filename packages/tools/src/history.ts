@@ -110,26 +110,29 @@ export const checkpointOf = (ledger: number): number => (Math.floor(ledger / 64)
 
 type Category = "transactions" | "results";
 
-export function historyUrl(base: string, category: Category, checkpoint: number): string {
+export function historyUrl(base: string, category: Category | "ledger", checkpoint: number): string {
   const h = checkpoint.toString(16).padStart(8, "0");
   return `${base}/${category}/${h.slice(0, 2)}/${h.slice(2, 4)}/${h.slice(4, 6)}/${category}-${h}.xdr.gz`;
 }
 
-/** The records of a checkpoint file by ledger, still encoded: both kinds of entry start with the ledger's number. */
-function recordsOf(gz: Buffer): Map<number, Buffer> {
+/** The records of a checkpoint file, still encoded. */
+export function streamOf(gz: Buffer): Buffer[] {
   const raw = gunzipSync(gz, { maxOutputLength: 1 << 30 });
-  const out = new Map<number, Buffer>();
+  const out: Buffer[] = [];
   for (let at = 0; at < raw.length; ) {
     const mark = at + 8 <= raw.length ? raw.readUInt32BE(at) : 0;
     const end = at + 4 + (mark & 0x7fffffff);
     if (mark < 0x80000004 || end > raw.length) throw new Error("not a stream of XDR records");
-    out.set(raw.readUInt32BE(at + 4), raw.subarray(at + 4, end));
+    out.push(raw.subarray(at + 4, end));
     at = end;
   }
   return out;
 }
 
-function envelopesOf(e: xdr.TransactionHistoryEntry): xdr.TransactionEnvelope[] {
+/** The records of a transactions or results file by ledger: both kinds of entry start with the ledger's number. */
+const recordsOf = (gz: Buffer): Map<number, Buffer> => new Map(streamOf(gz).map((r) => [r.readUInt32BE(0), r]));
+
+export function envelopesOf(e: xdr.TransactionHistoryEntry): xdr.TransactionEnvelope[] {
   if (e.ext().switch() === 0) return e.txSet().txes();
   return (e.ext().value() as xdr.GeneralizedTransactionSet).value().phases().flatMap((p) => {
     const v = p.value();
@@ -140,7 +143,7 @@ function envelopesOf(e: xdr.TransactionHistoryEntry): xdr.TransactionEnvelope[] 
 const NETWORK_ID = hash(Buffer.from(TESTNET.passphrase));
 
 /** The transaction hash of an envelope: the network, the envelope's type and the transaction, without its signatures. */
-function envelopeHash(env: xdr.TransactionEnvelope): string {
+export function envelopeHash(env: xdr.TransactionEnvelope): string {
   const type = Buffer.alloc(4);
   type.writeInt32BE((env.switch().name === "envelopeTypeTxFeeBump" ? xdr.EnvelopeType.envelopeTypeTxFeeBump() : xdr.EnvelopeType.envelopeTypeTx()).value);
   // A V0 transaction is hashed as a V1 one, whose source account starts with its key type (0, ed25519).
@@ -173,6 +176,44 @@ function findEnvelope(record: Buffer, txHash: string): xdr.TransactionEnvelope |
   return envelopesOf(entry).find((e) => envelopeHash(e) === txHash);
 }
 
+/**
+ * Every envelope of a ledger's record, by its transaction's hash, and the bytes that are none of them. A record that
+ * does not decode is searched as findEnvelope does; what it holds and this SDK cannot read is then in `rest`.
+ */
+export function envelopesByHash(record: Buffer, hashes: ReadonlySet<string>): { found: Map<string, xdr.TransactionEnvelope>; rest: Buffer[] } {
+  const found = new Map<string, xdr.TransactionEnvelope>();
+  try {
+    for (const env of envelopesOf(xdr.TransactionHistoryEntry.fromXDR(record))) found.set(envelopeHash(env), env);
+    return { found, rest: [] };
+  } catch {
+    found.clear();
+  }
+  const rest: Buffer[] = [];
+  let from = 0;
+  for (let at = 0; at + 4 <= record.length; ) {
+    let length = 0;
+    if ([0, 2, 5].includes(record.readInt32BE(at))) {
+      try {
+        const env = xdr.TransactionEnvelope.read(new XdrReader(record.subarray(at)) as unknown as Buffer);
+        const h = envelopeHash(env);
+        if (hashes.has(h)) {
+          found.set(h, env);
+          length = env.toXDR().length;
+        }
+      } catch {
+        // no envelope starts here
+      }
+    }
+    if (length > 0) {
+      rest.push(record.subarray(from, at));
+      from = at + length;
+    }
+    at += length || 4;
+  }
+  rest.push(record.subarray(from));
+  return { found, rest };
+}
+
 /** describeEnvelope, with the id of the contract a deploy creates. */
 function callOf(env: xdr.TransactionEnvelope): { fn: string; contract?: string } {
   if (env.switch().name === "envelopeTypeTxV0") return { fn: "a V0 transaction" };
@@ -185,7 +226,7 @@ function callOf(env: xdr.TransactionEnvelope): { fn: string; contract?: string }
 }
 
 /** Whether a result is a success, and its code with the first operation's when it failed. */
-function outcomeOf(r: xdr.TransactionResult): { success: boolean; code: string } {
+export function outcomeOf(r: xdr.TransactionResult): { success: boolean; code: string } {
   const code = r.result().switch().name;
   if (code === "txSuccess" || code === "txFeeBumpInnerSuccess") return { success: true, code };
   const names: string[] = [code];

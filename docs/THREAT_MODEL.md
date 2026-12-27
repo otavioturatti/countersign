@@ -565,6 +565,22 @@ and accepted for this version:
     on one computer; the commands are made for two. Two real computers were
     not tried, and `cosign` ran with `--yes`, so the question it asks a person
     was not exercised ([EVIDENCE.md](EVIDENCE.md), section 23).
+- **What a complete request means.** `COMPLETE` says that the warrants of a
+  request by account and period name exactly the confidential transfers the
+  network shows for one account, in one token, in that period. It says nothing
+  about other accounts or tokens of the same person, or whether the order is
+  just: guardians still approve by judgment.
+  - The guardian's review reads only the RPC (about 7 days) and trusts it. For
+    what it cannot read, a part not open yet, or a transfer made through a
+    spender, it says `CANNOT TELL`. That is a note, not a failed check: it does
+    not block the approval. A transfer missing or extra does.
+  - `npm run verify` can read older periods from the SDF's history archives,
+    which hold transactions and not events. A call through another contract
+    that touches the account's entry cannot be judged there, and the verdict is
+    then `CANNOT TELL`. A recorded snapshot is worth what its file is worth.
+  - The contract does not know that warrants form a request: an authority can
+    ask for the same transfers one by one, with no statement, and the review
+    then makes no claim about completeness.
 - **What the recorded attacks show.** 18 attacks were refused by the contract
   on testnet ([EVIDENCE.md](EVIDENCE.md), section 24). They are the ones we
   thought of, not a proof that no other works. The error codes come from
@@ -573,7 +589,7 @@ and accepted for this version:
   this repository's record. The transfers in those scopes are synthetic.
 - **What the public run on three machines shows.** Three GitHub runners with
   three operating systems were the guardians of one testnet instance
-  ([EVIDENCE.md](EVIDENCE.md), section 25). The ledger shows three accounts,
+  ([EVIDENCE.md](EVIDENCE.md), section 26). The ledger shows three accounts,
   not three machines: which runner made each account is what the job logs
   say, and GitHub keeps them for a limited time. The runners follow one script
   from one repository and belong to one company: whoever controls either

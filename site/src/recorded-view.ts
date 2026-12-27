@@ -2,22 +2,25 @@
  * Three sections drawn from committed records, not from the archive or the
  * live testnet: the attacks the contract refused
  * (contracts/warrant/evidence/testnet-attacks.json), the run of the joint
- * accounts (reference/joint-testnet.json) and the public run on three machines
- * (reference/machines-testnet.json). In the bundle the files are cut to the
- * fields used here (recorded.ts).
+ * accounts (reference/joint-testnet.json), the request by account and period
+ * (contracts/warrant/evidence/testnet-request-dec27.json) and the public run on
+ * three machines (reference/machines-testnet.json). In the bundle the files are
+ * cut to the fields used here (recorded.ts).
  */
 
 import attacksFile from "../../contracts/warrant/evidence/testnet-attacks.json" with { type: "json" };
+import requestFile from "../../contracts/warrant/evidence/testnet-request-dec27.json" with { type: "json" };
 import jointFile from "../../reference/joint-testnet.json" with { type: "json" };
 import machinesFile from "../../reference/machines-testnet.json" with { type: "json" };
 
 import { h, type Child } from "./dom.js";
-import type { AttacksShown, JointShown, MachinesShown } from "./recorded.js";
+import type { AttacksShown, JointShown, MachinesShown, RequestRecord } from "./recorded.js";
 import { account, tx } from "./render.js";
 import { explorerContract, explorerTx } from "./runs.js";
 
 const attacks: AttacksShown = attacksFile;
 const joint: JointShown = jointFile;
+const request: RequestRecord = requestFile;
 const publicRun: MachinesShown = machinesFile;
 
 /** The attacks by the moment of a warrant's life they strike at; a test checks that each recorded attack is in one group. */
@@ -140,6 +143,34 @@ export function renderJoint(): HTMLElement {
       tx(separate.warrant.openTx, undefined, "the requester and the court open a warrant from separate processes"),
       ".",
     ),
+  );
+}
+
+/** One request by account and period: its two warrants, and the one that left a transfer out. */
+export function renderRequest(): HTMLElement {
+  const { account: who, from, until } = request.request;
+  const when = (t: string): Child => h("time", { class: "nowrap", datetime: t }, t.replace("T", " ").replace("Z", " UTC"));
+  const named = request.transfers.list.filter((t) => t.named).length;
+  const row = (id: number, what: string, verdict: Child) => {
+    const opened = request.transactions.find((t) => t.what.startsWith(`warrant ${id} opened`))!;
+    return h("li", { class: "attack" }, h("span", { class: "attack-what" }, `Warrant ${id}: ${what}`), h("span", null, verdict), tx(opened.hash, undefined, `opens warrant ${id}`));
+  };
+  const part = (id: number) => {
+    const n = Number(/, (\d+) event/.exec(request.transactions.find((t) => t.what.startsWith(`warrant ${id} opened`))!.what)![1]);
+    return row(id, `part ${id} of 2, ${n} transfer${n === 1 ? "" : "s"}.`, h("span", { class: "tag tag-ok" }, "Opened by two guardians"));
+  };
+  return h(
+    "div",
+    { class: "register-box" },
+    h("p", { class: "request-asked" }, "Asked: every transfer of ", account(who, "one account"), " from ", when(from), " until ", when(until), "."),
+    h("section", { class: "attack-group", "aria-labelledby": "request-parts" }, h("h3", { id: "request-parts" }, "The request"), h("ul", { class: "attack-list" }, part(1), part(2))),
+    h(
+      "section",
+      { class: "attack-group", "aria-labelledby": "request-short" },
+      h("h3", { id: "request-short" }, "One that hid a transfer"),
+      h("ul", { class: "attack-list" }, row(3, "the same question, but its list left one transfer out.", h("span", { class: "tag tag-neutral" }, "Refused by two guardians"))),
+    ),
+    h("p", { class: "attack-foot" }, h("strong", null, `Warrants 1 and 2 together name exactly the ${named} transfers the network shows for this account in this period`), `, each once. The run made ${request.transfers.count}; the other ${request.transfers.count - named} were of other accounts or outside the period. Recorded on `, day(request.date), ", on ", contractLink(request.contract, "an instance made for the run"), "."),
   );
 }
 

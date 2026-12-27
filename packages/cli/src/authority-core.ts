@@ -154,6 +154,8 @@ export async function scopeFromTransfers(transfers: TransferLookup, refs: { txHa
 
 export interface OpenOptions {
   items: ScopeItem[];
+  /** The salt of scope_hash, when it was fixed before (a part of a request, request.ts); fresh otherwise. */
+  scopeSalt?: Uint8Array;
   legalText: string;
   noticeIn: number;
   expiresIn: number;
@@ -184,7 +186,7 @@ function sealedDocument(kind: SealedDocument["kind"], auth: AuthorityIdentity, b
 }
 
 export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o: OpenOptions): Promise<OpenedWarrant> {
-  const salt = new Uint8Array(randomBytes(32));
+  const salt = o.scopeSalt ?? new Uint8Array(randomBytes(32));
   const sh = scopeHash(o.items, salt);
   const guardians = await chain.guardians();
   const legal = sealOrderText(o.legalText, instanceOf(chain), auth.address, await orderRecipients(chain, auth));

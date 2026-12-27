@@ -110,7 +110,8 @@ h1 { font-size: clamp(2.25rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: 
 .btn:disabled { background: var(--sheet); color: var(--ink-2); border-color: var(--rule); cursor: default; }
 .btn-quiet { background: transparent; color: var(--ink); }
 .btn-quiet:hover { background: var(--sheet); }
-.hero-try { display: flex; flex-wrap: wrap; gap: 0.625rem; margin: 1.375rem 0 0; max-width: 28.5rem; }
+.hero-try { margin: 1.375rem 0 0; }
+.hero-links { display: flex; flex-wrap: wrap; gap: 0.375rem 1.25rem; margin: 0.875rem 0 0; max-width: 26rem; font-size: 0.9375rem; }
 #try { scroll-margin-top: 1rem; }
 #try-body { background: var(--sheet); border: 1px solid var(--ink); min-height: 24rem; }
 .try-wait { margin: 0; padding: 1.25rem 1.125rem; }
@@ -203,7 +204,7 @@ main { padding-bottom: 3rem; }
 .holder-violation { display: block; }
 .holder-unknown { margin: 0.5rem 0 0; font-size: 0.9375rem; max-width: var(--measure); }
 
-/* The attacks the contract refused, the joint accounts and the three machines (site/src/recorded-view.ts). */
+/* The attacks the contract refused, the joint accounts, the request and the three machines (site/src/recorded-view.ts). */
 #attacks, #joint, #machines { scroll-margin-top: 1rem; }
 #attacks .tx, #joint .tx, #machines .tx { white-space: nowrap; }
 .cmd-inline { display: inline-block; }
@@ -218,6 +219,8 @@ main { padding-bottom: 3rem; }
 .attack-answer { color: var(--red); overflow-wrap: anywhere; }
 .attack-answer .mono { font-weight: 600; }
 .attack-foot { margin: 0; padding: 0.625rem 1.125rem; font-size: 0.875rem; color: var(--ink-2); border-top: 1px solid var(--rule); }
+.request-asked { margin: 0; padding: 0.75rem 1.125rem; border-bottom: 1px solid var(--rule); }
+.request-asked + .attack-group { border-top: 0; }
 .joint-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .joint-panel { padding: 1.125rem; }
 .joint-panel + .joint-panel { border-left: 1px solid var(--rule); }
@@ -402,7 +405,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
   .reg-case, .reg-votes, .reg-outcome { grid-column: 1 / -1; }
   .attack { grid-template-columns: minmax(0, 1fr) auto; padding: 0.625rem 0; }
   .attack-what { grid-column: 1 / -1; }
-  .attack-group, .attack-foot, .joint-separate { padding-left: 1rem; padding-right: 1rem; }
+  .attack-group, .attack-foot, .joint-separate, .request-asked { padding-left: 1rem; padding-right: 1rem; }
   .joint-panel { padding: 1rem; }
   .machine-head { display: none; }
   .machine { grid-template-columns: minmax(0, 1fr) auto; padding: 0.75rem 1rem; }
@@ -427,7 +430,8 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
       <div class="hero-intro">
         <h1>One guardian alone opens nothing.</h1>
         <p class="lede">The auditor key of a confidential token, split among three guardians. An authority needs two votes to open one named transfer, and the request, the votes and the deliveries are written to the chain.</p>
-        <p class="hero-try"><a class="btn" href="#try">Open one transfer yourself</a> <a class="btn btn-quiet" href="#holder">Did a warrant name you?</a> <a class="btn btn-quiet" href="#attacks">18 attacks refused</a> <a class="btn btn-quiet" href="#joint">Two keys to ask</a> <a class="btn btn-quiet" href="#machines">Three machines</a></p>
+        <p class="hero-try"><a class="btn" href="#try">Open one transfer yourself</a></p>
+        <nav class="hero-links" aria-label="Sections of this page"><a href="#holder">Did a warrant name you?</a> <a href="#attacks">18 attacks refused</a> <a href="#joint">Two keys to ask</a> <a href="#request">Ask by account</a> <a href="#machines">Three machines</a></nav>
       </div>
       <section id="reference" aria-labelledby="reference-title">
         <h2 id="reference-title">The newest warrant on chain</h2>
@@ -498,6 +502,17 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
       <li>The <a href="https://github.com/otavioturatti/warrant/blob/main/reference/joint-testnet.json" rel="noopener" target="_blank">full record</a> keeps the refused attempts and the network's answers, and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat" rel="noopener" target="_blank">the evidence document</a> describes both runs; from a clone, <span class="mono cmd-inline">npm run verify -- --joint --history</span> checks it again.</li>
     </ul>
   </section>
+  <section id="request" aria-labelledby="request-title">
+    <div class="section-head">
+      <h2 id="request-title">One request, two warrants</h2>
+      <p>A court asks about a person and a period, not about a transaction. One warrant names at most 8 transfers, so a longer request becomes several warrants, tied by one statement at the end of each one's order. Once they are published, anyone can check that nothing is missing and nothing extra was named.</p>
+    </div>
+    <div id="request-body"></div>
+    <ul class="limits">
+      <li>Complete means what the network shows for one account and one token. The person may hold other accounts.</li>
+      <li>The accounts, the order and the guardians of this run are tests, on one computer. The <a href="https://github.com/otavioturatti/warrant/blob/main/contracts/warrant/evidence/testnet-request-dec27.json" rel="noopener" target="_blank">full record</a> and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants" rel="noopener" target="_blank">the evidence document</a> are in the repository; from a clone, <span class="mono cmd-inline">npm run verify -- --request --history</span> checks it again.</li>
+    </ul>
+  </section>
   <section id="machines" aria-labelledby="machines-title">
     <div class="section-head">
       <h2 id="machines-title">Three machines, three operating systems</h2>
@@ -507,7 +522,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
     <ul class="limits">
       <li>The ledger shows three accounts, not three machines. Which machine made each account is what the job logs say, and GitHub keeps them for a limited time.</li>
       <li>The three machines ran one script from one repository and belong to one company, so this is not three independent people. For that, see the reference instance, held by three people on their own computers.</li>
-      <li>The <a href="https://github.com/otavioturatti/warrant/blob/main/reference/machines-testnet.json" rel="noopener" target="_blank">full record</a> keeps the signed transactions, and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#25-dec-27-three-guardians-on-three-operating-systems-in-public" rel="noopener" target="_blank">the evidence document</a> describes the run; from a clone, <span class="mono cmd-inline">npm run machines -- check --history</span> checks it again.</li>
+      <li>The <a href="https://github.com/otavioturatti/warrant/blob/main/reference/machines-testnet.json" rel="noopener" target="_blank">full record</a> keeps the signed transactions, and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public" rel="noopener" target="_blank">the evidence document</a> describes the run; from a clone, <span class="mono cmd-inline">npm run machines -- check --history</span> checks it again.</li>
     </ul>
   </section>
   <section aria-labelledby="cases-title">

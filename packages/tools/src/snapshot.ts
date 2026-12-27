@@ -6,7 +6,7 @@
  */
 
 import type { Authority, Dealing, DeliveryItem, DkgStatus, EventRef, GroupKey, GuardianInfo, Profile, RevealedScope, ScopeItem, TokenWiring, Violation, Warrant, WarrantStatus } from "@warrant/chain";
-import { fromHex, toHex, type TransferEventJson } from "@warrant/core";
+import { fromHex, toHex, type RequestRead, type TransferEventJson } from "@warrant/core";
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -269,6 +269,8 @@ export interface Snapshot {
   transfers: TransferJson[];
   events: EventJson[];
   txs: TxJson[];
+  /** For each published request by account and period: what the network showed for its account and period (read), or why it was not read. */
+  requests?: { statement: string; read: RequestRead | null; why?: string }[];
   /** Names of known accounts (address to name: the issuer, the authority's label), for the report. */
   labels?: Record<string, string>;
   /** What could not be read (for example events older than the RPC window). */

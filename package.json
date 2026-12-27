@@ -35,6 +35,7 @@
     "attacks": "tsx packages/guardian/test/e2e/attacks.ts",
     "demo:pop": "tsx examples/pop/demo-pop.ts",
     "dkg-failures": "tsx packages/guardian/test/e2e/dkg-failures.ts",
+    "request-run": "tsx packages/guardian/test/e2e/request-run.ts",
     "example:records": "tsx examples/sealed-records/src/demo.ts",
     "verify": "tsx packages/tools/src/verify.ts",
     "holder": "tsx packages/tools/src/holder-cli.ts",

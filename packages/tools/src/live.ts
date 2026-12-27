@@ -11,6 +11,7 @@ import {
   lastWrittenAt,
   errorMessage,
   rawRpc,
+  readAccountTransfers,
   readContractInstance,
   readTokenWiring,
   registryKey,
@@ -19,6 +20,7 @@ import {
   toDeliveryItem,
   transferPayloadOf,
   u32Val,
+  type AccountQuery,
   type DeliveryItem,
   type DeployedInstance,
   type EventRef,
@@ -27,7 +29,7 @@ import {
   type TokenWiring,
   type TransferLookup,
 } from "@warrant/chain";
-import { pointHex, toHex, transferEventToJson } from "@warrant/core";
+import { pointHex, toHex, transferEventToJson, type RequestRead } from "@warrant/core";
 
 import { FallbackTransferLookup, rpcOldestLedger, type ArchiveFile, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
 import { namedGuardians, type InstanceInfo, type InstanceReader } from "./collect.js";
@@ -220,6 +222,11 @@ export class LiveReader implements InstanceReader {
   /** What the named token runs and is wired to, read from the ledger entries (judged by the checks, chain/token-rules.ts). */
   tokenWiring(token: string): Promise<TokenWiring> {
     return readTokenWiring((id) => readContractInstance(this.ports.entries, id), token);
+  }
+
+  /** The account's transfers in a period, for a request (request-checks.ts). */
+  accountTransfers(q: AccountQuery): Promise<RequestRead> {
+    return readAccountTransfers(q);
   }
 
   async events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }> {

@@ -169,6 +169,7 @@ import {
   setAsideShare,
   unmatchedShares,
 } from "./secrets.js";
+import { reviewRequest, type AccountReader, type RequestReview } from "./request-review.js";
 import { loadTold, saveTold } from "./told.js";
 import { terminalLine } from "./ui.js";
 
@@ -257,6 +258,8 @@ export interface GuardianContext {
    * fails. Null when no reader was given (the in-memory tests).
    */
   tokenCheck: Check | null;
+  /** Reads an account's transfers in a period on the network, for a request by account and period (request-review.ts); absent: such a request is never called complete. */
+  accountTransfers?: AccountReader;
 }
 
 export interface ContextInput {
@@ -277,6 +280,8 @@ export interface ContextInput {
    * checked against the chain. main.ts always passes it.
    */
   token?: { read: ContractReader; pins: TokenPins };
+  /** See GuardianContext.accountTransfers. main.ts always passes it. */
+  accountTransfers?: AccountReader;
 }
 
 /**
@@ -401,6 +406,7 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     auditorId: cfg.auditorId,
     popBinding: (wasm !== null && i.popBindings?.[wasm]) || "rfc9591",
     tokenCheck: i.token ? await instanceBinding(i.instance, cfg, i.token) : null,
+    ...(i.accountTransfers ? { accountTransfers: i.accountTransfers } : {}),
   };
   if (!departed) await adoptGeneration(ctx);
   return ctx;
@@ -1044,7 +1050,7 @@ export async function popStep(ctx: GuardianContext, o: { commit?: boolean } = {}
 
 // ---------------------------------------------------------------- review
 
-export type CheckId = "token" | "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "extension-order" | "extension-date";
+export type CheckId = "token" | "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "request" | "extension-order" | "extension-date";
 
 export interface Check {
   id: CheckId;
@@ -1101,6 +1107,8 @@ export interface Review {
    * date), "published" (published at the notice date), null (not readable).
    */
   legalBasis: { hash: string; text: string | null; state: "sealed" | "published" | null };
+  /** The request by account and period this warrant is a part of, or null for an ordinary order. */
+  request?: RequestReview | null;
   items: ScopeItem[] | null;
   transfers: (FoundTransfer | null)[];
   checks: Check[];
@@ -1234,6 +1242,10 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   const legalHash = toHex(w.legalBasisHash);
   const legal = readOrder(ctx, w, w.legalBasisHash, now, "legal-basis");
   checks.push(legal.check);
+  // The published scope once it is revealed (the contract may keep no envelope), this guardian's sealed copy before.
+  const read = async (k: number, x: Warrant) => ({ items: k === id && scope ? scope.items : ((await ctx.chain.scope(k)) ?? (await openScope(ctx, k, x)))?.items ?? null, orderText: k === id ? legal.text : readOrder(ctx, x, x.legalBasisHash, now, "legal-basis").text });
+  const asked = await reviewRequest({ id, warrant: w, chain: ctx.chain, token: ctx.instance.token, transfers: ctx.transfers, read: ctx.accountTransfers, orderText: legal.text, open: read });
+  checks.push(...asked.checks);
 
   const open = w.decision === "Pending";
   const datesOk = !open || (now <= w.expiresAt && w.expiresAt <= w.noticeAt);
@@ -1270,11 +1282,12 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     authority: { address: w.authority, record: auth, label },
     endorses,
     legalBasis: { hash: legalHash, text: legal.text, state: legal.state },
+    request: asked.request,
     items: scope?.items ?? null,
     transfers: found,
     checks,
     allOk: checks.every((c) => c.ok),
-    notes: legal.notes,
+    notes: [...legal.notes, ...asked.notes],
     myVote: w.approvals.includes(ctx.index) ? "approved" : w.rejections.includes(ctx.index) ? "rejected" : null,
     extension: request ? await extensionReview(ctx, id, w, request, now) : null,
     extensions,

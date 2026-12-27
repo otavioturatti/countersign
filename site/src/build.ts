@@ -19,7 +19,7 @@ import { RECORDS } from "./recorded.js";
 const recordsPlugin: Plugin = {
   name: "records",
   setup(b) {
-    b.onLoad({ filter: /[\\/](testnet-attacks|joint-testnet|machines-testnet)\.json$/ }, ({ path }) => {
+    b.onLoad({ filter: /[\\/](testnet-attacks|joint-testnet|testnet-request-dec27|machines-testnet)\.json$/ }, ({ path }) => {
       const record = RECORDS.find((r) => resolve(r.path) === resolve(path));
       return record ? { contents: JSON.stringify(record.shown()), loader: "json" } : null;
     });

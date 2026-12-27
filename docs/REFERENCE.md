@@ -42,8 +42,12 @@ npm run verify -- --attacks  # read-only: each transaction of that record on the
 npm run demo:joint        # one warrant with a two-key authority and an organisation's seat, on testnet, 6 to 10 minutes
 npm run demo:joint -- --separate --record   # the authority's commands, requester and court in two processes, about 15 minutes
 npm run verify -- --joint    # read-only: both recorded runs of demo:joint and their accounts' signers (--offline, --history)
+npm run authority -- request --account <G...> --from <2026-12-20> --until <2026-12-27> --legal-file <path>   # asks for a person and a period (--dry-run shows it, --record files the sealed orders)
+npm run verify -- --request --history   # read-only: the recorded request by account and period names every transfer, and no other
+npm run verify -- --statement <file>    # the statement someone holds is the one the chain commits to (with --request, --instance or --contract)
+npm run request-run       # that request again with fresh accounts on testnet, about 22 minutes
 npm run authority -- joint --cosigner <G...>     # makes the authority's account need another party's signature too
-npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, extend and publish
+npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, request, extend and publish
 npm run cosign -- <file>  # the other party reads the call, signs and sends it (npm run cosign -- init makes its key)
 npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, about 13 minutes
 npm run machines -- check # read-only: the public run on three machines, its guardians and the sender of each transaction (--offline, --history)
@@ -60,7 +64,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 872 tests (904 in the runner's count, with subtests) and `npm run test:repo` runs 68
+On Dec 27, 2026, `npm test` runs 916 tests (950 in the runner's count, with subtests) and `npm run test:repo` runs 68
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -70,6 +74,20 @@ transfer they sent or received: state, authority, dates, approvals, deliveries, 
 the same question from the data it holds. Only revealed scopes can answer. Sealed or unrevealed scopes, and transfers
 that could not be read, are reported apart, never as a no. Without network, the command answers from the archive and
 names the ledger it stops at; `--recorded` skips the network.
+
+**A request by account and period.** `npm run authority -- request` takes an account and a period (UTC; the end is not
+included), finds on the network every confidential transfer of the token that the account sent or received, and opens
+one warrant per 8 of them. The order text of each ends with the same statement: account, period, ledgers read, number
+of transfers and every part's scope hash. `legal_basis_hash` commits to it, so it is sealed until the notice date and
+anyone can check it afterwards. The guardian's review compares the request with the network before the vote: it fails on
+a transfer missing, repeated, of another account or outside the period, and says `COMPLETE` only when it read the whole
+period and every part. `npm run verify` and `npm run holder` make the same comparison once the orders are published.
+Limits: complete means what the network shows for that token and that account. The RPC keeps about 7 days: for an
+older start the command refuses unless `--partial`, and the review says from which ledger it cannot tell. `verify` then
+reads the history archives, up to about 2 hours of ledgers by itself and about a day with `--history`; a request opened
+with `--partial` stays `CANNOT TELL` there. Transfers made through a spender cannot be opened by a warrant, and an
+account that has one never reads as complete. About 45 parts fit in one order text
+([docs/EVIDENCE.md](EVIDENCE.md), section 25).
 
 **Joint authority.** The authority can be a Stellar account that needs two keys, a requester's and a court's. The
 contract is unchanged: the network checks the signatures before the call runs. The requester signs into a file; the
@@ -95,8 +113,8 @@ committed record alone. The transfers in the scopes are synthetic.
 
 **Three machines.** `npm run machines -- local` runs three guardians and a coordinator as four processes that share
 only the testnet. `.github/workflows/machines.yml`, started by hand from the Actions tab, runs the same roles on Linux,
-macOS and Windows runners, without repository secrets; [docs/EVIDENCE.md](EVIDENCE.md), section 25, has one such run. They find each other through an account whose key anyone can derive from the run's public id: an
-outsider who writes there can make the run fail, and the run checks what it reads. `npm run machines -- check`
+macOS and Windows runners, without repository secrets; [docs/EVIDENCE.md](EVIDENCE.md), section 26, has one such run.
+They find each other through an account whose key anyone can derive from the run's public id: an outsider who writes there can make the run fail, and the run checks what it reads. `npm run machines -- check`
 compares its record (or another, given as a file) with the testnet: the contract's guardians, and the account that sent
 each transaction; `--history` reads the transactions from the history archives, and `--offline` checks only that each
 recorded transaction is signed by its account. The ledger shows three accounts, not three machines, and
