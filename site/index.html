@@ -110,7 +110,7 @@ h1 { font-size: clamp(2.25rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: 
 .btn:disabled { background: var(--sheet); color: var(--ink-2); border-color: var(--rule); cursor: default; }
 .btn-quiet { background: transparent; color: var(--ink); }
 .btn-quiet:hover { background: var(--sheet); }
-.hero-try { margin: 1.375rem 0 0; }
+.hero-try { display: flex; flex-wrap: wrap; gap: 0.625rem; margin: 1.375rem 0 0; }
 #try { scroll-margin-top: 1rem; }
 #try-body { background: var(--sheet); border: 1px solid var(--ink); min-height: 24rem; }
 .try-wait { margin: 0; padding: 1.25rem 1.125rem; }
@@ -199,10 +199,9 @@ main { padding-bottom: 3rem; }
 .holder-warrant h3 { font-size: 1.25rem; }
 .holder-warrant .fields { margin-top: 0.625rem; }
 .holder-warrant dd { overflow-wrap: anywhere; }
+.holder-warrant .fields > :nth-last-child(-n+2) { border-bottom: 0; }
 .holder-violation { display: block; }
-.holder-unknown { margin-top: 0.75rem; font-size: 0.9375rem; }
-.holder-unknown ul { margin: 0.5rem 0 0; padding-left: 1.1rem; }
-.holder-unknown li { margin: 0.25rem 0; max-width: 60em; }
+.holder-unknown { margin: 0.5rem 0 0; font-size: 0.9375rem; max-width: var(--measure); }
 
 /* The index of the case files. */
 .case-index { list-style: none; margin: 0 0 1.5rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); gap: 0 2rem; border-top: 1px solid var(--rule); }
@@ -370,7 +369,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
       <div class="hero-intro">
         <h1>One guardian alone opens nothing.</h1>
         <p class="lede">The auditor key of a confidential token, split among three guardians. An authority needs two votes to open one named transfer, and the request, the votes and the deliveries are written to the chain.</p>
-        <p class="hero-try"><a class="btn" href="#try">Open one transfer yourself</a></p>
+        <p class="hero-try"><a class="btn" href="#try">Open one transfer yourself</a> <a class="btn btn-quiet" href="#holder">Did a warrant name you?</a></p>
       </div>
       <section id="reference" aria-labelledby="reference-title">
         <h2 id="reference-title">The newest warrant on chain</h2>

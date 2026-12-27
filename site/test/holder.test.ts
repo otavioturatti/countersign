@@ -59,6 +59,7 @@ test("the section is in the page, with a real label, a hint, a submit button and
   assert.match(html, /<section id="holder" aria-labelledby="holder-title">/);
   assert.match(html, /<h2 id="holder-title">/);
   assert.match(html, /<div id="holder-body">/);
+  assert.match(html, /<a [^>]*href="#holder">/, "the top of the page links to the section");
   const { body, input } = open();
   assert.equal(input.tagName, "input");
   const label = body.all().find((e) => e.tagName === "label")!;
@@ -111,20 +112,20 @@ test("LATE and a violation are shown on the warrant that has them", () => {
   assert.match(s.details(), /Guardian 2 delivered a part for the wrong transfer \(WrongPoint\)/);
 });
 
-test("a no covers only the scopes that were read, and the warrants it cannot speak for are counted and named", () => {
+test("a no covers only the scopes that were read, and the warrants it cannot speak for are counted in one line, by reason", () => {
   const s = open();
   s.ask(STRANGER);
   assert.match(s.status(), /^No warrant whose scope this page could read names a transfer of this account \(6 scopes read in full\)\. For 16 other warrants this lookup cannot tell\.$/);
   assert.equal(s.body.byClass("holder-warrant").length, 0);
   const text = s.details();
-  assert.match(text, /1 warrant is still sealed until its notice date; this lookup cannot tell whether it names this account/);
-  assert.match(text, /2 warrants are past their notice date and their scopes have not been revealed/);
-  assert.match(text, /2 warrants were refused and their scopes were not revealed/);
-  assert.match(text, /1 warrant has a revealed scope, but the page does not hold every transfer it names/);
-  assert.match(text, /10 warrants are on older builds, kept here without the transfers their scopes name/);
+  assert.match(
+    text,
+    /^Not a no: of the 16 warrants this lookup cannot tell about, 5 have scopes not revealed \(1 before the notice date, 2 past it, 2 refused\); 1 is revealed, but the page does not hold every transfer named; 10 are on older builds, kept here without the transfers\./,
+  );
   assert.match(text, /The oldest reading used is of 2026-12-24 00:01:\d\d UTC/);
-  // Every warrant of the page is accounted for: 6 read, 16 not.
-  assert.equal(s.body.byClass("holder-unknown")[0]!.all().filter((e) => e.tagName === "a").length, 16);
+  // One line, not an entry for each warrant. Every warrant of the page is accounted for: 6 read, 16 not.
+  assert.equal(s.body.byClass("holder-unknown").length, 1);
+  assert.equal(s.body.byClass("holder-unknown")[0]!.all().filter((e) => e.tagName === "li" || e.tagName === "a").length, 0);
 });
 
 test("something that is not an account gets an error on the field, not an answer", () => {

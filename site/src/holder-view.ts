@@ -3,11 +3,11 @@
  * types an account and the page answers from the records it already holds,
  * with the lookup npm run holder uses (packages/tools/src/holder.ts). What
  * is typed is sent nowhere. The warrants whose scope is sealed, or whose
- * transfers the page does not hold, are counted and listed apart: they are
- * never part of a no.
+ * transfers the page does not hold, are counted apart, in one line with the
+ * reasons: they are never part of a no.
  */
 
-import { deliveredText, guardiansText, holderLookup, lateText, R_E_CAUTION, sealedSentences, transferSentence, type HolderGuardian, type HolderSealed, type HolderWarrant } from "../../packages/tools/src/holder.js";
+import { deliveredText, guardiansText, holderLookup, lateText, R_E_CAUTION, transferSentence, type HolderGuardian, type HolderSealed, type HolderWarrant } from "../../packages/tools/src/holder.js";
 import { eventKey } from "../../packages/tools/src/snapshot.js";
 
 import type { Archive, InstanceRecord } from "./archive.js";
@@ -29,15 +29,17 @@ export interface HolderView {
   refresh: () => void;
 }
 
+/** Warrants the lookup cannot speak for, by reason. */
 interface Unknown {
-  text: string;
-  warrants: { e: Entry; id: number }[];
+  sealed: Record<HolderSealed["why"], number>;
+  unread: number;
+  older: number;
 }
 
 interface Answer {
   named: { e: Entry; w: HolderWarrant }[];
   readInFull: number;
-  unknown: Unknown[];
+  unknown: Unknown;
   /** Oldest reading used, Unix seconds. */
   oldest: number | null;
 }
@@ -47,14 +49,11 @@ const nameOf = (e: Entry): string => e.run?.name ?? "Reference";
 const warrantLink = (e: Entry, id: number): Child => h("a", { href: `#w-${e.contract}-${id}` }, `${nameOf(e)}, warrant ${id}`);
 
 function lookup(src: HolderSource, account: string): Answer {
-  const out: Answer = { named: [], readInFull: 0, unknown: [], oldest: null };
-  const sealed: { e: Entry; x: HolderSealed }[] = [];
-  const unread: Unknown["warrants"] = [];
-  const older: Unknown["warrants"] = [];
+  const out: Answer = { named: [], readInFull: 0, unknown: { sealed: { "before-notice": 0, "after-notice": 0, refused: 0, expired: 0 }, unread: 0, older: 0 }, oldest: null };
   for (const e of src.entries()) {
     const s = src.record(e)?.snapshot;
     if (!s) {
-      older.push(...e.view.warrants.map((w) => ({ e, id: w.id })));
+      out.unknown.older += e.view.warrants.length;
       continue;
     }
     const a = holderLookup(s, account);
@@ -63,22 +62,31 @@ function lookup(src: HolderSource, account: string): Answer {
     const named = (gs: HolderGuardian[]) => gs.map((g) => ({ ...g, label: (g.address && labels[g.address]) || null }));
     for (const w of a.named) out.named.push({ e, w: { ...w, approvals: named(w.approvals), rejections: named(w.rejections), delivered: named(w.delivered), published: named(w.published) } });
     out.readInFull += a.notNamed.length;
-    sealed.push(...a.sealed.map((x) => ({ e, x })));
-    unread.push(...a.unread.map((u) => ({ e, id: u.id })));
+    for (const x of a.sealed) out.unknown.sealed[x.why] += 1;
+    out.unknown.unread += a.unread.length;
     if (a.warrants > 0) out.oldest = Math.min(out.oldest ?? Infinity, Date.parse(a.takenAt) / 1000);
   }
   out.named.sort((a, b) => b.w.openedAt - a.w.openedAt);
-  for (const why of ["before-notice", "after-notice", "refused", "expired"] as const) {
-    const of = sealed.filter(({ x }) => x.why === why);
-    if (of.length) out.unknown.push({ text: sealedSentences(of.map(({ x }) => x)).join(" "), warrants: of.map(({ e, x }) => ({ e, id: x.id })) });
-  }
-  if (unread.length) out.unknown.push({ text: `${count(unread.length, "warrant has a revealed scope, but the page does not hold every transfer it names", "warrants have a revealed scope, but the page does not hold every transfer they name")}`, warrants: unread });
-  if (older.length) out.unknown.push({ text: `${count(older.length, "warrant is on an older build", "warrants are on older builds")}, kept here without the transfers their scopes name`, warrants: older });
   return out;
 }
 
+const sealedCount = (u: Unknown): number => Object.values(u.sealed).reduce((n, x) => n + x, 0);
+const unknownCount = (u: Unknown): number => sealedCount(u) + u.unread + u.older;
+
+/** One line: why the lookup cannot tell for the warrants it leaves out of the answer, and that this is not a no. */
+function unknownLine(u: Unknown): string {
+  const s = u.sealed;
+  const why = [s["before-notice"] ? `${s["before-notice"]} before the notice date` : "", s["after-notice"] ? `${s["after-notice"]} past it` : "", s.refused ? `${s.refused} refused` : "", s.expired ? `${s.expired} expired` : ""].filter(Boolean).join(", ");
+  const parts = [
+    sealedCount(u) ? `${count(sealedCount(u), "has a scope", "have scopes")} not revealed (${why})` : "",
+    u.unread ? `${count(u.unread, "is", "are")} revealed, but the page does not hold every transfer named` : "",
+    u.older ? `${count(u.older, "is", "are")} on older builds, kept here without the transfers` : "",
+  ].filter(Boolean);
+  return `Not a no: of the ${count(unknownCount(u), "warrant", "warrants")} this lookup cannot tell about, ${parts.join("; ")}.`;
+}
+
 function headline(a: Answer): string {
-  const unknown = a.unknown.reduce((n, u) => n + u.warrants.length, 0);
+  const unknown = unknownCount(a.unknown);
   const cannot = unknown ? ` For ${count(unknown, "other warrant", "other warrants")} this lookup cannot tell.` : "";
   if (a.named.length) return `${count(a.named.length, "warrant names", "warrants name")} a transfer of this account.${cannot}`;
   if (a.readInFull === 0) return `This page has no revealed scope it could read, so it has no answer for this account.${cannot}`;
@@ -116,14 +124,7 @@ function warrantCard(e: Entry, w: HolderWarrant): HTMLElement {
 function details(a: Answer): Child[] {
   return [
     a.named.length ? h("ol", { class: "holder-list", "aria-label": "Warrants that name a transfer of this account, the newest first" }, a.named.map(({ e, w }) => warrantCard(e, w))) : null,
-    a.unknown.length
-      ? h(
-          "details",
-          { class: "holder-unknown" },
-          h("summary", null, "What this lookup cannot tell"),
-          h("ul", null, a.unknown.map((u) => h("li", null, `${u.text}: `, u.warrants.map(({ e, id }, i) => [i ? "; " : "", warrantLink(e, id)]), "."))),
-        )
-      : null,
+    unknownCount(a.unknown) ? h("p", { class: "holder-unknown" }, unknownLine(a.unknown)) : null,
     a.oldest !== null ? h("p", { class: "holder-asof" }, `The oldest reading used is of ${utc(a.oldest)}. A warrant opened, or a scope revealed, after an instance was read is not in this answer.`) : null,
   ];
 }
@@ -150,7 +151,7 @@ export function mountHolder(body: HTMLElement, src: HolderSource): HolderView {
   const show = () => {
     if (asked === null) return;
     const a = lookup(src, asked);
-    const key = JSON.stringify([asked, a.named.map(({ e, w }) => [e.contract, w]), a.unknown.map((u) => [u.text, u.warrants.map((x) => [x.e.contract, x.id])]), a.readInFull, a.oldest]);
+    const key = JSON.stringify([asked, a.named.map(({ e, w }) => [e.contract, w]), a.unknown, a.readInFull, a.oldest]);
     if (key === shown) return;
     shown = key;
     const text = headline(a);
