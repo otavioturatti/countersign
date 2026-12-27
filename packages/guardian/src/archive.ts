@@ -80,7 +80,7 @@ function canonical(v: unknown): string {
   return JSON.stringify(v);
 }
 
-export function archiveDigest(body: Body): string {
+export function archiveDigest(body: object): string {
   const { sha256: _drop, ...rest } = body as ArchiveFile;
   return createHash("sha256").update(canonical(rest)).digest("hex");
 }

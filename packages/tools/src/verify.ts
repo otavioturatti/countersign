@@ -38,6 +38,7 @@ import { readEvidence } from "./evidence.js";
 import { pinnedBuilds } from "./facts.js";
 import { checkHistory, historyLines, recordedTransactions, type HistoryFetch } from "./history.js";
 import { REPO_ROOT, demoDir } from "./infra.js";
+import { loadInstanceLog } from "./instance-log.js";
 import { LiveReader, infoOf } from "./live.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
 import { bold, checkLine, dim, green, red, tally, yellow, type Sink } from "./ui.js";
@@ -199,7 +200,7 @@ async function historySection(info: InstanceInfo, reader: InstanceReader, asked:
   if (!asked && !archive?.used) return [];
   sectionHead(d.out, "Recorded transactions, in the network's history archives");
   if (!asked) d.out(dim("  the RPC no longer has a transfer checked above (it came from the repository's event archive), so the records are checked against the network's own"));
-  const lines = historyLines(await checkHistory(recordedTransactions(info, archive?.file ?? null), d.historyFetch ? { fetch: d.historyFetch } : {}));
+  const lines = historyLines(await checkHistory(recordedTransactions(info, archive?.file ?? null, loadInstanceLog(d.root, info.contract)), d.historyFetch ? { fetch: d.historyFetch } : {}));
   printLines(d.out, lines);
   return lines;
 }

@@ -1,0 +1,386 @@
+{
+ "version": 1,
+ "kind": "warrant-instance-transactions",
+ "network": "testnet",
+ "networkPassphrase": "Test SDF Network ; September 2015",
+ "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+ "fromLedger": 6375830,
+ "toLedger": 6472644,
+ "updatedAt": "2026-12-27T15:54:52.290Z",
+ "previousSha256": null,
+ "transactions": [
+  {
+   "hash": "a3fa7b8aff73448e7402c7b12332d079755f4d52fbdd451a8d10af3480b111e9",
+   "ledger": 6375886,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "post_dkg",
+   "events": [
+    "dkg_round1"
+   ]
+  },
+  {
+   "hash": "ae6d26af4e1cca32efbc953f31094b3d9d7b133634ec397e6a2e07b26eb61551",
+   "ledger": 6379724,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "post_dkg",
+   "events": [
+    "dkg_round1"
+   ]
+  },
+  {
+   "hash": "3bace189e1a34dea4a962c8776fa266f16d3bf55dd76496bbf159183ec29d4df",
+   "ledger": 6382849,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "post_dkg",
+   "events": [
+    "dkg_round1"
+   ]
+  },
+  {
+   "hash": "a6bdf7757e19e11438a7fcebc9d839cb8076da4bea792e3147fb6a59f74c8d5f",
+   "ledger": 6382850,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "post_dkg_shares",
+   "events": [
+    "dkg_round2"
+   ]
+  },
+  {
+   "hash": "1a5e5fa13782f1cb617c424f031a13400e6fd3774528295149695d0dbd3663a5",
+   "ledger": 6382922,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "post_dkg_shares",
+   "events": [
+    "dkg_round2"
+   ]
+  },
+  {
+   "hash": "0d969a7ed77a4b7ec797e01f22139e5b2b48d5f7737de17d35dae68c99a9ff41",
+   "ledger": 6383788,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "post_dkg_shares",
+   "events": [
+    "dkg_round2"
+   ]
+  },
+  {
+   "hash": "3e29fad6332c241ab6f630e175ee7e86047c7bf4ab148375ed7808e9143a163f",
+   "ledger": 6383789,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "confirm_dkg",
+   "events": [
+    "dkg_confirmed"
+   ]
+  },
+  {
+   "hash": "c77433fbbf5d10f4ccc38dbeb669c12516a45b997b631b70b14c539aaa71958a",
+   "ledger": 6383791,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "confirm_dkg",
+   "events": [
+    "dkg_confirmed"
+   ]
+  },
+  {
+   "hash": "7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9",
+   "ledger": 6384094,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "confirm_dkg",
+   "events": [
+    "dkg_confirmed",
+    "key_set"
+   ]
+  },
+  {
+   "hash": "97d0a6d784a69bcf33a2d6af314afb7d7033a79d08186991d7020d0b6000aa32",
+   "ledger": 6393311,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "propose_authority",
+   "events": [
+    "authority_proposed"
+   ]
+  },
+  {
+   "hash": "a93c8e7d51bea6cdfddc689dc192592042258b03f3c4ea9979af8df032303c51",
+   "ledger": 6393315,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "open_warrant",
+   "events": [
+    "warrant_opened"
+   ]
+  },
+  {
+   "hash": "883e4d8a43c2e30808c2b2f2a6dab44423580d1e7f7e2eb62f7c79d61092c8b7",
+   "ledger": 6393449,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "approve_authority",
+   "events": [
+    "authority_approval"
+   ]
+  },
+  {
+   "hash": "e9661a915d70dc8ca2b67b5c931243d29b4dcb2daacf3eef714ab995d7211c02",
+   "ledger": 6393450,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "approve",
+   "events": [
+    "warrant_vote"
+   ]
+  },
+  {
+   "hash": "e1cc6176e3e80da663232d5cbc13953f17fd575d6a8eea46a5238f8981a2e29b",
+   "ledger": 6393707,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "approve_authority",
+   "events": [
+    "authority_approval",
+    "authority_active"
+   ]
+  },
+  {
+   "hash": "d7130ac51967db574e97d66b04b963cf361991e413a67717d530653c547114fc",
+   "ledger": 6393708,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "approve",
+   "events": [
+    "warrant_vote",
+    "warrant_approved"
+   ]
+  },
+  {
+   "hash": "250dc5c936fe20dc30358335ed3bf70dc1ace7d52b6941141a53d7a0ce4590d8",
+   "ledger": 6393709,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "deliver",
+   "events": [
+    "delivery_committed"
+   ]
+  },
+  {
+   "hash": "c26f1403f201f791c52686333b0e6da0be044264628499ff76325d0f42eec09e",
+   "ledger": 6393711,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "deliver",
+   "events": [
+    "delivery_committed"
+   ]
+  },
+  {
+   "hash": "f99a7778cbd17709bad496cb05d4b6dfef4a9e5a0c415db76cc6c5a7eab70e33",
+   "ledger": 6394755,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "reveal_scope",
+   "events": [
+    "scope_revealed"
+   ]
+  },
+  {
+   "hash": "b932f978db7cd41a9ce4ebf1f8a129301086c5a0a693a0dfc90e1b7a76d5622d",
+   "ledger": 6394756,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "publish_delivery",
+   "events": [
+    "delivery_published"
+   ]
+  },
+  {
+   "hash": "195d4477e7626b77d28700f8980ab29811db7cfddd70890c38ac9f8daaad0e0f",
+   "ledger": 6394757,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "publish_delivery",
+   "events": [
+    "delivery_published"
+   ]
+  },
+  {
+   "hash": "b39e8eecedf068bff905a06abd791f5d36a285eab339ed7fc1df2651bfdd6a13",
+   "ledger": 6408159,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "propose_reshare",
+   "events": [
+    "reshare_proposed"
+   ]
+  },
+  {
+   "hash": "d4501dd5a4880fa6862935ed5c561e8808e2e4f27ba8e40e519a88c049497331",
+   "ledger": 6408216,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "vote_reshare",
+   "events": [
+    "reshare_vote",
+    "reshare_approved"
+   ]
+  },
+  {
+   "hash": "74dc3602d085eace2c00065295eac563c10d4508aad9ef9085433c38a8c4e33a",
+   "ledger": 6408217,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "post_reshare_dealing",
+   "events": [
+    "reshare_dealing"
+   ]
+  },
+  {
+   "hash": "43350cbbd85aa5bad8c2e11bdad6412a6f9b03757aa4287c034380c6fd5da3c3",
+   "ledger": 6408243,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "post_reshare_dealing",
+   "events": [
+    "reshare_dealing"
+   ]
+  },
+  {
+   "hash": "f0c75ed0fdd35d681ef1ca6987f1ab60c01023104a65f0f166100c8c97a78ad4",
+   "ledger": 6408244,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "confirm_reshare",
+   "events": [
+    "reshare_confirmed"
+   ]
+  },
+  {
+   "hash": "dbc72105661490d254f3c3744a1ff715e1014b94df2069bdacbd7a008b87e808",
+   "ledger": 6408246,
+   "outcome": "failed",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "confirm_reshare",
+   "events": []
+  },
+  {
+   "hash": "1ce30445c9c805490fc5080bbe18d95323dfb47eeafed7c1b08c230b0e406823",
+   "ledger": 6408246,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "confirm_reshare",
+   "events": [
+    "reshare_confirmed"
+   ]
+  },
+  {
+   "hash": "7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1",
+   "ledger": 6408247,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "confirm_reshare",
+   "events": [
+    "reshare_confirmed",
+    "reshare_completed"
+   ]
+  },
+  {
+   "hash": "123e012448048c47b18b85d595fd8f3bb747265e531a97b4265c157d4dd1877f",
+   "ledger": 6408563,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "open_warrant",
+   "events": [
+    "warrant_opened"
+   ]
+  },
+  {
+   "hash": "5e764e1c22cadfece2254ab4906464b3064671dd464b2dcaa38840224bd8207e",
+   "ledger": 6408695,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "approve",
+   "events": [
+    "warrant_vote"
+   ]
+  },
+  {
+   "hash": "cd93bcbf99cd91f19a890c430f32ba75acd57884b42419b8025c77bb18e225e2",
+   "ledger": 6408696,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "approve",
+   "events": [
+    "warrant_vote",
+    "warrant_approved"
+   ]
+  },
+  {
+   "hash": "03453a13bbd1e2f76312668ae549cb05bc56d81685ea7b192fe60743f160bbf4",
+   "ledger": 6408697,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "deliver",
+   "events": [
+    "delivery_committed"
+   ]
+  },
+  {
+   "hash": "6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77",
+   "ledger": 6408699,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "deliver",
+   "events": [
+    "delivery_committed"
+   ]
+  },
+  {
+   "hash": "422b54950f1e56ef057ae6a4c771c7f23ead53fc2e34e6833607026305a78e7d",
+   "ledger": 6409342,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "reveal_scope",
+   "events": [
+    "scope_revealed"
+   ]
+  },
+  {
+   "hash": "9f07fa9b8712c8822f8b6890cff5af57816dbc4457b86b44959b9cb3862dc746",
+   "ledger": 6409343,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "publish_delivery",
+   "events": [
+    "delivery_published"
+   ]
+  },
+  {
+   "hash": "20cfa6bbd913d004758773a857e0d525a9f4279c271318ab4b2fbf7bd478d650",
+   "ledger": 6409344,
+   "outcome": "failed",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "publish_delivery",
+   "events": []
+  },
+  {
+   "hash": "a33cfac1ef0c0da4284c8fbb37be731aeb54173fcb4f4b106381f3f9058418d9",
+   "ledger": 6409344,
+   "outcome": "success",
+   "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+   "fn": "publish_delivery",
+   "events": [
+    "delivery_published"
+   ]
+  }
+ ],
+ "sha256": "28cadd58809114fa59b17e141d669d44fbf00c531710aaa4bdccad178d2567c6"
+}

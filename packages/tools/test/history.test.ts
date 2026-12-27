@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -18,6 +18,7 @@ import { loadArchive, type ArchiveFile } from "../../guardian/src/archive.js";
 import type { InstanceInfo, InstanceReader } from "../src/collect.js";
 import { HISTORY_ARCHIVES, checkHistory, checkpointOf, historyLines, historyUrl, recordedTransactions, type HistoryFetch, type RecordedTx } from "../src/history.js";
 import { REPO_ROOT } from "../src/infra.js";
+import { instanceLogPath, loadInstanceLog, sealInstanceLog, type InstanceLog } from "../src/instance-log.js";
 import { infoOf } from "../src/live.js";
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 import { scenario } from "./helpers.js";
@@ -248,7 +249,7 @@ test("history: no recorded transaction is unchecked, not a pass", async () => {
 const reference = () => {
   const inst = loadInstance(join(REPO_ROOT, "reference", "testnet.json"));
   assert.ok(inst.deployed);
-  return { info: infoOf(inst), archive: loadArchive(join(REPO_ROOT, "reference", "archive", `${inst.token}.json`)) };
+  return { info: infoOf(inst), archive: loadArchive(join(REPO_ROOT, "reference", "archive", `${inst.token}.json`)), log: loadInstanceLog(REPO_ROOT, inst.contract)! };
 };
 
 test("history: the reference instance's records are its deploy, its grant and every transaction of the event archive", () => {
@@ -263,16 +264,44 @@ test("history: the reference instance's records are its deploy, its grant and ev
   assert.deepEqual(recordedTransactions(info, { ...archive, token: OTHER }).length, 2, "another token's archive is not this instance's");
 });
 
+test("history: the reference instance's record holds its ceremony, both warrants and the replacement, the two failures included", () => {
+  const { info, archive, log } = reference();
+  const txs = recordedTransactions(info, archive, log);
+  assert.deepEqual(new Set(txs.map((t) => t.hash)).size, txs.length, "no transaction twice");
+  const own = txs.filter((t) => log.transactions.some((x) => x.hash === t.hash));
+  assert.equal(own.length, log.transactions.length);
+  assert.ok(own.every((t) => t.contract === info.contract && t.fn && t.label));
+  const calls = new Map<string, number>();
+  for (const t of own) if (t.expected === "success") calls.set(t.fn!, (calls.get(t.fn!) ?? 0) + 1);
+  // At least: a later warrant adds to the record.
+  const least = { post_dkg: 3, post_dkg_shares: 3, confirm_dkg: 3, propose_authority: 1, approve_authority: 2, open_warrant: 2, approve: 4, deliver: 4, reveal_scope: 2, publish_delivery: 4, propose_reshare: 1, vote_reshare: 1, post_reshare_dealing: 2, confirm_reshare: 3 };
+  for (const [fn, n] of Object.entries(least)) assert.ok((calls.get(fn) ?? 0) >= n, `${fn}: ${calls.get(fn) ?? 0} recorded, ${n} expected`);
+  assert.ok(own.filter((t) => t.expected === "failed").length >= 2);
+  // Every transaction of the instance that docs/EVIDENCE.md cites (sections 18, 19, 21 and 22) is recorded.
+  const recorded = new Set(txs.map((t) => t.hash));
+  const evidence = readFileSync(join(REPO_ROOT, "docs", "EVIDENCE.md"), "utf8").split(/^## /m).filter((s) => /^(18|19|21|22)\. /.test(s));
+  assert.equal(evidence.length, 4);
+  const cited = evidence.flatMap((s) => [...s.matchAll(/testnet\/tx\/([0-9a-f]{64})/g)].map((m) => m[1]!));
+  assert.ok(cited.length >= 39);
+  assert.deepEqual(cited.filter((h) => !recorded.has(h)), []);
+  assert.equal(recordedTransactions({ ...info, contract: OTHER }, null, log).length, 2, "another instance's record is not this one's");
+});
+
 // ---------------------------------------------------------------- npm run verify
 
 /** A one-transaction instance: the in-memory contract, whose only recorded transaction is `tx`. */
-async function verifyWith(argv: string[], fetch: HistoryFetch, tx: Transaction, used: boolean): Promise<{ code: number; text: string }> {
+async function verifyWith(argv: string[], fetch: HistoryFetch, tx: Transaction, used: boolean, log: InstanceLog["transactions"] = []): Promise<{ code: number; text: string }> {
   const sc = await scenario();
   const root = mkdtempSync(join(tmpdir(), "warrant-history-"));
   made.push(root);
   for (const f of ["deployments/warrant-wasm.json", "deployments/confidential-token.json", "wasm/SHA256SUMS", ...["register", "withdraw", "transfer", "spender_transfer", "set_spender"].map((c) => `vendor/confidential-sdk/circuits/vks/${c}.vk.bin`)]) {
     mkdirSync(dirname(join(root, f)), { recursive: true });
     copyFileSync(join(REPO_ROOT, f), join(root, f));
+  }
+  if (log.length > 0) {
+    const path = instanceLogPath(root, sc.info.contract);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify(sealInstanceLog({ version: 1, kind: "warrant-instance-transactions", network: "testnet", networkPassphrase: TESTNET.passphrase, contract: sc.info.contract, fromLedger: 1, toLedger: LEDGER, updatedAt: "", previousSha256: null, transactions: log })));
   }
   const topic = [xdr.ScVal.scvSymbol("register").toXDR("base64")];
   const file = { token: sc.info.token, events: [{ id: "1-0", ledger: LEDGER, txHash: hashOf(tx), topic, value: "" }], envelopes: {} } as unknown as ArchiveFile;
@@ -297,6 +326,21 @@ test("verify --history adds the archives' answer to the facts and to the exit co
   const down = await verifyWith(["--history"], serve(same("down")), tx, false);
   assert.match(down.text, /SKIP transaction/);
   assert.equal(down.code, 3, down.text);
+});
+
+test("verify --history checks the instance's own recorded transactions too, a failure as a failure", async () => {
+  const { contract, token } = (await scenario()).info;
+  const [event, open, refused] = [call(token), call(contract, "open_warrant"), call(contract, "publish_delivery")];
+  const files = serve(same(checkpoint({ [LEDGER]: [{ tx: event }, { tx: open }, { tx: refused, failed: true }] })));
+  const at = (tx: Transaction, fn: string, outcome: "success" | "failed", events: string[]) => ({ hash: hashOf(tx), ledger: LEDGER, outcome, contract, fn, events });
+  const good = await verifyWith(["--history"], files, event, false, [at(open, "open_warrant", "success", ["warrant_opened"]), at(refused, "publish_delivery", "failed", [])]);
+  assert.equal(good.code, 0, good.text);
+  assert.match(good.text, new RegExp(`ok +transaction ${hashOf(open)} \\(warrant_opened\\) succeeded`));
+  assert.match(good.text, new RegExp(`ok +transaction ${hashOf(refused)} \\(recorded as failed\\) failed as recorded`));
+  // A record that hides the failure, or names another call, is contradicted.
+  for (const wrong of [at(refused, "publish_delivery", "success", ["delivery_published"]), at(open, "approve", "success", ["warrant_vote"])]) {
+    assert.equal((await verifyWith(["--history"], files, event, false, [wrong])).code, 1);
+  }
 });
 
 test("verify asks the history archives by itself only when it had to use the repository's event archive", async () => {
@@ -333,9 +377,9 @@ test("the live reader says when a transfer came from the event archive", async (
   assert.equal(new LiveReader(info).eventArchive(), null);
 });
 
-test("live: the SDF's archives confirm every recorded transaction of the reference instance", { skip: process.env.WARRANT_LIVE_HISTORY !== "1" && "set WARRANT_LIVE_HISTORY=1 (about 13 MB from history.stellar.org)" }, async () => {
-  const { info, archive } = reference();
-  const txs = recordedTransactions(info, archive);
+test("live: the SDF's archives confirm every recorded transaction of the reference instance", { skip: process.env.WARRANT_LIVE_HISTORY !== "1" && "set WARRANT_LIVE_HISTORY=1 (about 52 MB from history.stellar.org)" }, async () => {
+  const { info, archive, log } = reference();
+  const txs = recordedTransactions(info, archive, log);
   const report = await checkHistory(txs);
   assert.deepEqual(report.results.map((r) => [r.status, r.why]), txs.map(() => ["confirmed", ""]));
 });

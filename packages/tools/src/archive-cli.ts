@@ -3,6 +3,8 @@
  *
  *   npm run archive                         the reference instance's token, else the demo's
  *   npm run archive -- --token C... [--out <file>] [--from <ledger>]
+ *   npm run archive -- --tx <hash>          also records this transaction of the reference instance (a failed one
+ *                                           emits no event, so it has to be named); may be repeated
  *
  * Appends every event of the token since the last run, and the signed
  * envelope of each transfer transaction, to a JSON archive that carries the
@@ -22,6 +24,10 @@
  * for the demo. The guardian's review and npm run verify -- --archive <file>
  * read it for transfers the RPC no longer has, each checked against its
  * signed transaction. Reads the testnet only; signs nothing.
+ *
+ * For the reference instance a run also records the transactions of the Warrant
+ * contract itself, in reference/archive/<contract>.json (instance-log.ts):
+ * npm run verify -- --reference --history checks them.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -40,7 +46,7 @@ import type { Sink } from "./ui.js";
 export interface ArchiveRpc {
   getHealth(): Promise<{ oldestLedger: number; latestLedger: number }>;
   getEvents(req: unknown): Promise<{ events: rpc.Api.EventResponse[]; cursor?: string }>;
-  getTransaction(hash: string): Promise<{ status: string; envelopeXdr?: { toXDR(f: "base64"): string } }>;
+  getTransaction(hash: string): Promise<{ status: string; ledger?: number; envelopeXdr?: { toXDR(f: "base64"): string } }>;
 }
 
 const PAGE = 200;
@@ -67,8 +73,8 @@ export interface Fetched {
 }
 
 /** Second tries for a transaction getTransaction did not return, and the pause before each (ms). */
-const ENVELOPE_RETRIES = 2;
-const ENVELOPE_PAUSE_MS = 3_000;
+export const ENVELOPE_RETRIES = 2;
+export const ENVELOPE_PAUSE_MS = 3_000;
 
 const isTransfer = (topic0: string | undefined) => {
   if (!topic0) return false;
@@ -182,7 +188,7 @@ export async function archiveOnce(o: { server: ArchiveRpc; token: string; out: s
 }
 
 /** The token to archive and where: --token/--out, else the reference instance, else the demo's. */
-export function target(argv: string[], root = REPO_ROOT, demo = demoDir()): { token: string; out: string; from?: number } {
+export function target(argv: string[], root = REPO_ROOT, demo = demoDir()): { token: string; out: string; from?: number; instance?: { contract: string; deployedLedger?: number; named: string[] } } {
   const opt = (name: string) => {
     const i = argv.indexOf(name);
     if (i < 0) return undefined;
@@ -190,16 +196,20 @@ export function target(argv: string[], root = REPO_ROOT, demo = demoDir()): { to
     if (v === undefined || v.startsWith("--")) throw new Error(`${name} needs a value`);
     return v;
   };
-  for (const a of argv) if (a.startsWith("--") && !["--token", "--out", "--from"].includes(a)) throw new Error(`unknown option ${a} (npm run archive -- --help)`);
+  for (const a of argv) if (a.startsWith("--") && !["--token", "--out", "--from", "--tx"].includes(a)) throw new Error(`unknown option ${a} (npm run archive -- --help)`);
   const fromText = opt("--from");
   const from = fromText === undefined ? undefined : Number(fromText);
   if (from !== undefined && !Number.isInteger(from)) throw new Error("--from needs a ledger number");
   let token = opt("--token");
   let out = opt("--out");
+  const named = argv.flatMap((a, i) => (a === "--tx" ? [argv[i + 1] ?? ""] : []));
+  if (named.some((h) => !/^[0-9a-f]{64}$/.test(h))) throw new Error("--tx needs a transaction hash (64 hex digits)");
+  let instance: { contract: string; deployedLedger?: number; named: string[] } | undefined;
   if (!token) {
     const ref = loadInstance(join(root, "reference", "testnet.json"));
     if (ref.deployed) {
       token = ref.token;
+      if (out === undefined) instance = { contract: ref.contract, ...(ref.deployedLedger !== undefined ? { deployedLedger: ref.deployedLedger } : {}), named };
       out ??= join(root, "reference", "archive", `${token}.json`);
     } else {
       const demoInst = join(demo, "instance.json");
@@ -211,7 +221,8 @@ export function target(argv: string[], root = REPO_ROOT, demo = demoDir()): { to
     }
   }
   out ??= join(root, "reference", "archive", `${token}.json`);
-  return { token, out, ...(from !== undefined ? { from } : {}) };
+  if (named.length > 0 && !instance) throw new Error("--tx records a transaction of the reference instance: use it without --token and --out");
+  return { token, out, ...(from !== undefined ? { from } : {}), ...(instance ? { instance } : {}) };
 }
 
 async function main(): Promise<void> {
@@ -226,6 +237,13 @@ async function main(): Promise<void> {
   const a = await archiveOnce({ server: rpcServer() as unknown as ArchiveRpc, token: t.token, out: t.out, ...(t.from !== undefined ? { from: t.from } : {}), log: (l) => process.stdout.write(`${l}\n`) });
   // A cron job sees a run that left transfers without their envelope while the RPC may still return them.
   if (a.stillMissing.length > 0) process.exitCode = 1;
+  if (t.instance) {
+    const { contract, deployedLedger, named } = t.instance;
+    const { instanceLogPath, logInstanceOnce } = await import("./instance-log.js");
+    process.stdout.write(`recording the transactions of ${contract}\n`);
+    const l = await logInstanceOnce({ server: rpcServer() as unknown as ArchiveRpc, contract, out: instanceLogPath(REPO_ROOT, contract), ...(deployedLedger !== undefined ? { from: deployedLedger } : {}), named, log: (s) => process.stdout.write(`${s}\n`) });
+    if (l.stillMissing.length > 0) process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

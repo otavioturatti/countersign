@@ -35,6 +35,7 @@ import { TESTNET, errorMessage } from "@warrant/chain";
 import type { ArchiveFile } from "../../guardian/src/archive.js";
 import type { CheckLine } from "./checks.js";
 import type { InstanceInfo } from "./collect.js";
+import type { InstanceLog } from "./instance-log.js";
 import { describeEnvelope } from "./live.js";
 
 export interface HistoryArchive {
@@ -281,23 +282,27 @@ export function historyLines(report: HistoryReport): CheckLine[] {
 /** The function of the token behind each event it emits, except transfer: its envelope is in the event archive. */
 const EVENT_FN: Record<string, string> = { register: "register", deposit: "deposit", merge: "merge", withdraw: "withdraw" };
 
-/** Every transaction recorded for an instance: its deploy and its grant (the instance file), and those of its token's event archive. */
-export function recordedTransactions(info: InstanceInfo, archive: ArchiveFile | null): RecordedTx[] {
+/** Every transaction recorded for an instance: its deploy and its grant (the instance file), those of its token's event archive, and those of the contract itself (instance-log.ts). */
+export function recordedTransactions(info: InstanceInfo, archive: ArchiveFile | null, log: InstanceLog | null = null): RecordedTx[] {
   const out: RecordedTx[] = [];
   if (info.deployedLedger !== undefined) {
     if (info.deployTx) out.push({ hash: info.deployTx, ledger: info.deployedLedger, contract: info.contract, fn: "create contract", label: "deploy" });
     // The file has no ledger for the grant: the operator sends it right after the deploy.
     if (info.grantTx) out.push({ hash: info.grantTx, ledger: info.deployedLedger, ledgerIsLowerBound: true, contract: info.registry, fn: "grant_role", label: "registry role" });
   }
-  if (archive === null || archive.token !== info.token) return out;
   const seen = new Set<string>();
-  for (const e of archive.events) {
+  for (const e of archive !== null && archive.token === info.token ? archive.events : []) {
     if (seen.has(e.txHash)) continue;
     seen.add(e.txHash);
     const name = String(scValToNative(xdr.ScVal.fromXDR(e.topic[0]!, "base64")));
-    const envelope = archive.envelopes[e.txHash];
+    const envelope = archive!.envelopes[e.txHash];
     const fn = envelope ? describeEnvelope(xdr.TransactionEnvelope.fromXDR(envelope, "base64")).fn : EVENT_FN[name];
-    out.push({ hash: e.txHash, ledger: e.ledger, contract: archive.token, ...(fn ? { fn } : {}), label: `${name} event` });
+    out.push({ hash: e.txHash, ledger: e.ledger, contract: info.token, ...(fn ? { fn } : {}), label: `${name} event` });
+  }
+  for (const t of log !== null && log.contract === info.contract ? log.transactions : []) {
+    if (seen.has(t.hash)) continue;
+    seen.add(t.hash);
+    out.push({ hash: t.hash, ledger: t.ledger, expected: t.outcome, ...(t.contract ? { contract: t.contract } : {}), ...(t.fn ? { fn: t.fn } : {}), label: t.outcome === "failed" ? "recorded as failed" : t.events.join(" and ") });
   }
   return out;
 }
