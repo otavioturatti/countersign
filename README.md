@@ -110,7 +110,7 @@ The [reference instance](reference/testnet.json) is held by three different peop
 | The author left the seat to Sec.Esp; same key | [7a90aa37...](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1) |
 | Warrant 2: Sec.Esp and one other opened that same transfer, made before the swap | [6bd1df2c...](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) |
 
-Second, weaker evidence: three GitHub runners on Linux, macOS and Windows held the shares in [a public run](https://github.com/otavioturatti/warrant/actions/runs/52151938910) anyone can repeat from a fork ([section 26](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public)).
+Separately, three GitHub runners on Linux, macOS and Windows held a test instance's shares in [a public run](https://github.com/otavioturatti/warrant/actions/runs/52151938910) anyone can repeat from a fork ([section 26](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public)).
 
 Setup: [packages/guardian](packages/guardian/README.md).
 
