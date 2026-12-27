@@ -19,6 +19,7 @@ import { warrantChecks, type CheckLine, type Pinned } from "../../packages/tools
 import type { InstanceRecord } from "./archive.js";
 import { instanceEntry, lastWrittenAt, readInstance, readTokenWiring, readTransfer, simulateRead, type ReadOptions, type TransferSource } from "./reader.js";
 import { checkGroups, type Recheck } from "./recheck.js";
+import { accessLines, askRegistryAhead } from "./registry.js";
 import { pool, type Rpc } from "./rpc.js";
 import { addr, u32, type ScVal } from "./xdr.js";
 
@@ -83,6 +84,14 @@ const withoutTexts = (s: Snapshot): Snapshot => ({
   }),
 });
 
+/** Adds the lines about who can replace the registry's key where the command line prints them: at the end of the setup. */
+function withAccess(groups: CheckReport["groups"], lines: readonly CheckLine[], from: CheckItem["from"]): CheckReport["groups"] {
+  return groups.map((g, i) => (i === 0 ? { ...g, items: [...g.items, ...lines.map((l) => ({ ...l, from, repositoryText: false }))] } : g));
+}
+
+/** As the command line says of a snapshot: the roles of the registry are read live or not at all. */
+const ACCESS_NOT_RECORDED: CheckLine = { verdict: "info", text: "who can still replace the registry's key is not in the archive: only a live read says" };
+
 /** `s` without the transfers named in `keys`. */
 const withoutTransfers = (s: Snapshot, keys: ReadonlySet<string>): Snapshot => ({ ...s, transfers: s.transfers.filter((t) => !keys.has(eventKey(t.event))) });
 
@@ -127,13 +136,16 @@ export async function liveCheck(o: LiveCheckInput): Promise<CheckReport> {
   const old = o.archived?.snapshot ?? null;
   // Asked ahead and in parallel; whatever collect() asks beyond this it asks itself.
   if (old) void askAhead(rpc, old, o.options);
+  if (old) void askRegistryAhead(rpc, old.registry);
   const used = new Set<string>();
   const token = o.options.token ?? "";
   const kept = old && old.token === token ? old.transfers : [];
   const rec = await readInstance(rpc, o.contract, { ...o.options, ...(o.archived?.snapshot?.events[0] ? { deployedLedger: o.archived.snapshot.events[0].ledger } : {}), ...(token ? { transfers: transferSource(rpc, token, kept, (k) => used.add(k)) } : {}) });
   const s = rec.snapshot;
   if (!s) throw new Error(rec.gaps.join("; ") || "the instance could not be read");
-  return { live: true, contract: o.contract, ledger: s.ledger, at: s.takenAt, ms: Date.now() - t0, answers, groups: marked(s, o.pins, used.size > 0 ? withoutTransfers(s, used) : null, old) };
+  const access = await accessLines(rpc, o.contract, o.pins);
+  const groups = withAccess(marked(s, o.pins, used.size > 0 ? withoutTransfers(s, used) : null, old), access, "live");
+  return { live: true, contract: o.contract, ledger: s.ledger, at: s.takenAt, ms: Date.now() - t0, answers, groups };
 }
 
 /** The same checks on the state the archive recorded, with no network. */
@@ -142,15 +154,15 @@ export function recordedCheck(r: InstanceRecord | null, pins: readonly Pinned[])
   if (!s) return null;
   const t0 = Date.now();
   const groups = marked(s, pins, null, null).map((g) => ({ ...g, items: g.items.map((x) => ({ ...x, from: "archive" as const })) }));
-  return { live: false, contract: s.contract, ledger: s.ledger, at: s.takenAt, ms: Date.now() - t0, answers: 0, groups };
+  return { live: false, contract: s.contract, ledger: s.ledger, at: s.takenAt, ms: Date.now() - t0, answers: 0, groups: withAccess(groups, [ACCESS_NOT_RECORDED], "archive") };
 }
 
 /**
  * The checks on an instance the page has read with the others. `shown` is the live read completed with the archived
  * events the RPC no longer has (merge.ts); `used` names the archived transfers transferSource gave the read. An
- * instance whose entries expired is all archive. Null when the build's state is not one the checks can read.
+ * instance whose entries expired is all archive. `access`: the lines about its registry (registry.ts). Null when the build's state is not one the checks can read.
  */
-export function readCheck(shown: InstanceRecord, live: InstanceRecord, used: ReadonlySet<string>, pins: readonly Pinned[]): CheckReport | null {
+export function readCheck(shown: InstanceRecord, live: InstanceRecord, used: ReadonlySet<string>, pins: readonly Pinned[], access: readonly CheckLine[]): CheckReport | null {
   if (live.format === "unreadable") return recordedCheck(shown, pins);
   const [s, l] = [shown.snapshot, live.snapshot];
   if (!s || !l) return null;
@@ -158,7 +170,7 @@ export function readCheck(shown: InstanceRecord, live: InstanceRecord, used: Rea
   // Only the transfers the read accepted: the merged record also keeps one the RPC should have and does not know.
   const whole: Snapshot = { ...s, transfers: l.transfers, gaps: l.gaps };
   const archived = used.size > 0 || s.events.length > l.events.length;
-  return { live: true, contract: l.contract, ledger: l.ledger, at: l.takenAt, groups: marked(whole, pins, archived ? withoutTransfers(l, used) : null, null), answers: 0, ms: Date.now() - t0 };
+  return { live: true, contract: l.contract, ledger: l.ledger, at: l.takenAt, groups: withAccess(marked(whole, pins, archived ? withoutTransfers(l, used) : null, null), access, "live"), answers: 0, ms: Date.now() - t0 };
 }
 
 /** A report as the case file shows it: the same lines, so the two never disagree. */
@@ -195,18 +207,32 @@ export function countOf(r: CheckReport): Count {
   return { live: tally("live"), archive: tally("archive"), skipped: all.filter((x) => x.verdict === "unchecked") };
 }
 
-const outcome = (t: Tally): string => [`${t.passed} passed`, t.warned.length ? `${t.warned.length} with a warning` : "", t.failed.length ? `${t.failed.length} failed` : ""].filter(Boolean).join(", ");
+/** The verifier's words for a count. */
+const tallied = (t: Tally): string => `${t.passed} ok, ${t.warned.length} ${t.warned.length === 1 ? "warning" : "warnings"}, ${t.failed.length} failed`;
 const checks = (n: number): string => `${n} ${n === 1 ? "check" : "checks"}`;
 
-/** The result in one sentence, and what must be read next to it. */
+const KEY_AT_RISK = /^the account (\S+) can still (?:replace the registry's key|bind auditor id) /;
+/** Someone outside the quorum can replace the key the registry gives for this instance. */
+export const keyAtRisk = (x: CheckItem): boolean => x.verdict === "warn" && KEY_AT_RISK.test(x.text);
+
+/** That warning in plain words. The full line, with the account, is in the list. */
+function riskSentence(at: CheckItem[]): string {
+  const who = at.length > 1 ? `${at.length} accounts` : at[0]!.text.includes("the registry's admin") ? "the registry's admin" : "a manager of the registry";
+  return `The warning: ${who}, outside the quorum, can still replace the key for future transfers. Transfers already made stay under the guardians' key.`;
+}
+
+/** The result in one sentence, and what must be read next to it. A warning is explained, not coloured: amber is for a check not made or a network not read. */
 export function verdictOf(r: CheckReport): { tone: "ok" | "warn" | "bad"; head: string; more: string[] } {
   const c = countOf(r);
   const bad = c.live.failed.length + c.archive.failed.length;
-  const tone = bad > 0 ? "bad" : !r.live || c.skipped.length > 0 || c.live.warned.length + c.archive.warned.length > 0 ? "warn" : "ok";
+  const tone = bad > 0 ? "bad" : !r.live || c.skipped.length > 0 ? "warn" : "ok";
   const more: string[] = [];
-  if (r.live && c.archive.made > 0) more.push(`${c.archive.made} more ${c.archive.made === 1 ? "check" : "checks"} needed a transfer older than the RPC's 7 days, taken from the archive kept in the repository: ${outcome(c.archive)}.`);
+  const risk = c.live.warned.filter(keyAtRisk);
+  if (risk.length > 0) more.push(riskSentence(risk));
+  if (r.live && c.archive.made > 0) more.push(`${c.archive.made} more ${c.archive.made === 1 ? "check" : "checks"} needed a transfer older than the RPC's 7 days, taken from the archive kept in the repository: ${tallied(c.archive)}.`);
   if (c.skipped.length > 0) more.push(`${checks(c.skipped.length)} could not be made, so this run is not complete.`);
-  const head = r.live ? `${checks(c.live.made)} against the Stellar testnet, just now: ${outcome(c.live)}.` : `The same checks on the recorded state: ${checks(c.archive.made)}, ${outcome(c.archive)}.`;
+  const head = r.live ? `${checks(c.live.made)} against the Stellar testnet, just now: ${tallied(c.live)}.` : `The same checks on the recorded state: ${checks(c.archive.made)}, ${tallied(c.archive)}.`;
+  if (!r.live) more.push("Who can still replace the registry's key was not recorded: only a live read says.");
   return { tone, head, more };
 }
 
@@ -226,16 +252,14 @@ const names = (xs: DemoResult[]): string => xs.map((r) => r.name).join("; ");
 const isAre = (n: number): string => `${n} ${n === 1 ? "is" : "are"}`;
 
 const replacedBuild = (x: CheckItem): boolean => x.verdict === "warn" && /, superseded \(the current build is /.test(x.text);
-/** The verifier's words for a count. */
-const tallied = (t: Tally): string => `${t.passed} ok, ${t.warned.length} ${t.warned.length === 1 ? "warning" : "warnings"}, ${t.failed.length} failed`;
-
 /** What the warnings are, by the verifier's own words. */
 function warningsSentence(warned: CheckItem[]): string {
   const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
   const older = warned.filter(replacedBuild).length;
-  const other = warned.length - recorded - older;
-  const kinds = [recorded ? "misbehaviour or lateness these runs provoked and the contract recorded" : "", older ? "a build since replaced" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
-  return `The warnings are ${kinds.join(", or ")}.`;
+  const risk = warned.filter(keyAtRisk).length;
+  const other = warned.length - recorded - older - risk;
+  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+  return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
 }
 
 export interface DemosVerdict {
@@ -277,13 +301,19 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   }
   const builds = warned.filter(replacedBuild);
   if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced. The current build is ${/the current build is ([^)]+)\)/.exec(builds[0]!.text)![1]}; what each older one lacks is in its case file.`);
+  const risk = warned.filter(keyAtRisk).length;
+  if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
   const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made` : ""].filter(Boolean).join(", ");
   const bad = live.failed.length + archive.failed.length > 0;
   return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
 }
 
-/** A line in the list of demonstrations: what a replaced build lacks takes a paragraph, and is in the case file. */
-export const shortLine = (x: CheckItem): CheckItem => (replacedBuild(x) ? { ...x, text: x.text.replace(/, superseded \(the current build is [\s\S]*$/, ", since replaced") } : x);
+/** A line in the list of demonstrations, without what the notes above it say once. */
+export function shortLine(x: CheckItem): CheckItem {
+  if (replacedBuild(x)) return { ...x, text: x.text.replace(/, superseded \(the current build is [\s\S]*$/, ", since replaced") };
+  if (keyAtRisk(x)) return { ...x, text: x.text.replace(/ without the quorum: [\s\S]*$/, " without the quorum") };
+  return x;
+}
 
 /** One demonstration's own result, in a sentence. */
 export function demoLine(d: DemoResult): string {

@@ -64,7 +64,7 @@ const demos = (panel: FakeElement) => panel.byClass("check-demos")[0]!;
 test("nobody presses anything: the page opens, checks the reference instance and shows the count, and the button offers it again", async () => {
   const { page, panel } = open(network().fetch);
   await page.done;
-  assert.match(panel.textContent, /49 checks against the Stellar testnet, just now: 49 passed\./);
+  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
   assert.equal(panel.all().find((e) => e.tagName === "button")!.textContent, "Check again");
 });
 
@@ -81,7 +81,7 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   assert.ok(made > 0 && sum((c) => c.archive.made) > made);
   assert.ok(box.textContent.includes(`And ${made} checks on 2 demonstrations: ${sum((c) => c.live.passed)} ok, ${sum((c) => c.live.warned.length)} warnings, 0 failed.`), box.textContent.slice(0, 600));
   assert.ok(box.textContent.includes(`${sum((c) => c.archive.made)} more checks rest on the archive kept in the repository: ${sum((c) => c.archive.passed)} ok`), box.textContent.slice(0, 900));
-  assert.match(box.textContent, /The warnings are misbehaviour or lateness these runs provoked and the contract recorded, or a build since replaced\./);
+  assert.match(box.textContent, /Warnings: misbehaviour or lateness provoked here and recorded by the contract, a build since replaced, or an account that can still replace the registry's key\./);
   // Nothing failed: the calm colour, two lines, and the rest inside the closed list, whose label says something was left out.
   assert.equal(box.byClass("tag-ok").length, 1);
   assert.equal(box.byClass("tag-warn").length, 0);
@@ -115,7 +115,7 @@ test("a demonstration the RPC fails to answer for is named, and does not stop th
   const { page, panel } = open(network((m, p) => (only.has(callKey(m, p)) ? 503 : null)).fetch);
   await page.done;
   assert.equal(page.live.state, "done");
-  assert.match(panel.textContent, /49 checks against the Stellar testnet, just now: 49 passed/);
+  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed/);
   const box = demos(panel).textContent;
   assert.match(box, new RegExp(`${nameOf(FULL).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: could not be read just now.*HTTP 503`));
   assert.match(box, /And \d+ checks on 1 demonstration: /);
@@ -145,7 +145,7 @@ test("pressed again, the reference instance is checked again and the demonstrati
   button.click();
   while (!/again/.test(button.textContent) || net.asked.length === before) await new Promise((r) => setTimeout(r, 5));
   await page.checked();
-  assert.match(panel.textContent, /49 passed\./);
+  assert.match(panel.textContent, /49 ok, 1 warning, 0 failed\./);
   assert.match(demos(panel).textContent, /And \d+ checks on 2 demonstrations: /);
 });
 
@@ -161,7 +161,7 @@ test("while they arrive the line says how many have, and counts only those", () 
 
 test("the line on the warnings names only the kinds there are, and never explains away one it does not know", () => {
   const d = asLive(demo(FULL));
-  assert.deepEqual(demosVerdict([d], 1, true).more, ["The warnings are misbehaviour or lateness these runs provoked and the contract recorded, or a build since replaced."]);
+  assert.deepEqual(demosVerdict([d], 1, true).more, ["Warnings: misbehaviour or lateness provoked here and recorded by the contract, or a build since replaced."]);
   d.report!.groups[0]!.items[0]!.verdict = "warn";
   assert.match(demosVerdict([d], 1, true).more[0]!, /, or of another kind \(1, named below\)\.$/);
 });
@@ -184,12 +184,12 @@ test("in a demonstration read live, a check that needed an archived transfer is 
   const shown = archive.records[FULL]!;
   const keys = new Set(shown.snapshot!.transfers.map((t) => eventKey(t.event)));
   assert.ok(keys.size > 0);
-  const c = countOf(readCheck(shown, shown, keys, PAGE_PINS)!);
+  const c = countOf(readCheck(shown, shown, keys, PAGE_PINS, [])!);
   assert.ok(c.archive.made > 0 && c.live.made > 0);
-  assert.equal(countOf(readCheck(shown, shown, new Set(), PAGE_PINS)!).archive.made, 0);
+  assert.equal(countOf(readCheck(shown, shown, new Set(), PAGE_PINS, [])!).archive.made, 0);
   const refused = structuredClone(shown);
   refused.snapshot!.transfers = [];
-  const r = countOf(readCheck(shown, refused, new Set(), PAGE_PINS)!);
+  const r = countOf(readCheck(shown, refused, new Set(), PAGE_PINS, [])!);
   assert.equal(r.archive.made, 0);
   assert.ok(r.skipped.length > 0);
 });

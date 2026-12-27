@@ -6,7 +6,7 @@
  * recorded result, dated. Under it, a second line counts the demonstrations.
  */
 
-import { countOf, demoLine, demosVerdict, shortLine, verdictOf, type CheckItem, type CheckReport, type DemoResult } from "./live-check.js";
+import { countOf, demoLine, demosVerdict, keyAtRisk, shortLine, verdictOf, type CheckItem, type CheckReport, type DemoResult } from "./live-check.js";
 import { h, replace, type Child } from "./dom.js";
 import { checkRow } from "./render.js";
 
@@ -101,8 +101,8 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
     const c = countOf(r);
     const where = `ledger ${r.ledger}, ${utcOf(r.at)}`;
     const sources = c.archive.made === 0 && c.skipped.length === 0 ? `All ${c.live.made} read live from the testnet at ${where}, in ${(r.ms / 1000).toFixed(1)} s.` : `Read at ${where}, in ${(r.ms / 1000).toFixed(1)} s.`;
-    replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", null, m)), h("p", { class: "check-when" }, sources));
-    replace(rest, named(r), list(r));
+    replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), h("p", { class: "check-when" }, sources));
+    replace(rest, named(r, (x) => !keyAtRisk(x)), list(r)); // that warning is said in plain words above, and in full in the list
   };
 
   const offline = (why: string, r: CheckReport | null): void => {
@@ -110,7 +110,7 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
       status,
       h("p", { class: "check-head tag-warn" }, "The testnet could not be read just now."),
       h("p", null, `${why.replace(/\.$/, "")}. Nothing was checked against the network.`),
-      r ? h("p", null, `${verdictOf(r).head} That state was recorded on ${r.at.slice(0, 10)} at ledger ${r.ledger} and is kept in the repository.`) : h("p", null, "There is no recorded result to show either: the archive did not load."),
+      r ? h("p", null, `${verdictOf(r).head} That state was recorded on ${r.at.slice(0, 10)} at ledger ${r.ledger} and is kept in the repository. ${verdictOf(r).more.join(" ")}`) : h("p", null, "There is no recorded result to show either: the archive did not load."),
     );
     replace(rest, r ? [named(r), list(r)] : null);
   };

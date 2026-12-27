@@ -60,20 +60,20 @@ h1 { font-size: clamp(2.25rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: 
 .people:empty { display: none; }
 
 /* The live check (site/src/live-check-view.ts). */
-.check-panel { background: var(--sheet); border: 1px solid var(--ink); padding: 1.125rem; margin-top: 1.25rem; }
+.check-panel { background: var(--sheet); border: 1px solid var(--ink); padding: 1rem 1.125rem; margin-top: 1rem; }
 .check-panel p { margin: 0.625rem 0 0; }
 .check-panel p.check-ask { margin: 0; }
 .check-panel .btn { font-size: 1.0625rem; padding: 0.7rem 1.25rem; }
 .check-panel .btn[aria-disabled="true"] { background: var(--sheet); color: var(--ink-2); border-color: var(--rule); cursor: default; }
 .check-head { font-family: var(--serif); font-size: 1.5rem; font-weight: 600; line-height: 1.2; text-wrap: balance; }
-.check-when, .check-progress, .check-foot { font-size: 0.875rem; color: var(--ink-2); }
+.check-status .check-why, .check-when, .check-progress, .check-foot { font-size: 0.875rem; color: var(--ink-2); }
 .check-progress { font-variant-numeric: tabular-nums; }
 .check-panel .check-progress:empty { margin: 0; }
 .check-all { margin-top: 0.75rem; }
 .check-all > summary { font-weight: 600; }
 .check-all h3 { font-size: 1.125rem; margin-top: 1rem; }
 .check-all .check-lines, .check-named { columns: auto; }
-.check-demos { margin-top: 1rem; border-top: 1px solid var(--rule-soft); }
+.check-demos { margin-top: 0.75rem; border-top: 1px solid var(--rule-soft); }
 .check-demos:empty { display: none; }
 .demo-head { font-weight: 600; }
 .demo-more { font-size: 0.875rem; color: var(--ink-2); }
@@ -133,7 +133,7 @@ h1 { font-size: clamp(2.25rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: 
 .btn:disabled { background: var(--sheet); color: var(--ink-2); border-color: var(--rule); cursor: default; }
 .btn-quiet { background: transparent; color: var(--ink); }
 .btn-quiet:hover { background: var(--sheet); }
-.hero-try { margin: 1.375rem 0 0; }
+.hero-try { margin: 0.875rem 0 0; }
 .hero-links { display: flex; flex-wrap: wrap; gap: 0.375rem 1.25rem; margin: 0.875rem 0 0; max-width: 26rem; font-size: 0.9375rem; }
 #try { scroll-margin-top: 1rem; }
 #try-body { background: var(--sheet); border: 1px solid var(--ink); min-height: 24rem; }

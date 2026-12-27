@@ -19,6 +19,7 @@ import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
 import { PAGE_PINS } from "./recheck.js";
+import { accessLines, askRegistryAhead } from "./registry.js";
 import { renderAttacks, renderJoint, renderMachines, renderRequest } from "./recorded-view.js";
 import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, caseLine, heroTitle, registerLine, renderPeople, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
@@ -315,8 +316,10 @@ export function boot(o: BootOptions): Page {
         e.sources = sourcesOf(e.archived, got);
       }
       const entry = e;
+      const access = !(got instanceof Error) && got.snapshot ? accessLines(rpc, item.contract, pins) : Promise.resolve([]);
       checking = checking.then(async () => {
-        if (entry && !(got instanceof Error)) await checkEntry(entry, () => readCheck(displayed(entry)!, got, used.get(item.contract)!, pins));
+        const roles = await access;
+        if (entry && !(got instanceof Error)) await checkEntry(entry, () => readCheck(displayed(entry)!, got, used.get(item.contract)!, pins, roles));
         if (item.role !== "demo") return;
         settled.push(demoResult(item.contract));
         if (settled.length < RUNS.length) check?.demos(settled, RUNS.length, false);
@@ -326,7 +329,7 @@ export function boot(o: BootOptions): Page {
     void (async () => {
       for (const i of items) {
         const s = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
-        if (s) await askAhead(rpc, s, readOptionsFor(i.role, i.contract, referenceFile));
+        if (s) await Promise.all([askAhead(rpc, s, readOptionsFor(i.role, i.contract, referenceFile)), askRegistryAhead(rpc, s.registry)]);
       }
     })();
     const { records, scan } = await readInstances(

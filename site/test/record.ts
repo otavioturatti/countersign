@@ -4,7 +4,8 @@
  * proof of possession, one on an older build, and the reference instance as
  * the page's "Check it now" reads it. Read-only.
  *
- *   npx tsx site/test/record.ts [--reference]   (--reference: that one only)
+ *   npx tsx site/test/record.ts [--reference | --registry]
+ *     --reference: that one only; --registry: adds the reads of each registry's roles to the recordings there are
  */
 
 import { writeFileSync } from "node:fs";
@@ -13,12 +14,13 @@ import { join } from "node:path";
 import { liveCheck } from "../src/live-check.js";
 import { referenceOptions } from "../src/main.js";
 import { readInstance } from "../src/reader.js";
-import { makeRpc } from "../src/rpc.js";
+import { accessLines } from "../src/registry.js";
+import { makeRpc, type Rpc } from "../src/rpc.js";
 import { RUNS } from "../src/runs.js";
 import { PAGE_PINS } from "../src/recheck.js";
 import { loadArchive } from "../src/snapshot-cli.js";
 
-import { FIXTURES, recording, type Recording } from "./rpc-fixture.js";
+import { FIXTURES, loadRecording, recording, type Recording } from "./rpc-fixture.js";
 
 export const RECORDED = [
   { file: "rpc-full-demo.json", contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW" },
@@ -26,8 +28,21 @@ export const RECORDED = [
   { file: "rpc-phase2.json", contract: "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC" },
 ];
 
+/** Who can replace the registry's key, added to what a recording holds: its older answers are of transactions the RPC has forgotten since. */
+async function addRegistry(rpc: Rpc): Promise<void> {
+  for (const file of ["rpc-full-demo.json", "rpc-pop.json"]) {
+    const rec = loadRecording(file);
+    const calls: Record<string, unknown> = {};
+    await accessLines(recording(rpc, calls), rec.contract, PAGE_PINS);
+    rec.calls = { ...calls, ...rec.calls };
+    writeFileSync(join(FIXTURES, file), `${JSON.stringify(rec, null, 1)}\n`);
+    process.stdout.write(`${file}: ${Object.keys(rec.calls).length} calls\n`);
+  }
+}
+
 async function main(): Promise<void> {
   const rpc = makeRpc();
+  if (process.argv.includes("--registry")) return addRegistry(rpc);
   for (const r of process.argv.includes("--reference") ? [] : RECORDED) {
     const run = RUNS.find((x) => x.contract === r.contract);
     if (!run) throw new Error(`${r.contract} is not in site/src/runs.ts`);

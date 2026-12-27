@@ -153,7 +153,7 @@ test("with no network, the check at the top shows the recorded result and does n
   const button = body.all().find((e) => e.tagName === "button")!;
   assert.equal(button.textContent, "Check again");
   assert.match(body.textContent, /Nothing was checked against the network/);
-  assert.match(body.textContent, /49 checks, 49 passed/);
+  assert.match(body.textContent, /49 checks, 49 ok, 0 warnings, 0 failed\..*Who can still replace the registry's key was not recorded/);
   assert.equal(body.byClass("src-live").length, 0);
 });
 

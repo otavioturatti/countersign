@@ -20,7 +20,7 @@ import { readTransfer } from "../src/reader.js";
 import { PAGE_PINS } from "../src/recheck.js";
 import { RpcError, type Rpc } from "../src/rpc.js";
 import { loadArchive } from "../src/snapshot-cli.js";
-import { encodeScVal, invokeEnvelope, u32 } from "../src/xdr.js";
+import { encodeScVal, invokeEnvelope, sym, u32, type ScVal } from "../src/xdr.js";
 
 import { FakeDocument, FakeElement } from "./fake-dom.js";
 import { loadRecording, replay } from "./rpc-fixture.js";
@@ -45,16 +45,67 @@ test("the checks and their count are those of npm run verify -- --reference, all
   const r = await run(network, { onAnswer: (n) => (last = n) });
   const cli = factLines(snapshot, pinnedBuilds(), tokenPins(REPO_ROOT));
   // The page's archive is of Dec 24, before verify printed the ledger the token was read at: every other line is the same text.
-  assert.deepEqual(items(r).map((x) => [x.verdict, x.text]), cli.map((x) => [x.verdict, x.text]));
+  // The two lines on the registry's roles end the setup, where the command prints them; the rest are the snapshot's.
+  const setup = r.groups[0]!.items;
+  assert.deepEqual(setup.slice(-2).map((x) => x.verdict), ["warn", "info"]);
+  assert.match(setup.at(-2)!.text, /can still replace the registry's key of auditor id 21 without the quorum/);
+  assert.match(setup.at(-1)!.text, /other contracts hold the manager role and cannot replace this key/);
+  const rest = items(r).filter((x) => !setup.slice(-2).includes(x));
+  assert.deepEqual(rest.map((x) => [x.verdict, x.text]), cli.map((x) => [x.verdict, x.text]));
   const c = countOf(r);
-  assert.equal(c.live.made, cli.filter((x) => ["ok", "warn", "fail"].includes(x.verdict)).length);
+  assert.equal(c.live.made, cli.filter((x) => ["ok", "warn", "fail"].includes(x.verdict)).length + 1);
   assert.equal(c.live.passed, 49);
   assert.deepEqual([c.archive.made, c.skipped.length], [0, 0]);
-  assert.equal(verdictOf(r).head, "49 checks against the Stellar testnet, just now: 49 passed.");
-  assert.equal(verdictOf(r).tone, "ok");
-  assert.deepEqual(verdictOf(r).more, []);
+  assert.equal(verdictOf(r).head, "50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed.");
   assert.equal(last, r.answers);
   assert.ok(r.live && r.ledger > snapshot.ledger);
+});
+
+// ---------------------------------------------------------------- who can still replace the registry's key
+
+const ISSUER = "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5";
+const ask = (fn: string, ...args: ScVal[]) => invokeEnvelope(snapshot.registry, fn, args);
+const answer = (v: ScVal) => ({ latestLedger: 1, results: [{ xdr: encodeScVal(v) }] });
+/** The testnet with these roles in the registry instead of the recorded ones. */
+const roles = (admin: string | null, managers: string[]): Rpc => {
+  const told = new Map<string, unknown>([
+    [ask("get_admin"), answer(admin ? { t: "address", v: admin } : { t: "void" })],
+    [ask("get_role_member_count", sym("manager")), answer(u32(managers.length))],
+    ...managers.map((m, i) => [ask("get_role_member", sym("manager"), u32(i)), answer({ t: "address", v: m })] as [string, unknown]),
+  ]);
+  return async (method, params) => told.get(String(params?.transaction)) ?? network(method, params);
+};
+const roleLines = (r: CheckReport) => items(r).filter((x) => /replace (the registry's|this) key/.test(x.text)).map((x) => `${x.verdict} ${x.from}`);
+
+test("while the account that set the registry up keeps its roles, the check is a warning in the count, said in plain words", async () => {
+  const r = await run(roles(ISSUER, [ISSUER, record!.contract]));
+  assert.deepEqual(roleLines(r), ["warn live"]);
+  const v = verdictOf(r);
+  assert.equal(v.head, "50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed.");
+  assert.equal(v.tone, "ok");
+  assert.deepEqual(v.more, ["The warning: the registry's admin, outside the quorum, can still replace the key for future transfers. Transfers already made stay under the guardians' key."]);
+  assert.match(countOf(r).live.warned[0]!.text, new RegExp(ISSUER));
+});
+
+test("once the admin renounced and no account is a manager, the same check is ok with nothing else changed", async () => {
+  const r = await run(roles(null, [record!.contract]));
+  assert.deepEqual(roleLines(r), ["ok live"]);
+  assert.equal(verdictOf(r).head, "50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed.");
+  assert.deepEqual(verdictOf(r).more, []);
+  // Renouncing the admin alone is not enough: a manager still writes the key.
+  const half = verdictOf(await run(roles(null, [ISSUER, record!.contract])));
+  assert.match(half.head, /49 ok, 1 warning, 0 failed/);
+  assert.match(half.more[0]!, /: a manager of the registry, outside the quorum, can still replace/);
+});
+
+test("roles that cannot be read are a check not made, never a clean count", async () => {
+  const r = await run(async (m, p) => {
+    if (p?.transaction === ask("get_admin")) throw new RpcError("simulateTransaction: the RPC answered HTTP 503", 503, true);
+    return network(m, p);
+  });
+  assert.deepEqual([countOf(r).live.made, countOf(r).skipped.length], [49, 1]);
+  assert.match(countOf(r).skipped[0]!.text, /who can replace the registry's key was NOT checked: .*HTTP 503/);
+  assert.equal(verdictOf(r).tone, "warn");
 });
 
 test("the live transfer is the archived one, field by field, and is read without the archive", async () => {
@@ -67,7 +118,7 @@ test("the live transfer is the archived one, field by field, and is read without
   assert.deepEqual([c.live.passed, c.archive.made, c.skipped.length], [49, 0, 0]);
   // With no archive the scan of events starts at the RPC's first ledger, which the recording does not have.
   const start = snapshot.events[0]!.ledger;
-  const none = countOf(await run((m, p) => network(m, m === "getEvents" && p?.startLedger === 6_354_873 ? { ...p, startLedger: start } : p), { archived: null }));
+  const none = countOf(await run((m, p) => network(m, m === "getEvents" && p?.startLedger === 6_356_163 ? { ...p, startLedger: start } : p), { archived: null }));
   assert.deepEqual([none.live.passed, none.skipped.length], [49, 0], "no archive at all: the testnet alone answers every check");
 });
 
@@ -84,8 +135,8 @@ test("once the RPC forgets the transfer, only the checks that need it are the ar
   assert.deepEqual(kept.map((x) => x.text.replace(/^event \S+ /, "")), ["the scope's R_e is the transfer's R_e on chain", "the scope's R_e is the transfer's R_e on chain"]);
   assert.deepEqual([c.live.passed, c.archive.passed, c.skipped.length], [47, 2, 0]);
   const v = verdictOf(r);
-  assert.equal(v.head, "47 checks against the Stellar testnet, just now: 47 passed.");
-  assert.match(v.more.join(" "), /2 more checks needed a transfer older than the RPC's 7 days, taken from the archive kept in the repository: 2 passed/);
+  assert.equal(v.head, "48 checks against the Stellar testnet, just now: 47 ok, 1 warning, 0 failed.");
+  assert.match(v.more.join(" "), /2 more checks needed a transfer older than the RPC's 7 days, taken from the archive kept in the repository: 2 ok, 0 warnings, 0 failed/);
   // Links survive the RPC's window: they are the archived events'.
   assert.equal(items(r).filter((x) => x.tx).length, items(await run(network)).filter((x) => x.tx).length);
 });
@@ -102,7 +153,7 @@ test("a transfer neither the RPC nor the archive has is skipped by name, never c
   bare.snapshot!.transfers = [];
   const r = await run(later, { archived: bare });
   const c = countOf(r);
-  assert.deepEqual([c.live.made, c.live.passed, c.archive.made, c.skipped.length], [47, 47, 0, 2]);
+  assert.deepEqual([c.live.made, c.live.passed, c.archive.made, c.skipped.length], [48, 47, 0, 2]);
   const v = verdictOf(r);
   assert.equal(v.tone, "warn");
   assert.match(v.more.join(" "), /2 checks could not be made, so this run is not complete/);
@@ -134,7 +185,7 @@ test("a fact of the chain that does not check is a failure in the headline, not 
   const r = await run(otherKey);
   const v = verdictOf(r);
   assert.equal(v.tone, "bad");
-  assert.equal(v.head, "49 checks against the Stellar testnet, just now: 48 passed, 1 failed.");
+  assert.equal(v.head, "50 checks against the Stellar testnet, just now: 48 ok, 1 warning, 1 failed.");
   assert.match(countOf(r).live.failed[0]!.text, /is NOT the group key/);
 });
 
@@ -168,13 +219,13 @@ const recorded = () => recordedCheck(record, PAGE_PINS);
 
 test("before it is pressed the control claims no result; after, the count, the time and every line are there", async () => {
   const body = mounted({ run: (on) => run(network, { onAnswer: on }), recorded });
-  assert.doesNotMatch(body.textContent, /passed/);
+  assert.doesNotMatch(body.textContent, /\d+ ok/);
   await press(body);
-  assert.match(body.textContent, /49 checks against the Stellar testnet, just now: 49 passed\./);
-  assert.match(body.textContent, /All 49 read live/);
+  assert.match(body.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
+  assert.match(body.textContent, /All 50 read live/);
   assert.match(body.textContent, /ledger \d+/);
   assert.equal(body.byClass("check").length, items(await run(network)).length);
-  assert.equal(body.byClass("src-live").length, 49);
+  assert.equal(body.byClass("src-live").length, 50);
   assert.equal(body.byClass("src-archive").length, 0);
   assert.match(body.all().find((e) => e.tagName === "button")!.textContent, /Check again/);
 });
@@ -199,13 +250,13 @@ test("with no network the control says so and shows the recorded result with its
   await press(body);
   assert.match(body.textContent, /could not be read just now.*Failed to fetch.*Nothing was checked against the network/);
   assert.match(body.textContent, new RegExp(`recorded on 2026-12-24 at ledger ${snapshot.ledger} and is kept in the repository`));
-  assert.match(body.textContent, /49 checks, 49 passed/);
+  assert.match(body.textContent, /49 checks, 49 ok, 0 warnings, 0 failed\./);
   assert.doesNotMatch(body.textContent, /just now: /);
   assert.equal(body.byClass("src-live").length, 0);
   const none = mounted({ run: () => run(down), recorded: () => null });
   await press(none);
   assert.match(none.textContent, /no recorded result/i);
-  assert.doesNotMatch(none.textContent, /passed/);
+  assert.doesNotMatch(none.textContent, /\d+ ok/);
 });
 
 test("the transfer used here is the one both reference warrants name", () => {
