@@ -117,9 +117,10 @@ test("opened from disk with no network, the archive alone fills the page and the
   const sealedCase = doc.getElementById("w-CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2-3")!;
   assert.doesNotMatch(sealedCase.textContent, /tipoff-3/);
   assert.match(text, /Rechecked here/);
+  // The record of the three machines keeps the address GitHub gave the run before the repository was renamed; it redirects.
   for (const a of doc.body.all().filter((e) => e.tagName === "a")) {
     const href = a.getAttribute("href")!;
-    assert.match(href, /^(#|https:\/\/stellar\.expert\/explorer\/testnet\/|https:\/\/github\.com\/otavioturatti\/warrant\/)/, href);
+    assert.match(href, /^(#|https:\/\/stellar\.expert\/explorer\/testnet\/|https:\/\/github\.com\/otavioturatti\/(countersign\/|warrant\/actions\/runs\/52151938910))/, href);
   }
 });
 
@@ -269,7 +270,7 @@ test("the page loads only the archive and the bundle next to it: no CDN, no web 
   assert.doesNotMatch(html, /<link\b[^>]*rel="(stylesheet|preload|preconnect|icon)"/);
   assert.doesNotMatch(html, /@import|@font-face|url\(/);
   assert.doesNotMatch(html, /\bsrc="https?:/);
-  for (const m of html.matchAll(/href="([^"]+)"/g)) assert.match(m[1]!, /^(#|https:\/\/github\.com\/otavioturatti\/warrant)/, m[1]);
+  for (const m of html.matchAll(/href="([^"]+)"/g)) assert.match(m[1]!, /^(#|https:\/\/github\.com\/otavioturatti\/countersign)/, m[1]);
 });
 
 test("the page's code reaches only the testnet RPC, and links only to stellar.expert and the repository", () => {
@@ -307,7 +308,7 @@ test("every transaction a demonstration lists was recorded by its run, and every
   for (const r of RUNS) {
     for (const t of r.recordedTxs) assert.ok(recorded.includes(t.hash), `${r.name}: ${t.hash} is not recorded in the repository`);
     for (const e of r.evidence) {
-      const [path, anchor] = e.href.replace("https://github.com/otavioturatti/warrant/blob/main/", "").split("#");
+      const [path, anchor] = e.href.replace("https://github.com/otavioturatti/countersign/blob/main/", "").split("#");
       assert.ok(existsSync(join(REPO_ROOT, path!)), e.href);
       if (path === "docs/EVIDENCE.md") assert.ok(anchor && anchors.has(anchor), `${r.name}: no section #${anchor} in docs/EVIDENCE.md`);
     }

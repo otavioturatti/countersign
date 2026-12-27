@@ -47,7 +47,7 @@ export function buildOptions(root = REPO_ROOT): BuildOptions {
     },
     inject: [shim("buffer.ts")],
     plugins: [recordsPlugin],
-    banner: { js: "/* Warrant transparency page: built by npm run site:build from site/src (MIT). Third-party code keeps its license comments. */" },
+    banner: { js: "/* Countersign transparency page: built by npm run site:build from site/src (MIT). Third-party code keeps its license comments. */" },
   };
 }
 

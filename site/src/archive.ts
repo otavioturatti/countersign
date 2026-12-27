@@ -1,5 +1,5 @@
 /**
- * The data behind the transparency page: one record per Warrant instance,
+ * The data behind the transparency page: one record per Countersign instance,
  * read from the testnet (live, in the browser) or kept in the repository
  * (site/data/archive.js, written by npm run site:snapshot) because the
  * public RPC keeps events for about 7 days only.
@@ -107,7 +107,7 @@ export function eventsOf(r: InstanceRecord): EventJson[] {
 
 export function parseArchive(value: unknown): Archive {
   const a = value as Archive;
-  if (!a || typeof a !== "object" || a.kind !== ARCHIVE_KIND) throw new Error("not a Warrant transparency archive");
+  if (!a || typeof a !== "object" || a.kind !== ARCHIVE_KIND) throw new Error("not a Countersign transparency archive");
   if (a.version !== ARCHIVE_VERSION) throw new Error(`archive version ${String(a.version)}, expected ${ARCHIVE_VERSION}`);
   if (a.network !== "testnet") throw new Error("not a testnet archive");
   if (!a.records || typeof a.records !== "object" || !a.reference) throw new Error("archive without records");

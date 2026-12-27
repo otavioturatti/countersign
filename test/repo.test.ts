@@ -351,11 +351,11 @@ test("ci_runs_every_check", () => {
  * says that without a terminal approve, extend and reshare act only with `--confirm <code>`, and to run the line
  * the command prints (packages/guardian/test/cli.test.ts checks that line).
  */
-const GUIDE_REPO = "https://github.com/otavioturatti/warrant.git";
+const GUIDE_REPO = "https://github.com/otavioturatti/countersign.git";
 const GUIDE_COMMANDS = [
   `git clone ${GUIDE_REPO}`,
-  "cd warrant",
-  "cd ~/warrant",
+  "cd countersign",
+  "cd ~/countersign",
   "git pull",
   "npm ci",
   "npm run guardian -- init --label",

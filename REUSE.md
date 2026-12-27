@@ -1,7 +1,7 @@
 # Reuse statement
 
 What in this repository was written by us, what was reused, under which
-license, and where it came from. Warrant itself is MIT (see `LICENSE`).
+license, and where it came from. Countersign itself is MIT (see `LICENSE`).
 
 ## Written for this project during the event
 
@@ -68,7 +68,7 @@ SDK's `auditTransfer`.
   ISC, BSD-3-Clause, 0BSD, MIT AND Zlib and MIT AND BSD-3-Clause, as recorded
   in the lockfile.
 - **Rust** (`contracts/*/Cargo.lock`): `soroban-sdk` 30.0.0 (Apache-2.0) for
-  the Warrant contract; `soroban-sdk` 28.0.0 (Apache-2.0) and OpenZeppelin
+  the Countersign contract; `soroban-sdk` 28.0.0 (Apache-2.0) and OpenZeppelin
   `stellar-contract-utils` 0.8.0 (MIT) for the cost bench; `serde_json`, `hex`,
   `num-bigint`, `sha2` and `proptest` for tests only (MIT OR Apache-2.0);
   arkworks (`ark-grumpkin`, `ark-ec`, `ark-ff` 0.6, MIT OR Apache-2.0) only in

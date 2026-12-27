@@ -1,4 +1,4 @@
-# What Warrant costs
+# What Countersign costs
 
 Measured on 2026-12-20 (UTC) on the Stellar testnet, and estimated the same day
 for the mainnet, read-only. The current build is the one pinned as
@@ -33,7 +33,7 @@ builds measured on other days stay in their evidence files. 1 XLM is
   signed or sent on the mainnet. Its output, with every transaction, is
   [contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
 
-Fees on Stellar are not fixed prices: most of a Warrant fee is rent, and the
+Fees on Stellar are not fixed prices: most of a Countersign fee is rent, and the
 rent rate follows the size of each network's state (next sections). So this
 page gives ranges, not exact numbers. The testnet's rate was 7,727 stroops
 per KB at 16:44 UTC on Dec 20, against 4,125 to 4,142 on the morning of Dec 16, and the
@@ -42,23 +42,25 @@ difference between a figure of Dec 16 and one of Dec 20 comes from those two.
 
 ## Summary
 
-Testnet: the low end is the lowest fee a run paid; the high end is the
+Testnet, for the runs of Dec 16 and 20: the low end is the lowest fee a run paid; the high end is the
 highest a run paid or would pay for the same changes at the testnet's rent
 rate of 16:44 UTC on Dec 20. Mainnet: the range of the recomputation (see "How the
 mainnet figures are made").
 
 | What | Who pays | Testnet, XLM | Mainnet, XLM | How often |
 |---|---|---|---|---|
-| Upload the Warrant wasm | anyone | 20.74 to 49.78 | about 110.4 (the upload must offer 126.96) | once per network, shared by every issuer |
+| Upload the Countersign wasm | anyone | 20.74 to 49.78 | about 110.4 (the upload must offer 126.96) | once per network, shared by every issuer |
 | Adopt: deploy an instance from a live wasm, then `grant_role` (v0.8.0 registry) or `bind_auditor` (#983 registry) | issuer | 0.72 to 1.23 | 0.32 to 0.35 | once |
 | Create the key: the nine DKG transactions (on Dec 22, 2026 one of them alone paid 707.25 XLM of rent on the testnet: end of this page) | guardians | 1.04 to 4.00 | 0.45 to 0.85 | once per key |
 | Proof of possession of the key (#983 registry only): two commitments, two responses | the two signing guardians | 0.61 to 1.02 | 0.23 to 0.33 | once per key |
 | Register an authority: its key with a proof of possession, endorsed by two guardians | authority, guardians | 0.46 to 0.90 | 0.11 to 0.12 | once per authority |
 | One honest warrant of one transfer: open, two approvals, two deliveries, scope revealed, two publications | authority, guardians | 4.12 to 7.80 | 1.85 to 1.98 | per warrant |
+| The same, from Dec 23 to 27, after the testnet's rent fell (next section) | authority, guardians | 1.02 to 1.11 | 1.88 to 1.98 | per warrant |
+| The same with eight transfers, the most a warrant names (Dec 27) | authority, guardians | 3.25 | 3.93 to 4.02 | per warrant |
 | Move the notice date: the authority's request and two votes | authority, guardians | 0.87 | 0.16 to 0.18 | per extension |
 | `challenge_item`: the contract recomputes one published proof | anyone | 0.008 | 0.008 | per challenge |
 | Keep an instance alive 30 more days | anyone | 0.22 to 0.40 | 0.05 | every 30 days without calls |
-| Keep the Warrant wasm alive 30 more days | anyone | 89.03 to 166.32 | about 27.6 | every 30 days, shared by every instance of that wasm |
+| Keep the Countersign wasm alive 30 more days | anyone | 89.03 to 166.32 | about 27.6 | every 30 days, shared by every instance of that wasm |
 
 The two 30-day rows on the testnet were measured on the wasm of
 `warrant-phase4`; for the current wasm, 30 more days at the rate of 16:44 UTC
@@ -84,7 +86,7 @@ Who pays, in more detail:
   its wasm to 30 days when they have fewer than 15 days left, so whoever sends
   that write pays for the days it adds.
 - **Users of the token** pay what they paid before: registering, depositing
-  and transferring do not change with Warrant (last section).
+  and transferring do not change with Countersign (last section).
 
 To the stroop, on `warrant-dec20`: 47.8382931 XLM for the upload,
 158.1083275 for the first instance right after it, 1.1028151 for adoption,
@@ -94,11 +96,35 @@ one honest warrant, 0.8699772 for an extension and 0.0078111 for
 0.2160146 for 30 more days of the instance and 89.0262706 for 30 more days
 of the wasm.
 
+## What a warrant cost on the testnet from Dec 23 to 27
+
+By Dec 23 the testnet's rent rate had fallen, after a peak on Dec 22 (end of this page): from about 7,700 stroops
+per KB in the demo of Dec 20 to between 1,000 and 1,139 in the transactions below, where 1,000 is the floor. So the same eight transactions (`open_warrant`, two `approve`, two
+`deliver`, `reveal_scope`, two `publish_delivery`) cost about a seventh of that demo's 7.79 XLM, on the same build. Each figure is the sum of the `fee_charged` of those eight transactions, read from Horizon on Dec 27; their
+hashes are in the section of [EVIDENCE.md](EVIDENCE.md) given in the table.
+
+| Warrant | Transfers | Testnet, XLM | The same changes priced for the mainnet, XLM |
+|---|---|---|---|
+| Reference instance, warrant 1, Dec 23 (section 19) | 1 | 1.1140 | 1.88 to 1.98 |
+| Reference instance, warrant 2, Dec 23 (section 22) | 1 | 1.0202 | 1.88 to 1.98 |
+| Two-key authority and an organisation's seat, Dec 27 (section 23) | 1 | 1.0202 | 1.88 to 1.98 |
+| Request by account and period, part 2, Dec 27 (section 25) | 1 | 1.0797 | 1.88 to 1.98 |
+| Three machines, Dec 27 (section 26) | 1 | 1.0813 | 1.88 to 1.98 |
+| Request by account and period, part 1, Dec 27 (section 25) | 8 | 3.2496 | 3.93 to 4.02 |
+
+The last column uses the method of `npm run costs` with the mainnet settings of Dec 27 (rent rate 1,000, the floor),
+and the rent of all 48 transactions was reproduced to the stroop. This was a single run on Dec 27; its output is not among the
+files of `npm run costs`, whose estimate of Dec 20, 1.85 to 1.98, it agrees with.
+
+**Why the mainnet estimate is higher than these testnet fees**, when both networks are at or near the floor: a new
+working entry (the sealed scope, a sealed delivery) pays for at least 120 days on the mainnet and for 30 on the
+testnet. The figure to plan with is the mainnet's. Nobody has paid it: nothing of ours ran there.
+
 ## Why 30 days of wasm cost more than its upload on the testnet, and less on the mainnet
 
 Rent is size times rate times ledgers. For the size, the host bills a code
 entry as its XDR bytes plus the memory of the parsed module, and charges a
-third of the rent of a data entry of that size: the Warrant code entry of
+third of the rent of a data entry of that size: the Countersign code entry of
 `warrant-dec20` is billed as 1,986,646 bytes, the one of `warrant-phase4` as
 1,549,773, figures `npm run costs` solves from each testnet upload and
 checks on the other transactions that touch that entry.
@@ -164,7 +190,7 @@ rate and by what each build writes, which this page does not separate.
 - **`grant_role`: simulated, and a cross-check.** On Remura's mainnet
   registry it simulates at 0.0667 XLM; the recomputation of the testnet
   `grant_role` of the recorded demo with mainnet settings gives 0.0577.
-- **Everything else: recomputed.** The Warrant wasm is not on the mainnet, so
+- **Everything else: recomputed.** The Countersign wasm is not on the mainnet, so
   a deploy or a call cannot be simulated there. `npm run costs` takes each
   testnet transaction, keeps its non-refundable fee and events fee (the same
   per-unit fees on both networks, so the same amounts) and reprices its rent
@@ -182,9 +208,9 @@ rate and by what each build writes, which this page does not separate.
 - **Not included:** surge pricing (the inclusion fee is 100 stroops per
   transaction when the network is not congested), and the price of XLM.
 
-## Every Warrant transaction of the recorded demo
+## Every Countersign transaction of the recorded demo
 
-The `npm run demo -- --full` run of 16:09 UTC on Dec 20 (Warrant contract
+The `npm run demo -- --full` run of 16:09 UTC on Dec 20 (Countersign contract
 `CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF`, v0.8.0 registry, build `warrant-dec20`).
 A test (`packages/tools/test/costs.test.ts`) fails if a testnet figure here
 is not that transaction's fee, rounded, or if the total is not their sum.
@@ -193,8 +219,8 @@ is not that transaction's fee, rounded, or if the total is not their sum.
 
 | Step | Signed by | Testnet, XLM | Mainnet, XLM | Transaction |
 |---|---|---|---|---|
-| Deploy the Warrant contract (no admin; 3 guardians, 2 needed) | issuer | 1.0763 | 0.2922 | [1c629217](https://stellar.expert/explorer/testnet/tx/1c629217640192ef8da57b580f0a74492590f5e8e2536bede4deee56cd37ae01) |
-| `grant_role`: the Warrant contract becomes a manager of the registry | issuer | 0.0265 | 0.0577 | [d4382bba](https://stellar.expert/explorer/testnet/tx/d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7) |
+| Deploy the Countersign contract (no admin; 3 guardians, 2 needed) | issuer | 1.0763 | 0.2922 | [1c629217](https://stellar.expert/explorer/testnet/tx/1c629217640192ef8da57b580f0a74492590f5e8e2536bede4deee56cd37ae01) |
+| `grant_role`: the Countersign contract becomes a manager of the registry | issuer | 0.0265 | 0.0577 | [d4382bba](https://stellar.expert/explorer/testnet/tx/d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7) |
 
 The wasm was already on the testnet. With the #983 registry, `bind_auditor`
 takes the place of `grant_role`; see
@@ -244,7 +270,7 @@ two `approve`, the two `deliver`, `reveal_scope` and twice the one-item
 
 ## Where the money goes on the testnet
 
-Between 96.7% and 99.9% of each Warrant fee of the recorded demo is rent, not
+Between 96.7% and 99.9% of each Countersign fee of the recorded demo is rent, not
 computation (`challenge_item`, which writes nothing on a valid proof, is all
 computation: 250.6M instructions). The trail (warrants, deliveries once published,
 publications, violations) is extended to the network's maximum lifetime when
@@ -256,9 +282,9 @@ data lives at least 2,073,600 ledgers from the start. Every transaction's
 split into non-refundable fee, events and rent is in
 [costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
 
-## For comparison: what the issuer and its users already pay without Warrant
+## For comparison: what the issuer and its users already pay without Countersign
 
-Testnet only, from the same recorded demo; these are not Warrant
+Testnet only, from the same recorded demo; these are not Countersign
 transactions and `npm run costs` does not reprice them.
 
 | Step | Signed by | Testnet, XLM | Transaction |
@@ -273,7 +299,7 @@ transactions and `npm run costs` does not reprice them.
 | A confidential transfer (Alice to Bob) | user | 0.0103 | [07470316](https://stellar.expert/explorer/testnet/tx/07470316cf2d37303432795068f1bd716d9cf1d6b60247e6e4670dc02ed36beb) |
 | A confidential transfer (Carol to Bob, under the compliance desk's auditor id) | user | 0.1503 | [38b647d7](https://stellar.expert/explorer/testnet/tx/38b647d70acbd7f5913af862d7e98d2468198b8860b4e79fef65d91a0b0dad92) |
 
-Adopting Warrant changes none of these: users register, deposit and transfer
+Adopting Countersign changes none of these: users register, deposit and transfer
 exactly as before, at the same cost.
 
 ## Keeping contracts alive

@@ -1,15 +1,26 @@
 # Testnet evidence, run by run
 
-The README shows the current state of Warrant. This page keeps every recorded
+The README shows the current state of Countersign. This page keeps every recorded
 testnet run, oldest first, with a stellar.expert link for each transaction. A
 repository test (`npm run test:repo`) checks that every transaction hash and
 contract address cited here was written down by a run, in `gate/`,
 `contracts/warrant/evidence/`, `fixtures/demo/`, `reference/joint-testnet.json`
 or `reference/machines-testnet.json`.
 
+The runs a reader is most often sent to, and what each does not prove:
+
+| Run | What it shows | What it does not |
+|---|---|---|
+| The reference instance, Dec 22 and 23 (sections 18, 19, 21, 22) | Three people made a key on their own computers, opened a transfer twice, and passed a seat to another person with the same key | That the three are independent: the author chose them and two are friends. The author's account is still the registry's admin ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin") |
+| The full demo, Dec 20 (section 17) | The whole cycle, with a guardian that cheats and is suspended | Separate operators: one machine |
+| 18 attacks, Dec 27 (section 24) | The contract refused each one, as a real transaction | That no other attack works |
+| A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
+| A request by account and period, Dec 27 (section 25) | Nothing left out and nothing extra, checked by the guardians and by anyone | Enforcement by the contract, which does not know the request |
+| Three machines, Dec 27 (section 26) | Three operating systems each made and held one share | Three independent people: one script, one company |
+
 Two words used below:
 
-- **Pinned build.** Each Warrant contract build we deployed is recorded in
+- **Pinned build.** Each Countersign contract build we deployed is recorded in
   [deployments/warrant-wasm.json](../deployments/warrant-wasm.json) under a
   name, with the SHA-256 of its wasm and the commit it was built from, and CI
   rebuilds it from that commit. `warrant-phase2` to `warrant-phase4`,
@@ -39,7 +50,7 @@ Sections 15 and 18 are the key ceremonies of the reference instance, on
 people, each on their own computer; section 19 is the first warrant on that
 instance, approved and delivered by two of them from their own computers.
 
-One mainnet read is not about Warrant: the source of what the README says of
+One mainnet read is not about Countersign: the source of what the README says of
 Mandacaru, the author's earlier project, in "Prior work and pre-existing
 code". `npm run prior-work-prize` reads GrantFox's escrow for the
 Zero-Knowledge & Privacy track of the Latam Caatinga Bounties and the
@@ -64,7 +75,7 @@ Every transaction of these runs, with instruction counts, is listed in
 | The confidential-token SDK (`brozorec/stellar-confidential-token-sdk`, a personal repository marked not audited, vendored with its source unchanged) sends a confidential transfer from Node 22 | [807172ff...](https://stellar.expert/explorer/testnet/tx/807172ffc7bf755e09c43a9dfa398e5f71ddc06ba5cee1bb44deac2822996689) |
 | A 2-of-3 DKG key written into the unmodified registry by a plain `manager`, and a transfer the SDK encrypted to it, opened by every pair of guardians exactly as `auditTransfer` opens it with the whole key | [4588c259...](https://stellar.expert/explorer/testnet/tx/4588c259098ae0f084147d092f4fb3ba0592d5da0f94d912d7eae186c281def0), [c59f4d0a...](https://stellar.expert/explorer/testnet/tx/c59f4d0a38052b5ba6979608ec4ae25c9d5d21bde565aa2cc0228efc35142e74); tests in `packages/core/test/testnet-vectors.test.ts` |
 | Mixed mode: a standing compliance key for an institutional account and the quorum for a retail account, in the same token; each reads only its side | [74d0e4ae...](https://stellar.expert/explorer/testnet/tx/74d0e4aecb9af0ffe3360536191889bebaacb8977de19aac962473426cb3d059) |
-| The full Warrant contract, `CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF`: DKG with every proof of knowledge checked on chain | [b099a806...](https://stellar.expert/explorer/testnet/tx/b099a8061fbbb5356f8b7163fba5b12e8a84235df99436f70a6075d021093077), [3d46d0db...](https://stellar.expert/explorer/testnet/tx/3d46d0db29b9dd1b7524e7c066251cbfa27226de7abf6939fffebfae023dd735), [30d2126e...](https://stellar.expert/explorer/testnet/tx/30d2126eef853154bfd4672ea0fb49e9a7b8e2d84dedea99f37b7670f3017240) |
+| The full Countersign contract, `CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF`: DKG with every proof of knowledge checked on chain | [b099a806...](https://stellar.expert/explorer/testnet/tx/b099a8061fbbb5356f8b7163fba5b12e8a84235df99436f70a6075d021093077), [3d46d0db...](https://stellar.expert/explorer/testnet/tx/3d46d0db29b9dd1b7524e7c066251cbfa27226de7abf6939fffebfae023dd735), [30d2126e...](https://stellar.expert/explorer/testnet/tx/30d2126eef853154bfd4672ea0fb49e9a7b8e2d84dedea99f37b7670f3017240) |
 | The third confirmation computes `K` on chain and writes it into the registry | [6e3f87f9...](https://stellar.expert/explorer/testnet/tx/6e3f87f9c117359587e18b8587a60cff57c967811a64259769f008de6a6ef766) |
 | A real confidential transfer under the quorum key | [88208ee2...](https://stellar.expert/explorer/testnet/tx/88208ee2795276fa8c33514e1cff47c041e4cae9316cf0dd67f9e9e1aa945801) |
 | An authority registers its key with a proof of possession checked on chain | [b55039b4...](https://stellar.expert/explorer/testnet/tx/b55039b43c15392026524d7c4a0bce078d055467c539991222cef51a1ab2d648) |
@@ -127,7 +138,7 @@ guardians no longer counted, and checks of X25519 keys. `npm run demo:pop` ran
 it against the auditor registry built from our fix for OpenZeppelin #983
 ([wasm/oz-983](../wasm/oz-983/README.md), patches in
 [upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)), on a
-fresh Warrant instance in `Bound` mode,
+fresh Countersign instance in `Bound` mode,
 `CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT` (every hash,
 instruction count and fee in
 [contracts/warrant/evidence/testnet-pop.json](../contracts/warrant/evidence/testnet-pop.json);
@@ -136,7 +147,7 @@ the same run on `warrant-phase3` is kept in
 
 | What | Evidence |
 |---|---|
-| The registry's manager binds auditor id 0 to the Warrant contract once (`bind_auditor`); from then on only that contract can register or rotate the key, and only with a proof | [d1b3f9c7...](https://stellar.expert/explorer/testnet/tx/d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c) |
+| The registry's manager binds auditor id 0 to the Countersign contract once (`bind_auditor`); from then on only that contract can register or rotate the key, and only with a proof | [d1b3f9c7...](https://stellar.expert/explorer/testnet/tx/d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c) |
 | In a threshold Schnorr session (two rounds, FROST style, the contract as message board), guardian 2 sends a wrong partial response on purpose: refused, guardian 2 blamed, a new session opens without it | [8eb36d31...](https://stellar.expert/explorer/testnet/tx/8eb36d3151923154b5d635e1717f4c2a148161331ebc1edaddca31c9a873f82b) |
 | Guardians 1 and 3 finish: the contract checks the last partial and the aggregate, then calls the registry's `register_key` with the proof (269.8M instructions); `get_key(0)` returns the group key, which the protocol never assembled | [0d944cd0...](https://stellar.expert/explorer/testnet/tx/0d944cd0bc86db807e57397253af2e716ac6e288508cf540ee591ba521c599f4) |
 | The registry's manager tries `rotate_key` on id 0 with a valid proof for a key of its own: the transaction fails on chain (`invokeHostFunctionTrapped`; the recorded evidence keeps only that result) | [f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73) |
@@ -157,7 +168,7 @@ printed is kept in
 
 | What | Evidence |
 |---|---|
-| The issuer deploys the Warrant contract (no admin; three guardians, two needed) | [fe30b87c...](https://stellar.expert/explorer/testnet/tx/fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54) |
+| The issuer deploys the Countersign contract (no admin; three guardians, two needed) | [fe30b87c...](https://stellar.expert/explorer/testnet/tx/fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54) |
 | Adoption during the key ceremony: one `grant_role` from the issuer, then the third DKG confirmation writes the group key into the unmodified registry (`rotate_key` of auditor id 0) | [62ecb027...](https://stellar.expert/explorer/testnet/tx/62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c), [5fc4f976...](https://stellar.expert/explorer/testnet/tx/5fc4f976e1c5bb43f37b819d8ceaa985cb475f0357fb54a78c9bdfa6c8fa5883) |
 | A real confidential transfer of the token (25 XLM) under the quorum key | [4d5e71eb...](https://stellar.expert/explorer/testnet/tx/4d5e71ebb2819512c9d5db99eb5d90dff255334e7c356e0862b964fd5fc1b053) |
 | A warrant for that transfer; guardians 1 and 2 approve and deliver (guardian 2 adds, on purpose, a partial of transfer 2 under transfer 1's label); the authority opens transfer 1, equal to the sender's wallet and to `C_transfer` | open [2c92bcf8...](https://stellar.expert/explorer/testnet/tx/2c92bcf842aaf7c6b6c909e341e51d378fc8e3703cb4edb15559759567c491df); deliver [cf737c55...](https://stellar.expert/explorer/testnet/tx/cf737c558852b975bc9cb9051f06e7018b6e8856667595f28c94b1950165f5fc), [8e0be229...](https://stellar.expert/explorer/testnet/tx/8e0be229c25a47948629227bbaf3e59589a509fbaea7be5ab8f9e45fff6dae29) |
@@ -702,7 +713,7 @@ each instance.
 The first redistribution between different people on different computers. On
 the reference instance of sections 18 and 19 (contract
 `CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX`), guardian 1,
-otavioturatti (the author of Warrant), left, and Sec.Esp, a person from outside
+otavioturatti (the author of Countersign), left, and Sec.Esp, a person from outside
 the project whom the author invited, took the seat. Guardians 2 (kristen) and 3 (Arthur)
 stayed. The three ran `npm run guardian` on their own computers; the author's
 account sent no transaction. The cards had been published first, in
@@ -731,10 +742,10 @@ gives the same 34 with no network.
 The three guardians then proved their seats the same evening: each signed, with
 the guardian account (`npm run guardian -- prove <github-user>`, SEP-53), a
 text naming a GitHub account, and posted it from that account in
-[issue 1](https://github.com/otavioturatti/warrant/issues/1): guardian 1 as
-[Tiagueira-fr](https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011567244),
-guardian 2 as [pavarinekristen](https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011681913),
-guardian 3 as [arthurr-arauj](https://github.com/otavioturatti/warrant/issues/1#issuecomment-8011396983).
+[issue 1](https://github.com/otavioturatti/countersign/issues/1): guardian 1 as
+[Tiagueira-fr](https://github.com/otavioturatti/countersign/issues/1#issuecomment-8011567244),
+guardian 2 as [pavarinekristen](https://github.com/otavioturatti/countersign/issues/1#issuecomment-8011681913),
+guardian 3 as [arthurr-arauj](https://github.com/otavioturatti/countersign/issues/1#issuecomment-8011396983).
 `npm run guardian-proofs` checks [reference/guardian-proofs.json](../reference/guardian-proofs.json):
 the seat on the instance, the signature and who posted it, 9 checks, all ok.
 The author's own proof, posted in the same issue before the swap, names the seat the author
@@ -789,7 +800,7 @@ signed in separate processes; it is described after this one.
 |---|---|
 | The authority's account needs two keys, the requester's and the court's | [8697d484...](https://stellar.expert/explorer/testnet/tx/8697d4840be03a259511dbc31164f6e09e90312dfcf8df20b5292c0274b05861) |
 | The organisation's account: three officers, any two must sign, its own key signs nothing | [b9d016e6...](https://stellar.expert/explorer/testnet/tx/b9d016e6cf4e1843a13073308c68b8f48d391f81d4ae2f4496098cdb78391847) |
-| Warrant deployed, with the organisation as guardian 3 | [67e22a1d...](https://stellar.expert/explorer/testnet/tx/67e22a1dd971710f13e63da9e44f8e558582a0077503dc1ee895570d0764c38e) |
+| Countersign deployed, with the organisation as guardian 3 | [67e22a1d...](https://stellar.expert/explorer/testnet/tx/67e22a1dd971710f13e63da9e44f8e558582a0077503dc1ee895570d0764c38e) |
 | Key ceremony: what guardian 3 sent, each signed by officers 1 and 2 | [bad3e385...](https://stellar.expert/explorer/testnet/tx/bad3e385577be0599d9d105b20cbecf628a4528b6f30bfab2efb2749abb3657e), [05f79c57...](https://stellar.expert/explorer/testnet/tx/05f79c57fc60728410df3b03b6a281c5c96c1108485ed1672016c95cb800730f), [867ae102...](https://stellar.expert/explorer/testnet/tx/867ae102c24ded5b6bc4f4b034bb595cc2e6761dd6e162feea21cbc896993dfd) |
 | A confidential transfer of 25 XLM | [0d80380d...](https://stellar.expert/explorer/testnet/tx/0d80380d8306c1ee7409f21716089cdf54d334abee10cee1df7ca0c2d5f23d72) |
 | `open_warrant` signed by the requester alone | Refused with `txBadAuth`; it entered no ledger, so there is no transaction to link |
@@ -943,7 +954,7 @@ that run is not recorded here.
 
 The workflow [machines.yml](../.github/workflows/machines.yml), run by GitHub
 Actions at commit `12e06d0`:
-[run 52151938910](https://github.com/otavioturatti/warrant/actions/runs/52151938910),
+[run 52151938910](https://github.com/otavioturatti/countersign/actions/runs/52151938910),
 five jobs, all passed, from 18:23 to 18:40 UTC. Three jobs were the guardians, each on
 its own runner; a fourth was the issuer, the sender's wallet and the
 authority. While running, the jobs met only on the testnet, and the workflow
@@ -953,13 +964,13 @@ Record: [reference/machines-testnet.json](../reference/machines-testnet.json).
 
 | Guardian | Operating system, as its job printed it | Account it made | Job log |
 |---|---|---|---|
-| 1 | Linux X64 image ubuntu26 20261214.36.1 | [GABPFNC4PJBTYPEBVDEJPJVYMC7NFQIH4466ZCG5B4EDW76NJUZTZ5ZV](https://stellar.expert/explorer/testnet/account/GABPFNC4PJBTYPEBVDEJPJVYMC7NFQIH4466ZCG5B4EDW76NJUZTZ5ZV) | [161264656444](https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161264656444) |
-| 2 | macOS ARM64 image macos15 20261215.0602.1 | [GABNWBL4K7JECGIQSRRENVSOOZ3O7DNWHWXES5ZH5FE7FNN7I3KQAJ2M](https://stellar.expert/explorer/testnet/account/GABNWBL4K7JECGIQSRRENVSOOZ3O7DNWHWXES5ZH5FE7FNN7I3KQAJ2M) | [161264656213](https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161264656213) |
-| 3 | Windows X64 image win25-vs2026 20261213.340.1 | [GDT7ZO4S7WOVXG4G2LQ7N53TKI3CW2CFSU4MKDU2YKWRURNEEHQX6Y4K](https://stellar.expert/explorer/testnet/account/GDT7ZO4S7WOVXG4G2LQ7N53TKI3CW2CFSU4MKDU2YKWRURNEEHQX6Y4K) | [161264656480](https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161264656480) |
+| 1 | Linux X64 image ubuntu26 20261214.36.1 | [GABPFNC4PJBTYPEBVDEJPJVYMC7NFQIH4466ZCG5B4EDW76NJUZTZ5ZV](https://stellar.expert/explorer/testnet/account/GABPFNC4PJBTYPEBVDEJPJVYMC7NFQIH4466ZCG5B4EDW76NJUZTZ5ZV) | [161264656444](https://github.com/otavioturatti/countersign/actions/runs/52151938910/job/161264656444) |
+| 2 | macOS ARM64 image macos15 20261215.0602.1 | [GABNWBL4K7JECGIQSRRENVSOOZ3O7DNWHWXES5ZH5FE7FNN7I3KQAJ2M](https://stellar.expert/explorer/testnet/account/GABNWBL4K7JECGIQSRRENVSOOZ3O7DNWHWXES5ZH5FE7FNN7I3KQAJ2M) | [161264656213](https://github.com/otavioturatti/countersign/actions/runs/52151938910/job/161264656213) |
+| 3 | Windows X64 image win25-vs2026 20261213.340.1 | [GDT7ZO4S7WOVXG4G2LQ7N53TKI3CW2CFSU4MKDU2YKWRURNEEHQX6Y4K](https://stellar.expert/explorer/testnet/account/GDT7ZO4S7WOVXG4G2LQ7N53TKI3CW2CFSU4MKDU2YKWRURNEEHQX6Y4K) | [161264656480](https://github.com/otavioturatti/countersign/actions/runs/52151938910/job/161264656480) |
 
 | What | Evidence |
 |---|---|
-| Warrant deployed, once the three machines had announced themselves | [803b954c...](https://stellar.expert/explorer/testnet/tx/803b954c1ef1d3931d43c051133c174165c060657e90a98d545397be4e6fd765) |
+| Countersign deployed, once the three machines had announced themselves | [803b954c...](https://stellar.expert/explorer/testnet/tx/803b954c1ef1d3931d43c051133c174165c060657e90a98d545397be4e6fd765) |
 | The registry with our fix for OpenZeppelin #983 binds its auditor id to it | [cd9c72ca...](https://stellar.expert/explorer/testnet/tx/cd9c72ca56e28ceea7dc332371a8d00657597ff44b68c04e3042600eeec54274) |
 | Key ceremony, guardian 1 | [bf24d5ba...](https://stellar.expert/explorer/testnet/tx/bf24d5bae4a54a58985f4294d894c9aef3be3df3866a600616e4cd0786b2e5cb), [e7279345...](https://stellar.expert/explorer/testnet/tx/e727934543422a0e4f3f67ed76d9ee3e59f051e5f960b2a5895beace5cc22b89), [e7ee4e1a...](https://stellar.expert/explorer/testnet/tx/e7ee4e1ae786005eae44c664af9635f34afe9c0eea2e22cd40f8bee69d9a64c1) |
 | Key ceremony, guardian 2 | [28eef6d0...](https://stellar.expert/explorer/testnet/tx/28eef6d0f253ba69e9eaace719ce6eb694091e0d0c56ab22c566e8be5d734c37), [26e91d06...](https://stellar.expert/explorer/testnet/tx/26e91d0689db87c977cbd03f0394507ded62b296bf032054b5d1cc2cf5cd65df), [e1dddb0a...](https://stellar.expert/explorer/testnet/tx/e1dddb0a6ab59160e28b1b42dbe9206d89688df57bd6c01ddb8986fec4924243) |
@@ -971,9 +982,9 @@ Record: [reference/machines-testnet.json](../reference/machines-testnet.json).
 | Guardian 3 endorses the authority, approves and delivers | [f409969b...](https://stellar.expert/explorer/testnet/tx/f409969b7438d2ab1d59898a523f2331fe71efc73365f2292022cbfbc295d7b2), [8cd57b71...](https://stellar.expert/explorer/testnet/tx/8cd57b71569b1499b7dad31b39520ee053418781f10d88ef9f8877adb59e7757), [ffe7709f...](https://stellar.expert/explorer/testnet/tx/ffe7709f053c31b18b91375eb436b31ad108844708f3b4181baffc4e4a8610e4) |
 | At the notice date the authority reveals the scope and publishes both deliveries | [cb1517b2...](https://stellar.expert/explorer/testnet/tx/cb1517b2bc368004c5f6086dbbe6c9228becdc9f4c11df4729ab9e42761e65e6), [fbe95c28...](https://stellar.expert/explorer/testnet/tx/fbe95c283d85d9dc667ab81e59955bb7a33f257e84aaf972da63a40d7b55a76f), [ee3cb0c9...](https://stellar.expert/explorer/testnet/tx/ee3cb0c9320c4a84cffe2f44111a1ab5c3c24fc6bf847bbb0a6f8c879d43ee19) |
 
-The [authority's job](https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161264656483)
+The [authority's job](https://github.com/otavioturatti/countersign/actions/runs/52151938910/job/161264656483)
 opened 17.5 XLM, with 32.5 XLM left to the sender, and the sender's wallet
-said the same. A [fifth job](https://github.com/otavioturatti/warrant/actions/runs/52151938910/job/161271018400)
+said the same. A [fifth job](https://github.com/otavioturatti/countersign/actions/runs/52151938910/job/161271018400)
 then compared the contract's guardians with the addresses the three jobs had
 printed (37 facts, all ok) and ran `npm run verify` on the instance (27 facts, all ok).
 
@@ -990,7 +1001,7 @@ account, to keep the entries of its three contracts on the ledger for about 170 
 
 What it does not show: the ledger shows three accounts, not three machines.
 That each account was made on a given runner is what the public job logs say,
-and GitHub keeps logs for a limited time. The three runners followed one
+and GitHub shows logs only to a signed-in user and for a limited time. The three runners followed one
 script from one repository and belong to one company, so they are not three
 independent people: the evidence for that is the reference instance (sections
 18 and 19). The script answered yes where a guardian would read and decide,

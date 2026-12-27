@@ -1,6 +1,6 @@
-# Warrant protocol
+# Countersign protocol
 
-This document describes the cryptography of Warrant as it is implemented in
+This document describes the cryptography of Countersign as it is implemented in
 `packages/core` (TypeScript) and `contracts/warrant` (Rust, Soroban). Byte
 layouts of every on-chain type, event and error are in
 `contracts/warrant/INTERFACE.md`; this document gives the reasons behind them.
@@ -44,7 +44,7 @@ interpolation in the exponent, so `k` itself never has to exist.
 
 ## 2. Fiat-Shamir challenge
 
-All of Warrant's own proofs use one challenge function (implemented, identical
+All of Countersign's own proofs use one challenge function (implemented, identical
 in `packages/core/src/proofs.ts` and `contracts/warrant/src/proofs.rs`):
 
 ```
@@ -335,7 +335,7 @@ with the whole key.
 **One opening covers one event.** `S = k·R_e` for one event says nothing
 about an event with another `R_e` (test `opening_is_per_event`). A fresh
 `r_e` per operation is the sender's wallet's job (the SDK derives it from the
-sender's viewing key and a random `sigma`); Warrant does not check it, and two
+sender's viewing key and a random `sigma`); Countersign does not check it, and two
 events that shared an `R_e` would open together. One partial alone is not
 `k·R_e` and opens nothing (test `single_share_fails`).
 
@@ -393,7 +393,7 @@ its `R_e` and the guardian, so a proof cannot be replayed elsewhere.
 - **Zero knowledge**: the interactive protocol is special honest-verifier
   zero knowledge: pick `c, z1, z2` at random and set `T1, T2, T3` from the
   check equations; the transcript has the distribution of a real one. The
-  proof Warrant uses is non-interactive, and with Fiat-Shamir in the random
+  proof Countersign uses is non-interactive, and with Fiat-Shamir in the random
   oracle model it is non-interactive zero knowledge (NIZK): the simulator
   produces `(c, z1, z2)` as above and programs the oracle to answer `c` on
   that input, which fails only if the input was queried before, with
@@ -609,7 +609,7 @@ the registry checks s < q and c == SHA-256(... || s·H - c·K), c read as a 256-
 ```
 
 In `Bound` mode the registry's manager calls `bind_auditor(auditor_id,
-warrant, manager)` once, and from then on only the Warrant contract can
+warrant, manager)` once, and from then on only the Countersign contract can
 register or rotate that id's key. Nobody has `k`, so two guardians sign in two
 rounds, in the style of FROST (Komlo and Goldberg), with the contract as the
 message board (`contracts/warrant/src/pop.rs` and `pop/frost.rs`, `packages/core/src/pop.ts`):
@@ -703,7 +703,7 @@ assumption (AOMDL), as Crites, Komlo and Maller (2023) summarize it. One
 difference remains, outside what those proofs state:
 
 - The challenge `c` is the registry's own Schnorr challenge from our #983
-  patch, not RFC 9591's `H2`, because the registry, not Warrant, checks the
+  patch, not RFC 9591's `H2`, because the registry, not Countersign, checks the
   final proof. Like `H2`, it is SHA-256 over an injective encoding of the
   message, the group key and `R` (fixed-length fields). Unlike `H2`, it is not
   reduced to a uniform scalar: the registry reads the 32 bytes as an integer,
@@ -787,7 +787,7 @@ the partial check, the aggregate check and the registry's `register_key`, took
 `testnet-pop-phase3.json`); `get_key(0)` returns `K`; and the
 registry's manager, trying `rotate_key` with a valid proof of a key of its own,
 was refused on chain; simulated first with authorization enforced, the call
-stops at the registry's `require_auth` for the bound Warrant contract, a host
+stops at the registry's `require_auth` for the bound Countersign contract, a host
 error rather than one of the registry's own error codes
 (`fixtures/simulation/rotate-key-enforced.json`). In that run one script
 drove the three guardians, each reading only its own share from its own
@@ -839,7 +839,7 @@ succeeded, at the ledger and with the envelope the file gives.
 
 The OpenZeppelin circuits for auditor-side disclosure proofs (D-auditor) and
 for clawback take the auditor's secret key as a **private witness of one
-prover's proof**. An earlier version of our design said that Warrant's group
+prover's proof**. An earlier version of our design said that Countersign's group
 key cannot serve there "because `k` lives modulo `q` and not below `r`". That
 reason was wrong. A uniform `k` modulo `q` is at least `r` with probability
 `(q - r)/q`, and `q - r = 147946756881789318990833708069417712966`, about
@@ -848,9 +848,9 @@ reason was wrong. A uniform `k` modulo `q` is at least `r` with probability
 
 **The real reason is that nobody has `k`.** A circuit that takes `k` as a
 witness needs one prover holding `k`. Producing that proof would require
-either reconstructing `k`, which Warrant refuses by design, or a multi-party
+either reconstructing `k`, which Countersign refuses by design, or a multi-party
 prover for an UltraHonk circuit, which is out of scope. So clawback and
-auditor-side D-auditor proofs are not supported for accounts under a Warrant
+auditor-side D-auditor proofs are not supported for accounts under a Countersign
 key. Mixed mode keeps them available under another `auditor_id` of the same
 token, with a standing key (run on testnet, see `gate:mixed`; `npm run demo`
 shows it with a compliance desk).
@@ -913,7 +913,7 @@ arkworks), pass the contract's verifiers and fail when altered. Run: `cargo test
 - The security of the sealed boxes and envelopes (section 8) rests on X25519,
   HKDF-SHA256 and ChaCha20-Poly1305 as standard primitives. ChaCha20-Poly1305
   is not key-committing: a sender can build an envelope that opens to
-  different plaintexts under different recipients' keys. Warrant does not
+  different plaintexts under different recipients' keys. Countersign does not
   rely on the AEAD for that: every party compares what it opened with a hash
   committed on chain (`scope_hash` for the scope, `bundle_hash` for a bundle),
   and a DKG share is checked against the dealer's public commitments, so a box
