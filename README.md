@@ -11,7 +11,7 @@ For example (illustrative), a fund's shares are a confidential token on Stellar.
 
 ## Try it
 
-**In your browser, nothing to install:** [open one transfer yourself](https://otavioturatti.github.io/warrant/#try), as the court and two guardians (real cryptography, no chain). The [same page](https://otavioturatti.github.io/warrant/) shows the recorded warrants. [Video](https://youtu.be/2mzx0N8ev48) (2:37).
+**In your browser, nothing to install:** [open one transfer yourself](https://otavioturatti.github.io/warrant/#try), as the court and two guardians (real cryptography, no chain). The [same page](https://otavioturatti.github.io/warrant/) shows the recorded warrants, and [tells an account holder](https://otavioturatti.github.io/warrant/#holder) which revealed ones named their transfers. [Video](https://youtu.be/2mzx0N8ev48) (2:37).
 
 **From a clone:** Node 22.12 or newer, npm and git; no Rust, Docker, secret or wallet.
 
@@ -21,9 +21,10 @@ npm ci
 npm run judge             # about a minute, no network: rechecks the recorded run
 npm run demo              # 6 to 8 minutes: the whole story on testnet, a cheating guardian included
 npm run verify -- --reference   # read-only: rechecks the instance held by three people
+                                # --history: also against the network's history archives
 ```
 
-`npm test` runs 747 tests (779 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Every command and claim check: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 791 tests (823 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Commands and claims: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
@@ -38,7 +39,7 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
 **No issuer has adopted it.** On Dec 26, 2026 we asked four companies that tokenize assets; none has answered yet.
 
-**A security firm offers to be a guardian.** Leonardo Grilo, owner of the security consultancy [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian. It is an offer, not a contract. He names three things to validate; [our answers](docs/MARKET.md#what-a-practitioner-told-us). For such a firm the seat would be a paid service, at a [proposed US$500 to 2,000 a month](docs/GUARDIAN-TERMS.md#pay) plus a fee per order. What counts against us: [docs/MARKET.md](docs/MARKET.md).
+**A security firm offers to be a guardian.** Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian. It is an offer, not a contract. He names three things to validate; [our answers](docs/MARKET.md#what-a-practitioner-told-us). The seat would be paid: a [proposed US$500 to 2,000 a month](docs/GUARDIAN-TERMS.md#pay) plus a fee per order. What counts against us: [docs/MARKET.md](docs/MARKET.md).
 
 ## What is new
 
@@ -99,7 +100,7 @@ The current build ran end to end on Dec 20, 2026, on contracts byte-identical to
 
 ## Guardians
 
-The [reference instance](reference/testnet.json) is held by three different people, each running `npm run guardian` on their own computer with their own testnet account: Sec.Esp, a person from outside the project whom the author invited, and kristen and Arthur, two friends of the author. The three wrote no code for Warrant and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/warrant/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
+The [reference instance](reference/testnet.json) is held by three different people, each running `npm run guardian` on their own computer with their own testnet account: Sec.Esp, an outsider the author invited, and kristen and Arthur, two friends of the author. The three wrote no code for Warrant and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/warrant/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
 | What they did, Dec 22 and 23, 2026 | Transaction |
 |---|---|
@@ -108,7 +109,7 @@ The [reference instance](reference/testnet.json) is held by three different peop
 | The author left the seat to Sec.Esp; same key | [7a90aa37...](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1) |
 | Warrant 2: Sec.Esp and one other opened that same transfer, made before the swap | [6bd1df2c...](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) |
 
-How a guardian sets up: [packages/guardian](packages/guardian/README.md).
+Setup: [packages/guardian](packages/guardian/README.md).
 
 ## For a regulated issuer
 

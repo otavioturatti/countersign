@@ -32,23 +32,38 @@ npm run demo -- --offline # no network: replays the recorded run and recomputes 
 npm run demo -- --full    # adds an extension approved by two guardians and challenge_item, about 9 minutes
 npm run verify            # read-only: recomputes the setup and every warrant of the demo from chain data
 npm run verify -- --reference   # the same for the instance held by three people
+npm run verify -- --reference --history   # and its recorded transactions against the network's history archives (about 52 MB)
+npm run holder -- <G...> --reference   # read-only: which warrants name a transfer this account sent or received
 npm run guardian-proofs   # each guardian's account signed its GitHub name, and posted it from there
 npm test                  # every package, the page and the example, no network
 npm run typecheck
 npm run doctor            # read-only: Node, testnet RPC, Friendbot, our verifier, and the time to live (TTL) of every contract the demo uses
 npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
 npm run report            # writes warrant-report.html, one file that opens offline
-npm run archive           # read-only: saves the token's events beyond the RPC's 7-day window (run it daily)
+npm run archive           # read-only: saves the token's events, and the reference instance's transactions, beyond the RPC's 7-day window (run it daily)
 npm run costs             # read-only: recomputes the recorded testnet fees and estimates the mainnet ones
 npm run demo:pop          # the quorum proves possession of its key to the registry of our #983 fix, about 6 minutes
 npm run example:records   # the same quorum as the key of a sealed register, no token, about 4 minutes
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 26, 2026, `npm test` runs 747 tests (779 in the runner's count, with subtests) and `npm run test:repo` runs 68
-repository checks; a few skip where they need another system's keystore or Unix file modes (4 on Linux, 9 on Windows).
+On Dec 27, 2026, `npm test` runs 791 tests (823 in the runner's count, with subtests) and `npm run test:repo` runs 68
+repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
+
+**A holder's question.** `npm run holder -- <G...> --reference` tells an account holder which warrants name a
+transfer they sent or received: state, authority, dates, approvals, deliveries, `LATE` and violations. The page answers
+the same question from the data it holds. Only revealed scopes can answer. Sealed or unrevealed scopes, and transfers
+that could not be read, are reported apart, never as a no. Without network, the command answers from the archive and
+names the ledger it stops at; `--recorded` skips the network.
+
+**The history archives.** With `--history`, two SDF history archives must agree that each recorded transaction is in its
+ledger with the recorded outcome, and that its envelope hashes to the recorded hash and makes the recorded call. They
+keep this until the testnet is reset. For the reference instance that covers its deploy and role grant, its token's
+events, the key ceremony, warrants 1 and 2 and the guardian replacement, two failed transactions included
+(`reference/archive/`). The archives hold no transaction meta, so contract events, return values and contract error
+codes are not confirmed. All the archives are run by the SDF, and the ledger header chain is not recomputed.
 
 [site/index.html](../site/index.html) opens in a browser with no command. It reads the testnet from your browser and an
 archive kept in `site/data/`, and rechecks what `npm run verify` checks.
@@ -216,7 +231,9 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 11. **The testnet RPC keeps events for about 7 days**: the issuer runs
     `npm run archive` daily, and a missed day older than a week is a gap. The reference token's archive is committed
     (`reference/archive/`): `npm run verify -- --reference` reads it, each transfer confirmed by Horizon, once the RPC
-    has forgotten those ledgers.
+    has forgotten those ledgers. The hash, ledger, outcome and call of the instance's own transactions are committed
+    there too, and `--history` checks them against the network's history archives; what their events said then rests on
+    this repository's records. A failed transaction emits no event: it is recorded only when named (`--tx <hash>`).
 12. **Publication depends on one honest guardian or the authority**; there is
     no time lock, and `LATE` makes silence visible.
 13. **Fees are mostly rent** ([docs/COSTS.md](COSTS.md)), whose rates move
@@ -239,7 +256,7 @@ packages/core/             DKG, proofs, threshold combination, encrypted deliver
 packages/chain/            client of the Warrant contract, transactions, host allowlist, in-memory contract
 packages/guardian/         npm run guardian, the command each guardian runs on their own computer
 packages/cli/              npm run authority and npm run operator
-packages/tools/            npm run demo, verify, doctor, check-mainnet, report, archive and costs
+packages/tools/            npm run demo, verify, holder, doctor, check-mainnet, report, archive and costs
 examples/gate/, gate/      the gate runs of Dec 15, with their logs and deployment records; examples/pop/: npm run demo:pop
 examples/sealed-records/   npm run example:records: a sealed register opened one record per warrant
 site/, scripts/            the transparency page and its testnet archive; the build check, npm run prior-work-check and prior-work-prize

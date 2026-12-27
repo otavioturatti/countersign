@@ -345,6 +345,22 @@ nobody ran it, more than a week back; it reports such a gap. There is no
 external anchor of its hash yet, and someone (the issuer, or the operator of
 an instance) has to run it every day.
 
+For the reference instance the same command also records the transactions of
+the Warrant contract itself: hash, ledger, outcome, and the contract and
+function called. It finds them by the events they emitted, so a failed
+transaction, which emits none, is recorded only when it is named (`--tx`).
+`npm run verify -- --reference --history` checks these, the deploy, the role
+grant and the token's transactions against the network's history archives,
+which keep them after the RPC forgets, until the testnet is reset. Two
+archives must agree that the transaction is in its ledger with the recorded
+outcome, and that its envelope hashes to the recorded hash and makes the
+recorded call. A false hash, ledger, outcome or call in this repository then
+fails, with no trust in the RPC or in this repository for those facts. It does
+not show that the record is complete, and it does not confirm what a
+transaction emitted: the archives hold envelopes and results, not transaction
+meta, so contract events, return values and contract error codes still rest on
+the RPC while it has them, and on this repository's records after that.
+
 ## Registry admin
 
 With the OpenZeppelin v0.8.0 registry, adoption is a `grant_role` of `manager`
@@ -391,6 +407,16 @@ with a whole, coherent and false instance passes the recomputation, which only
 shows that the data agree with each other. This version has no option to read
 a second provider and compare; for a decision that matters, read the same
 contract through another RPC or a node of your own.
+
+`npm run verify -- --reference --history` adds one source that is not the RPC:
+the SDF's history archives, two of which must agree on each recorded
+transaction (section "RPC window"). `verify` also asks them without the flag
+when a transfer had to come from this repository's event archive. That
+confirms the recorded calls entered the ledger with their outcomes. It does
+not confirm the storage the verifier reads (votes, deliveries, keys), nor
+events. It is not independent of the SDF, which runs all the archives and the
+public RPC, and the ledger header chain is not recomputed, so the archives
+are taken at their word. The page does not make this check.
 
 What a dishonest or broken RPC can no longer turn into an `ok` (audit of Dec
 18, 2026, fixed on Dec 19):

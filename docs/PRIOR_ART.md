@@ -32,7 +32,8 @@ this repository in several places, and this table says where.
 | What one warrant names | One transfer; orders over an account and a period, and cases of several transfers, in further contracts | Up to 8 transfers in one sealed scope |
 | A seat held by an organisation | A contract whose members must approve | Not here |
 | Around the core | Eleven further contracts: several judges, passkeys, holder consent, a court file with time-locked notice, bonds, freeze orders and others | One contract, and a [second use](../examples/sealed-records/README.md) of it |
-| After the RPC forgets a run | Reads every transaction from the network's history archives | Reads an archive of events kept in this repository |
+| After the RPC forgets a run | Reads every transaction from the network's history archives | Reads an archive of events kept in this repository. The recorded transactions of the reference instance (ledger, outcome and call) are also checked against two of the network's history archives; their events are not |
+| A holder asks whether a warrant named them | A per-account access log, written by the contract when a warrant is blinded, or when a sealed one is unsealed | A lookup over revealed scopes, by command and on the page. The contract keeps no log per account |
 
 ## Related work
 
