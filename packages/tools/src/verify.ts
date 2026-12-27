@@ -14,6 +14,9 @@
  *   npm run verify -- --reference --history the recorded transactions against the SDF's history archives, which keep
  *                                           them after the RPC's 7 days (src/history.ts says what that establishes);
  *                                           done without asking when a transfer had to come from the event archive
+ *   npm run verify -- --joint [--offline]   the recorded run of npm run demo:joint (reference/joint-testnet.json):
+ *                                           no key of its two joint accounts acts alone, read from the ledger,
+ *                                           and its calls carry two signatures; --offline: from the file alone
  *
  * Instance: one of --instance <file>, --contract C... [--token C...], --reference or --snapshot. Exit code 0
  * when every fact was checked and the records are consistent (misbehaviour that
@@ -39,6 +42,7 @@ import { pinnedBuilds } from "./facts.js";
 import { checkHistory, historyLines, recordedTransactions, type HistoryFetch } from "./history.js";
 import { REPO_ROOT, demoDir } from "./infra.js";
 import { loadInstanceLog } from "./instance-log.js";
+import { jointLiveChecks, jointRecordChecks, jointRecordPath, liveJointReader, readJointRecord, type JointReader } from "./joint-record.js";
 import { LiveReader, infoOf } from "./live.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
 import { bold, checkLine, dim, green, red, tally, yellow, type Sink } from "./ui.js";
@@ -60,6 +64,10 @@ export interface VerifyArgs {
   archive?: string;
   /** Check the recorded transactions against the network's history archives. */
   history?: boolean;
+  /** The recorded run of npm run demo:joint instead of an instance. */
+  joint?: boolean;
+  /** --joint without the network. */
+  offline?: boolean;
 }
 
 export interface VerifyDeps {
@@ -73,6 +81,8 @@ export interface VerifyDeps {
   archiveToken?: string;
   /** Fetches from the history archives (the global fetch by default; a fake one in tests). */
   historyFetch?: HistoryFetch;
+  /** What --joint reads from the network. */
+  joint?: JointReader;
 }
 
 export function parseVerifyArgs(argv: string[]): VerifyArgs {
@@ -123,10 +133,18 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
       case "--history":
         a.history = true;
         break;
+      case "--joint":
+        a.joint = true;
+        break;
+      case "--offline":
+        a.offline = true;
+        break;
       default:
         throw new Error(`unknown option ${k} (npm run verify -- --help)`);
     }
   }
+  if (a.offline && !a.joint) throw new Error("--offline goes with --joint; for a recorded instance use --snapshot <file>");
+  if (a.joint && argv.some((k) => k !== "--joint" && k !== "--offline")) throw new Error("--joint checks its own recorded run: give it alone, or with --offline");
   // Combinations that would check less than they seem to are refused (verification of Dec 20, N5).
   const sources = (["contract", "instance", "reference", "snapshot"] as const).filter((n) => (n === "reference" ? a.reference : a[n] !== undefined));
   if (sources.length > 1) throw new Error(`give one instance: ${sources.map((n) => `--${n}`).join(" and ")} name different things`);
@@ -340,7 +358,31 @@ async function watch(info: InstanceInfo, a: VerifyArgs, d: VerifyDeps): Promise<
 
 // ---------------------------------------------------------------- main
 
+/** The recorded run with the two joint accounts: from the file, then (unless --offline) against the ledger. */
+async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
+  const out = d.out;
+  out(bold("Warrant verifier") + dim(a.offline ? " (recorded run, no network)" : " (read-only: testnet RPC, signs nothing)"));
+  const path = jointRecordPath(d.root);
+  if (!existsSync(path)) {
+    out(red(`no recorded run at ${path}`));
+    return 2;
+  }
+  const r = readJointRecord(path);
+  out(`joint authority and organisation seat, recorded ${r.recordedAt} (reference/joint-testnet.json), instance ${r.contract}`);
+  sectionHead(out, "From the record alone");
+  const lines = jointRecordChecks(r);
+  printLines(out, lines);
+  if (!a.offline) {
+    sectionHead(out, "From the ledger");
+    const live = await jointLiveChecks(r, d.joint ?? liveJointReader);
+    printLines(out, live);
+    lines.push(...live);
+  }
+  return summary(out, lines);
+}
+
 export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
+  if (a.joint) return verifyJoint(a, d);
   const out = d.out;
   out(bold("Warrant verifier") + dim(a.snapshot ? " (recorded snapshot, no network)" : " (read-only: testnet RPC, signs nothing)"));
   let ev: Evidence | undefined;

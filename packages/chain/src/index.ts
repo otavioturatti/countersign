@@ -7,6 +7,7 @@ export * from "./card.js";
 export * from "./guardian-proof.js";
 export * from "./instance.js";
 export * from "./tx.js";
+export * from "./joint.js";
 export * from "./client.js";
 export * from "./events.js";
 export * from "./signed.js";

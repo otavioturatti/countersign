@@ -44,6 +44,7 @@ import {
   type ProfileInput,
   type TtlInput,
 } from "./scval.js";
+import { HandoffSigner } from "./joint.js";
 import { invokeContract, ledgerTime, rpcServer, simulateRead, submitOp, type SentTx } from "./tx.js";
 import "./xdr-cap71.js";
 import type {
@@ -118,6 +119,7 @@ export class WarrantClient implements WarrantApi {
   }
 
   private async write(signer: Keypair, method: string, args: xdr.ScVal[]): Promise<SentTx> {
+    if (signer instanceof HandoffSigner) return signer.handOff(new Contract(this.contractId).call(method, ...args), method);
     return invokeContract(signer, this.contractId, method, args);
   }
 

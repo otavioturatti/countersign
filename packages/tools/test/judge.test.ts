@@ -13,15 +13,15 @@ const ids = (steps: JudgeStep[]) => steps.map((s) => s.id);
 
 test("judge: the default mode runs only offline checks, and --live adds read-only network checks after them", () => {
   const offline = judgeSteps({ live: false, full: false });
-  assert.deepEqual(ids(offline), ["demo-offline", "verify-recorded", "tests-core", "test-repo"]);
+  assert.deepEqual(ids(offline), ["demo-offline", "verify-recorded", "joint-recorded", "tests-core", "test-repo"]);
   assert.ok(offline.every((s) => s.network === "none"), "the default mode must need no network");
 
   const live = judgeSteps({ live: true, full: false });
-  assert.deepEqual(ids(live), [...ids(offline), "verify-reference", "doctor", "check-mainnet"]);
+  assert.deepEqual(ids(live), [...ids(offline), "verify-reference", "joint-live", "doctor", "check-mainnet"]);
   for (const s of live.slice(offline.length)) assert.notEqual(s.network, "none");
 
   const full = judgeSteps({ live: false, full: true });
-  assert.deepEqual(ids(full), ["demo-offline", "verify-recorded", "npm-test", "test-repo", "typecheck"]);
+  assert.deepEqual(ids(full), ["demo-offline", "verify-recorded", "joint-recorded", "npm-test", "test-repo", "typecheck"]);
 });
 
 test("judge: no step can sign, send or write a fixture (no --fix, no --record, no live demo)", () => {
