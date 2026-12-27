@@ -313,7 +313,7 @@ async function main(): Promise<void> {
   // A warrant on the transfer from before, approved and delivered by guardians 1 and 4.
   await authority(["init", "--label", "Example Court, testnet fiction"]);
   await authority(["register", "--record"]);
-  await authority(["open", "--tx", transferTx, "--legal-file", textFile("legal-1.txt", LEGAL), "--notice", "600s", "--expires", "570s", "--record"]);
+  await authority(["open", "--ordinary", "--tx", transferTx, "--legal-file", textFile("legal-1.txt", LEGAL), "--notice", "600s", "--expires", "570s", "--record"]);
   check("warrant 1 is bound to generation 2", (await chain.warrant(1))!.generation === 2);
   // approve shows the review and asks (audit G7): guardian 1 answers yes in its terminal.
   const approver = guardian("g1", ["approve", "1", "--wait", "10m"], { policy: () => "y" });

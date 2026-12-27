@@ -32,6 +32,7 @@ import {
   type TransferJson,
   type TxJson,
   type WarrantJson,
+  type CheckedJson,
 } from "./snapshot.js";
 import { requestsOf } from "./request-checks.js";
 
@@ -161,6 +162,18 @@ const legalFields = (o: ReturnType<typeof orderTextOf>) => ({
   ...(o.sealedFor ? { legalSealedFor: o.sealedFor } : {}),
 });
 
+/** The points of a checked warrant, every approver's accepted parts and the recorded faults; null for an ordinary warrant. */
+async function collectChecked(chain: InstanceReader["chain"], id: number, approvers: readonly number[]): Promise<CheckedJson | null> {
+  const points = await chain.blindedPoints(id);
+  if (!points) return null;
+  const parts: CheckedJson["parts"] = [];
+  for (const guardian of approvers) {
+    const d = await chain.checkedDelivery(id, guardian);
+    if (d) parts.push({ guardian, completedAt: d.completedAt, parts: d.parts.map((p) => ({ slot: p.slot, u: hex(p.u), v: hex(p.v), proof: hex(p.proof) })) });
+  }
+  return { points: points.map(hex), parts, faults: await chain.pointFaults(id) };
+}
+
 export async function collect(reader: InstanceReader, info: InstanceInfo, opts: CollectOptions = {}): Promise<Snapshot> {
   const chain = reader.chain;
   const gaps: string[] = [];
@@ -219,8 +232,10 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
   const wantTransfers = new Map<string, { event: EventRefJson; label?: string }>();
   for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
 
+  const checkedBuild = count > 0 && (await chain.supportsChecked());
   for (let id = 1; id <= count; id += 1) {
     const w = (await chain.warrant(id))!;
+    const checked = checkedBuild ? await collectChecked(chain, id, w.approvals) : null;
     authorityAddrs.add(w.authority);
     const status = await chain.status(id);
     const deliveries = [];
@@ -230,7 +245,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     }
     const scope = await chain.scope(id);
     const published = [];
-    for (const g of w.published) {
+    for (const g of checked ? [] : w.published) {
       const items = await reader.published(id, g);
       if (items) published.push({ guardian: g, items: items.map(deliveryItemJson) });
     }
@@ -250,6 +265,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
         return { ...x, ...(o.text !== undefined ? { orderText: o.text } : {}), ...(o.salt ? { orderSalt: o.salt } : {}), ...(o.sealedFor ? { orderSealedFor: o.sealedFor } : {}) };
       }),
       ...legalFields(orderTextOf(info, legalHash)),
+      ...(checked ? { checked } : {}),
     });
   }
 

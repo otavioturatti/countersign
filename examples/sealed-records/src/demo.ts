@@ -188,7 +188,7 @@ async function run(tmp: string): Promise<void> {
   const reg1 = await registerAuthority(chain, auth);
   if (reg1) record("authority", "propose_authority (its key with a proof of possession, checked on chain)", reg1);
   const legal1 = `${AUTHORITY}: order records/1, suspected duplicate payment to record 1 of the register anchored in transaction ${anchor.hash}`;
-  const w1 = await openWarrant(chain, auth, { items: [scopeItemFor(register, anchorTx, 1)], legalText: legal1, noticeIn: 90, expiresIn: 80 });
+  const w1 = await openWarrant(chain, auth, { items: [scopeItemFor(register, anchorTx, 1)], checked: false, legalText: legal1, noticeIn: 90, expiresIn: 80 });
   instance.sealedDocuments[toHex(w1.legalHash)] = w1.legalDocument;
   record("authority", `open_warrant ${w1.id}: scope = (anchor transaction, index 1, R of record 1), sealed to the 3 guardians and the authority`, w1.tx);
   for (const g of [ctxs[1]!, ctxs[2]!]) {
@@ -240,7 +240,7 @@ async function run(tmp: string): Promise<void> {
   say("\n8. A warrant whose point is not the record's: the contract cannot tell, the guardians can");
   const forged = [{ event: { txHash: anchorTx, eventIndex: 0 }, rE: pointToBytes(mul(secureScalar(), H)) }];
   const legal2 = `${AUTHORITY}: order records/0, with a point that is not the R of record 0, on purpose`;
-  const w2 = await openWarrant(chain, auth, { items: forged, legalText: legal2, noticeIn: 90, expiresIn: 80 });
+  const w2 = await openWarrant(chain, auth, { items: forged, checked: false, legalText: legal2, noticeIn: 90, expiresIn: 80 });
   instance.sealedDocuments[toHex(w2.legalHash)] = w2.legalDocument;
   record("authority", `open_warrant ${w2.id}: accepted by the contract, which never reads the register`, w2.tx);
   let refusal = "";
@@ -267,7 +267,7 @@ async function run(tmp: string): Promise<void> {
   const anchor2Tx = fromHex(anchor2.hash);
   const laterView: RegisterView = { register: later, organization: me, anchors };
   const legal3 = `${AUTHORITY}: order records/3, a record whose point is record 1's plus t*H, on purpose`;
-  const w3 = await openWarrant(chain, auth, { items: [scopeItemFor(later, anchor2Tx, 3)], legalText: legal3, noticeIn: 90, expiresIn: 80 });
+  const w3 = await openWarrant(chain, auth, { items: [scopeItemFor(later, anchor2Tx, 3)], checked: false, legalText: legal3, noticeIn: 90, expiresIn: 80 });
   instance.sealedDocuments[toHex(w3.legalHash)] = w3.legalDocument;
   record("authority", `open_warrant ${w3.id}: names record 3 of the later version; accepted by the contract, which never reads the register`, w3.tx);
   let refusal3 = "";

@@ -253,7 +253,7 @@ test("testnet phase 2: complaint, finalize_key, extension, OutOfScope, challenge
   log("open_warrant with a sunset: refused in simulation (BadTimes)");
 
   // 7. Warrant 1: approved by 1 and 2; guardian 1 delivers honestly, guardian 2 a bad bundle.
-  const w1 = await openWarrant(chain, auth, { items: items1, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-1", noticeIn: 300, expiresIn: 240 });
+  const w1 = await openWarrant(chain, auth, { items: items1, checked: false, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-1", noticeIn: 300, expiresIn: 240 });
   inst.labels[auth.address] = auth.label;
   inst.sealedDocuments[toHex(w1.legalHash)] = w1.legalDocument;
   record("authority", `open_warrant ${w1.id}`, w1.tx);
@@ -294,14 +294,14 @@ test("testnet phase 2: complaint, finalize_key, extension, OutOfScope, challenge
   assert.equal(await chain.extensionRequest(w1.id), null);
 
   // 9. Warrant 2: rejected by guardians 1 and 3 (commands).
-  const w2 = await openWarrant(chain, auth, { items: items1, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-2", noticeIn: 300, expiresIn: 240 });
+  const w2 = await openWarrant(chain, auth, { items: items1, checked: false, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-2", noticeIn: 300, expiresIn: 240 });
   inst.sealedDocuments[toHex(w2.legalHash)] = w2.legalDocument;
   record("authority", `open_warrant ${w2.id}`, w2.tx);
   await Promise.all([run("guardian", "g1", ["reject", String(w2.id)]), run("guardian", "g3", ["reject", String(w2.id)])]);
   assert.equal((await chain.status(w2.id)).state, "Rejected");
 
   // 10. Warrant 3: approved by 1 and 3, delivered, nobody publishes: LATE, flagged by the operator.
-  const w3 = await openWarrant(chain, auth, { items: items1, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-3", noticeIn: 90, expiresIn: 80 });
+  const w3 = await openWarrant(chain, auth, { items: items1, checked: false, legalText: "Example Court, testnet fiction: order 2026-12-16/phase2-3", noticeIn: 90, expiresIn: 80 });
   inst.sealedDocuments[toHex(w3.legalHash)] = w3.legalDocument;
   record("authority", `open_warrant ${w3.id}`, w3.tx);
   await approveAndDeliver(ctx[0]!, w3.id, { waitSeconds: 0, emit: emitTo("g1"), recordFromReading: true });

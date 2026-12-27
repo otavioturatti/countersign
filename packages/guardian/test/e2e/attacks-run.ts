@@ -236,7 +236,7 @@ export async function runAttacks(tmp: string, say: Sink): Promise<AttackRecord> 
   transfers.add(named);
   transfers.add(other);
   const open = async (auth: AuthorityIdentity, tx: Uint8Array, noticeIn: number, order: string) => {
-    const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: tx }]), legalText: order, noticeIn, expiresIn: noticeIn - 10 });
+    const w = await openWarrant(chain, auth, { items: await scopeFromTransfers(transfers, [{ txHash: tx }]), checked: false, legalText: order, noticeIn, expiresIn: noticeIn - 10 });
     instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
     return w;
   };

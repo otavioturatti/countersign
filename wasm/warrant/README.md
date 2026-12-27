@@ -1,11 +1,17 @@
 # Warrant contract wasm for the demo
 
-`warrant-a5717a36.wasm` is the build pinned as `warrant-dec20` in
+`warrant-afdc8a3f.wasm` is the build pinned as `warrant-dec27` in
 [deployments/warrant-wasm.json](../../deployments/warrant-wasm.json)
-(sha256 `a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880`,
-119638 bytes, built from commit `892ad3b9` with rustc 1.100.1 and stellar-cli 30.0.1):
+(sha256 `afdc8a3f5af5e2efcca3e0dac471a640130ef387182d540aabee4e7b1570845b`,
+128786 bytes, built from commit `2e6e5ae7` with rustc 1.100.1 and stellar-cli 30.0.1):
 the one `npm run demo`, `npm run demo:pop`, `npm run doctor` and
-`npm run operator -- deploy` deploy. It is the `warrant-dec18` build with
+`npm run operator -- deploy` deploy. It is the `warrant-dec20` build plus
+checked deliveries (`contracts/warrant/src/checked.rs`).
+`warrant-a5717a36.wasm` is the build pinned as `warrant-dec20`
+(sha256 `a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880`,
+119638 bytes, commit `892ad3b9`), the one the reference instance runs, not
+superseded: every function it has, `warrant-dec27` has unchanged. It is the
+`warrant-dec18` build with
 the fixes of the verification of Dec 20 (the pin's note lists them).
 `warrant-01ec874a.wasm` is the build pinned as `warrant-dec18`
 (sha256 `01ec874a029f5d400e4187913d916d55e6c813a35456357c7445141bdd44abe4`,

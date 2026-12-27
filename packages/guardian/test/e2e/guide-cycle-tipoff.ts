@@ -276,8 +276,8 @@ async function main(): Promise<void> {
   // The authority: identity, registration, two warrants with the legal basis sealed to each guardian.
   await authority(["init", "--label", "Example Court, testnet fiction"]);
   await authority(["register", "--record"]);
-  const o1 = await authority(["open", "--tx", transferTx, "--legal-file", textFile("legal-1.txt", LEGAL1), "--notice", "600s", "--expires", "570s", "--record"]);
-  const o2 = await authority(["open", "--tx", transferTx, "--legal-file", textFile("legal-2.txt", LEGAL2), "--notice", "660s", "--expires", "630s", "--record"]);
+  const o1 = await authority(["open", "--ordinary", "--tx", transferTx, "--legal-file", textFile("legal-1.txt", LEGAL1), "--notice", "600s", "--expires", "570s", "--record"]);
+  const o2 = await authority(["open", "--ordinary", "--tx", transferTx, "--legal-file", textFile("legal-2.txt", LEGAL2), "--notice", "660s", "--expires", "630s", "--record"]);
   check("--legal-file: the order texts are not on the authority's command line", !run.procs.some((p) => (p as { command: string }).command.includes("tipoff-1") || (p as { command: string }).command.includes("tipoff-2")));
   for (const o of [o1, o2]) check("the authority files the commitment and the sealed copies, not the text", /legal basis sealed to each guardian and filed in/.test(o.text));
   const c1 = /warrant 1 opened: .*legal basis commitment ([0-9a-f]{64})/.exec(o1.text)![1]!;
@@ -407,7 +407,7 @@ async function main(): Promise<void> {
   check("review after the notice date: the published text matches its commitment", /publicado na data de aviso/.test(ra.text) && /ok\s+o texto da base legal, publicado na data de aviso, confere com o compromisso na rede/.test(ra.text));
 
   // A third warrant whose notice date is 30 days away: its text is sealed and stays so (nobody reviews it in this run).
-  const o3 = await authority(["open", "--tx", transferTx, "--legal-file", textFile("legal-3.txt", LEGAL3), "--notice", "30d", "--expires", "29d", "--record"]);
+  const o3 = await authority(["open", "--ordinary", "--tx", transferTx, "--legal-file", textFile("legal-3.txt", LEGAL3), "--notice", "30d", "--expires", "29d", "--record"]);
   const c3 = /warrant 3 opened: .*legal basis commitment ([0-9a-f]{64})/.exec(o3.text)![1]!;
   check("warrant 3: the instance file holds its commitment and sealed copies, not its text", !readFileSync(run.instance, "utf8").includes(LEGAL3) && !!instanceFile().sealedDocuments?.[c3]);
   const v3 = await cmd("verifier", ["npm", "run", "verify", "--", "--instance", run.instance, "--warrant", "3"], { pt: false });

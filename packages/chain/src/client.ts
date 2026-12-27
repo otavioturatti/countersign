@@ -1,7 +1,7 @@
 /** The testnet client of one Warrant instance (INTERFACE.md sections 3 and 4). */
 
 import { Address, Contract, Keypair, Operation, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
-import { reshareCardsHash, type DeliveryItem, type ScopeItem } from "@warrant/core";
+import { reshareCardsHash, type CheckedPart, type DeliveryItem, type ScopeItem } from "@warrant/core";
 
 import { ContractError, SimulationError, errorMessage } from "./errors.js";
 import { readExecutable, type Executable } from "./executable.js";
@@ -18,6 +18,9 @@ import {
   toDelivery,
   toDkgStatus,
   toDeliveryItems,
+  toCheckedDelivery,
+  toPointFaults,
+  toPoints,
   toExtensionRequest,
   toExtensionVotes,
   toExtensions,
@@ -49,6 +52,7 @@ import { invokeContract, ledgerTime, rpcServer, simulateRead, submitOp, type Sen
 import "./xdr-cap71.js";
 import type {
   Authority,
+  CheckedDeliveryRecord,
   Config,
   Dealing,
   DeliveryRecord,
@@ -61,7 +65,9 @@ import type {
   GroupKey,
   GuardianInfo,
   KeyProof,
+  OpenCheckedArgs,
   OpenWarrantArgs,
+  PointFault,
   PopState,
   ReshareDealingRecord,
   ReshareState,
@@ -399,6 +405,48 @@ export class WarrantClient implements WarrantApi {
 
   async challengeItem(signer: Keypair, id: number, guardian: number, slot: number): Promise<TxResult & { valid: boolean }> {
     const t = await this.write(signer, "challenge_item", [u32Val(id), u32Val(guardian), u32Val(slot)]);
+    return { ...strip(t), valid: Boolean(scValToNative(t.returnValue!)) };
+  }
+
+  /** The function of that build is asked about warrant 0, which never exists: UnknownWarrant says the function is there. */
+  async supportsChecked(): Promise<boolean> {
+    return orOlderBuild(
+      orNull(this.read("blinded_points", [u32Val(0)]), ["UnknownWarrant"]).then(() => true),
+      () => false,
+    );
+  }
+
+  async blindedPoints(id: number): Promise<Uint8Array[] | null> {
+    return orOlderBuild(this.read("blinded_points", [u32Val(id)]).then(toPoints), () => null);
+  }
+
+  async checkedDelivery(id: number, guardian: number): Promise<CheckedDeliveryRecord | null> {
+    return orOlderBuild(orNull(this.read("checked_delivery", [u32Val(id), u32Val(guardian)]).then(toCheckedDelivery), ["NoDelivery"]), () => null);
+  }
+
+  async pointFaults(id: number): Promise<PointFault[]> {
+    return orOlderBuild(this.read("point_faults", [u32Val(id)]).then(toPointFaults), () => []);
+  }
+
+  async openCheckedWarrant(signer: Keypair, a: OpenCheckedArgs): Promise<TxResult & { id: number }> {
+    const t = await this.write(signer, "open_checked_warrant", [
+      addrVal(signer.publicKey()),
+      bytesVal(a.scopeHash),
+      bytesVal(a.legalBasisHash),
+      bytesVal(a.envelope),
+      vecVal(a.points.map(bytesVal)),
+      u64Val(a.noticeAt),
+      u64Val(a.expiresAt),
+    ]);
+    return { ...strip(t), id: Number(scValToNative(t.returnValue!)) };
+  }
+
+  async deliverItem(signer: Keypair, id: number, slot: number, p: CheckedPart): Promise<TxResult> {
+    return strip(await this.write(signer, "deliver_item", [u32Val(id), addrVal(signer.publicKey()), u32Val(slot), bytesVal(p.u), bytesVal(p.v), bytesVal(p.proof)]));
+  }
+
+  async challengePoint(signer: Keypair, id: number, slot: number): Promise<TxResult & { valid: boolean }> {
+    const t = await this.write(signer, "challenge_point", [u32Val(id), u32Val(slot)]);
     return { ...strip(t), valid: Boolean(scValToNative(t.returnValue!)) };
   }
 

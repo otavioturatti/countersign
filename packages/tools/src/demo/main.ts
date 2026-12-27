@@ -516,7 +516,8 @@ async function stepWarrant(d: Demo): Promise<void> {
   if (d.s.warrantId === undefined) {
     const transfers = new RpcTransferLookup(d.s.token!);
     const items = await scopeFromTransfers(transfers, [{ txHash: fromHex(d.s.transfers[0]!.hash!) }]);
-    const o = await openWarrant(chain, auth, { items, legalText: LEGAL_TEXT, noticeIn: d.timing.noticeIn, expiresIn: d.timing.expiresIn });
+    // An ordinary warrant: guardian 2's extra item goes in a sealed bundle, which a checked warrant does not take (checked.rs).
+    const o = await openWarrant(chain, auth, { items, checked: false, legalText: LEGAL_TEXT, noticeIn: d.timing.noticeIn, expiresIn: d.timing.expiresIn });
     d.s.warrantId = o.id;
     d.s.noticeAt = o.noticeAt;
     d.s.expiresAt = o.expiresAt;

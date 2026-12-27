@@ -94,6 +94,8 @@ export function approvalDigest(ctx: GuardianContext, rv: Review): string {
     field(rv.myVote ?? ""),
     // What the screen said of the request this warrant is a part of; an ordinary order adds nothing.
     ...(rv.request ? [field(`request ${rv.request.verdict}`)] : []),
+    // A checked warrant: the points the contract will check this guardian's parts against.
+    ...(rv.points ? [field("points"), ...rv.points.map((p) => concat(be32(p.length), p))] : []),
   );
 }
 

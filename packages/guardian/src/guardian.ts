@@ -135,6 +135,7 @@ import {
   type ScopeItem,
 } from "@warrant/core";
 
+import { deliverParts, pointsLine } from "./checked.js";
 import type { Identity } from "./identity.js";
 import { when, type DkgStep, type GuardianEvent, type PopStepName } from "./messages.js";
 import {
@@ -1050,7 +1051,7 @@ export async function popStep(ctx: GuardianContext, o: { commit?: boolean } = {}
 
 // ---------------------------------------------------------------- review
 
-export type CheckId = "token" | "scope-seal" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "request" | "extension-order" | "extension-date";
+export type CheckId = "token" | "scope-seal" | "points" | "event" | "time-lock" | "authority-pop" | "authority-label" | "legal-basis" | "dates" | "share" | "request" | "extension-order" | "extension-date";
 
 export interface Check {
   id: CheckId;
@@ -1110,6 +1111,8 @@ export interface Review {
   /** The request by account and period this warrant is a part of, or null for an ordinary order. */
   request?: RequestReview | null;
   items: ScopeItem[] | null;
+  /** The blinded points of a checked warrant as the network shows them (checked.ts); null for an ordinary one. */
+  points?: Uint8Array[] | null;
   transfers: (FoundTransfer | null)[];
   checks: Check[];
   allOk: boolean;
@@ -1154,6 +1157,10 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
       ? { id: "scope-seal", ok: true, en: `sealed scope opens with your key and matches scope_hash ${shortHex(w.scopeHash)}`, pt: `o escopo lacrado abre com a sua chave e confere com o scope_hash ${shortHex(w.scopeHash)}` }
       : { id: "scope-seal", ok: false, en: "the sealed scope does not open with your key, or does not match scope_hash", pt: "o escopo lacrado não abre com a sua chave, ou não confere com o scope_hash" },
   );
+
+  const points = await ctx.chain.blindedPoints(id);
+  const blinded = pointsLine(points, scope);
+  if (blinded) checks.push(blinded);
 
   const found: (FoundTransfer | null)[] = [];
   if (scope && scope.items.length === 0) checks.push({ id: "event", ok: false, en: "the scope has no event", pt: "o escopo não tem nenhuma transferência" });
@@ -1284,6 +1291,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
     legalBasis: { hash: legalHash, text: legal.text, state: legal.state },
     request: asked.request,
     items: scope?.items ?? null,
+    points,
     transfers: found,
     checks,
     allOk: checks.every((c) => c.ok),
@@ -1653,6 +1661,16 @@ export async function deliverWarrant(ctx: GuardianContext, id: number, emit: (e:
   if (!auth) throw new Error(`the authority of warrant ${id} is not registered`);
   if (!same(auth.key, mine.key) || !same(auth.x25519, mine.x25519)) {
     throw new Error(`refusing to deliver warrant ${id}: the network shows authority ${w.authority} with keys that are not the ones of your review on this computer. Do not act on this instance and tell the operator`);
+  }
+  const points = await ctx.chain.blindedPoints(id);
+  if (points) {
+    for (const it of scope.items) {
+      const t = await ctx.transfers.transferAt(it.event);
+      if (!t || !same(pointToBytes(t.transfer.rE), it.rE)) throw new Error(`refusing to deliver: the R_e of event ${eventLabel(it.event)} in the scope is not the one on chain`);
+    }
+    const last = await deliverParts(ctx.chain, { id, index: ctx.index, share: share.share, signer: signer(ctx), authorityKey: mine.key, instanceBytes: ctx.instanceBytes, scope, points, link, emit });
+    emit({ kind: "delivered", id, link: last ? link(last) : explorerContract(ctx.chain.contractId) });
+    return last;
   }
   const A = pointFromBytes(mine.key);
   const Ki = mul(share.share, H);

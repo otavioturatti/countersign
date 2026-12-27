@@ -7,7 +7,7 @@
 
 import type { Executable } from "./executable.js";
 import type { Keypair } from "@stellar/stellar-sdk";
-import type { DeliveryItem, EventRef, ScopeItem } from "@warrant/core";
+import type { CheckedPart, DeliveryItem, EventRef, ScopeItem } from "@warrant/core";
 import type { Point, TransferEvent } from "@warrant/confidential-token-sdk";
 
 export type { DeliveryItem, EventRef, ScopeItem };
@@ -298,6 +298,27 @@ export interface OpenWarrantArgs {
   expiresAt: number;
 }
 
+/** open_checked_warrant: open_warrant with the scope's blinded points (blindedPoints in core). */
+export interface OpenCheckedArgs extends Omit<OpenWarrantArgs, "sunsetAt"> {
+  points: Uint8Array[];
+}
+
+/** What a guardian posted for a checked warrant: each part was verified by the contract before it was kept. */
+export interface CheckedDeliveryRecord {
+  /** By slot, ascending. */
+  parts: (CheckedPart & { slot: number })[];
+  /** When its last slot came in; null while some are missing. */
+  completedAt: number | null;
+}
+
+/** A blinded point the revealed scope and salt do not give (challenge_point). */
+export interface PointFault {
+  slot: number;
+  /** The guardians that had posted a part for it. */
+  guardians: number[];
+  recordedAt: number;
+}
+
 /** Reads and writes of one Warrant instance. Reads that the contract answers with "not found" return null. */
 /** A transaction as the RPC returns it: its envelope (base64 XDR) and the ledger it entered. */
 export interface SignedTx {
@@ -370,6 +391,19 @@ export interface WarrantApi {
   extend(signer: Keypair, id: number, newNoticeAt: number, orderHash: Uint8Array): Promise<TxResult>;
   /** Checks one published delivery proof on chain; `valid` is the contract's answer. */
   challengeItem(signer: Keypair, id: number, guardian: number, slot: number): Promise<TxResult & { valid: boolean }>;
+
+  /** Whether the instance's build verifies parts at delivery (checked.rs); false for an earlier build. */
+  supportsChecked(): Promise<boolean>;
+  /** The blinded points of a checked warrant; null for an ordinary one, also on an earlier build. */
+  blindedPoints(id: number): Promise<Uint8Array[] | null>;
+  /** The parts the contract accepted from `guardian` for a checked warrant; null when there is none. */
+  checkedDelivery(id: number, guardian: number): Promise<CheckedDeliveryRecord | null>;
+  pointFaults(id: number): Promise<PointFault[]>;
+  openCheckedWarrant(signer: Keypair, args: OpenCheckedArgs): Promise<TxResult & { id: number }>;
+  /** One slot of a checked warrant: the contract verifies the part and refuses a wrong one (BadProof). */
+  deliverItem(signer: Keypair, id: number, slot: number, part: CheckedPart): Promise<TxResult>;
+  /** Anyone, after the reveal: the contract recomputes one blinded point; `valid` is its answer. */
+  challengePoint(signer: Keypair, id: number, slot: number): Promise<TxResult & { valid: boolean }>;
 
   /** Bound mode: the proof-of-possession session of `epoch`, or null when there is none. */
   popState(epoch: number): Promise<PopState | null>;

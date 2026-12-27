@@ -171,7 +171,7 @@ run.log(`${sent.length} transfers in ${transferSeconds} s; the period is ${utcTe
 const legal = join(run.dir, "order.txt");
 writeFileSync(legal, LEGAL);
 const period = ["--account", w.alice.address, "--from", utcText(from), "--until", utcText(to)];
-const asked = await authority(["request", ...period, "--legal-file", legal, "--notice", `${NOTICE}s`, "--expires", `${NOTICE - 60}s`, "--record"]);
+const asked = await authority(["request", ...period, "--ordinary", "--legal-file", legal, "--notice", `${NOTICE}s`, "--expires", `${NOTICE - 60}s`, "--record"]);
 assert.match(asked, /request: 9 transfer\(s\) in 2 warrant\(s\): 1, 2/);
 
 // 4. An authority that leaves one transfer out of its statement: the guardian's review names it, and approve refuses.
@@ -181,7 +181,7 @@ const query = { contract: deployed.contractId, token: token.contractId, account:
 const shown = await readAccountTransfers(query);
 const left = shown.transfers[4]!;
 const short = prepareRequest(query, { ...shown, transfers: shown.transfers.filter((t) => t !== left) });
-await openRequest(chain, auth, short, { legalText: LEGAL, noticeIn: NOTICE, expiresIn: NOTICE - 60 }, (x) => {
+await openRequest(chain, auth, short, { legalText: LEGAL, noticeIn: NOTICE, expiresIn: NOTICE - 60, checked: false }, (x) => {
   run.tx("authority", `warrant ${x.id} opened: a request that leaves out transfer ${left.txHash}`, x.tx.hash);
   saveInstance(run.instance, recordOpened(inst().file, auth, x));
 });

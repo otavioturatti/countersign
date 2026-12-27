@@ -41,6 +41,9 @@ import {
   secureScalar,
   toHex,
   verifyDelivery,
+  verifyPart,
+  wrongPoints,
+  type CheckedPart,
   verifyPok,
   verifySchnorr,
   type DeliveryItem,
@@ -68,6 +71,7 @@ import { addrVal, bytesVal, structVal, u32Val, vecVal } from "../src/scval.js";
 import { DKG_ANSWER_WINDOW, DKG_STEP_WINDOW, POP_SESSION_TIMEOUT, RESHARE_COOLDOWN } from "../src/types.js";
 import type {
   Authority,
+  CheckedDeliveryRecord,
   Complaint,
   Config,
   Dealing,
@@ -82,7 +86,9 @@ import type {
   GroupKey,
   GuardianInfo,
   KeyProof,
+  OpenCheckedArgs,
   OpenWarrantArgs,
+  PointFault,
   PopState,
   Profile,
   RegistryMode,
@@ -139,6 +145,10 @@ interface WarrantRec extends Warrant {
   request: ExtensionRequest | null;
   votes: ExtensionVote[];
   extensions: Extension[];
+  /** Checked warrants only: the blinded points, the accepted parts by guardian, the points proved wrong. */
+  points: Uint8Array[] | null;
+  parts: Map<number, CheckedDeliveryRecord>;
+  faults: PointFault[];
 }
 
 /**
@@ -243,6 +253,8 @@ export class MemoryWarrant implements WarrantApi {
   readonly mode: RegistryMode;
   /** The binding factors of the build this instance plays (RFC 9591 by default; "v1" for warrant-phase3 and warrant-phase4). */
   readonly popBinding: PopBinding;
+  /** Whether this instance plays the build with checked deliveries (checked.rs); false: an earlier build. */
+  readonly checked: boolean;
   /** The registry's contract id (a strkey: the proof of possession binds it). */
   readonly registryId: string;
   /** Bound mode: false plays a registry that has not bound this contract yet (register_key fails, the key stays pending). */
@@ -267,7 +279,7 @@ export class MemoryWarrant implements WarrantApi {
     cards: { address: string; x25519: Uint8Array }[],
     readonly profile: Profile = FAST_PROFILE,
     auditorId = 0,
-    opts: { mode?: RegistryMode; popBinding?: PopBinding } = {},
+    opts: { mode?: RegistryMode; popBinding?: PopBinding; checked?: boolean } = {},
   ) {
     if (cards.length !== 3) throw new Error("3 cards");
     if (cards.some((c) => lowOrderX25519(c.x25519))) fail(13, "__constructor");
@@ -275,6 +287,7 @@ export class MemoryWarrant implements WarrantApi {
     this.registryId = StrKey.encodeContract(randomBytes(32));
     this.mode = opts.mode ?? "V080";
     this.popBinding = opts.popBinding ?? "rfc9591";
+    this.checked = opts.checked ?? false;
     this.auditorId = auditorId;
     this.g = cards.map((c, i) => ({ index: i + 1, address: c.address, x25519: c.x25519, suspended: false, suspendedIn: null }));
     this.instance = instanceCtx(networkId(TESTNET.passphrase), this.contractId);
@@ -408,7 +421,7 @@ export class MemoryWarrant implements WarrantApi {
   async warrant(id: number): Promise<Warrant | null> {
     const w = this.warrants[id - 1];
     if (!w) return null;
-    const { envelope: _e, deliveries: _d, revealed: _r, violations: _v, items: _i, request: _q, votes: _o, extensions: _x, ...pub } = w;
+    const { envelope: _e, deliveries: _d, revealed: _r, violations: _v, items: _i, request: _q, votes: _o, extensions: _x, points: _b, parts: _p, faults: _f, ...pub } = w;
     return structuredClone(pub);
   }
   async envelope(id: number): Promise<Uint8Array> {
@@ -850,6 +863,9 @@ export class MemoryWarrant implements WarrantApi {
       request: null,
       votes: [],
       extensions: [],
+      points: null,
+      parts: new Map(),
+      faults: [],
     });
     return { ...this.tx(m, addr), id: this.warrants.length };
   }
@@ -893,6 +909,7 @@ export class MemoryWarrant implements WarrantApi {
     if (w.decision !== "Approved") fail(8, m);
     if (w.generation !== this.curGeneration) fail(74, m);
     if (!w.approvals.includes(i)) fail(9, m);
+    if (w.points) fail(79, m);
     if (w.delivered.includes(i)) fail(10, m);
     if (this.clock > w.expiresAt) fail(24, m);
     if (envelope.length > 16384) fail(36, m);
@@ -1008,6 +1025,81 @@ export class MemoryWarrant implements WarrantApi {
     if (!valid) {
       w.violations.push({ guardian, kind: "BadProof", event: it.event, slot, recordedAt: this.clock });
       this.suspendFrom(w.generation, guardian, id);
+    }
+    return { ...this.tx(m, signer.publicKey()), valid };
+  }
+
+  // ------------------------------------------------------------ checked deliveries (checked.rs)
+
+  async supportsChecked(): Promise<boolean> {
+    return this.checked;
+  }
+  async blindedPoints(id: number): Promise<Uint8Array[] | null> {
+    return structuredClone(this.rec(id, "blinded_points").points);
+  }
+  async checkedDelivery(id: number, guardian: number): Promise<CheckedDeliveryRecord | null> {
+    return structuredClone(this.rec(id, "checked_delivery").parts.get(guardian) ?? null);
+  }
+  async pointFaults(id: number): Promise<PointFault[]> {
+    return structuredClone(this.rec(id, "point_faults").faults);
+  }
+
+  async openCheckedWarrant(signer: Keypair, a: OpenCheckedArgs): Promise<TxResult & { id: number }> {
+    const m = "open_checked_warrant";
+    if (!this.checked) throw new Error(`${m}: HostError: Error(WasmVm, MissingValue), trying to invoke non-existent contract function`);
+    if (a.points.length !== 8) fail(77, m);
+    for (const p of a.points) {
+      try {
+        pointFromBytes(p);
+      } catch {
+        fail(4, m);
+      }
+    }
+    const { points, ...rest } = a;
+    const opened = await this.openWarrant(signer, { ...rest, sunsetAt: null });
+    this.warrants[opened.id - 1]!.points = structuredClone(points);
+    this.txs[this.txs.length - 1]!.method = m;
+    return opened;
+  }
+
+  async deliverItem(signer: Keypair, id: number, slot: number, p: CheckedPart): Promise<TxResult> {
+    const m = "deliver_item";
+    const i = this.acting(signer.publicKey(), m);
+    const w = this.rec(id, m);
+    if (w.decision !== "Approved") fail(8, m);
+    if (w.generation !== this.curGeneration) fail(74, m);
+    if (!w.approvals.includes(i)) fail(9, m);
+    const b = (w.points ?? fail(78, m))[slot] ?? fail(42, m);
+    const d = w.parts.get(i) ?? { parts: [], completedAt: null };
+    if (d.parts.some((x) => x.slot === slot)) fail(10, m);
+    if (this.clock > w.expiresAt) fail(24, m);
+    if (!verifyPart(p, i, this.genVerification(w.generation)[i - 1]!, b, this.authorities.get(w.authority)!.key, this.instance, id, slot)) fail(11, m);
+    d.parts = [...d.parts, { slot, u: p.u, v: p.v, proof: p.proof }].sort((x, y) => x.slot - y.slot);
+    if (d.parts.length === 8) {
+      d.completedAt = this.clock;
+      w.delivered.push(i);
+      w.published.push(i);
+    }
+    w.parts.set(i, d);
+    return this.tx(m, signer.publicKey());
+  }
+
+  async challengePoint(signer: Keypair, id: number, slot: number): Promise<TxResult & { valid: boolean }> {
+    const m = "challenge_point";
+    const w = this.rec(id, m);
+    const points = w.points ?? fail(78, m);
+    if (!points[slot]) fail(42, m);
+    const scope = w.revealed ?? fail(31, m);
+    if (w.faults.some((f) => f.slot === slot)) fail(43, m);
+    const valid = !wrongPoints(scope.items, scope.salt, points).includes(slot);
+    if (!valid) {
+      const item = scope.items[slot];
+      const guardians = w.approvals.filter((g) => w.parts.get(g)?.parts.some((x) => x.slot === slot));
+      for (const guardian of guardians) {
+        w.violations.push({ guardian, kind: item ? "WrongPoint" : "OutOfScope", event: item?.event ?? { txHash: new Uint8Array(32), eventIndex: slot }, slot, recordedAt: this.clock });
+        this.suspendFrom(w.generation, guardian, id);
+      }
+      w.faults.push({ slot, guardians, recordedAt: this.clock });
     }
     return { ...this.tx(m, signer.publicKey()), valid };
   }

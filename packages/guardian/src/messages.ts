@@ -41,6 +41,7 @@ export type GuardianEvent =
   | { kind: "voted"; id: number; approve: boolean; link: string }
   | { kind: "waiting-approval"; id: number }
   | { kind: "delivered"; id: number; link: string }
+  | { kind: "part-accepted"; id: number; done: number; of: number; link: string }
   | { kind: "revealed"; id: number; link: string }
   | { kind: "published"; id: number; guardian: number; link: string }
   | { kind: "trail-published"; id: number; link: string }
@@ -204,6 +205,8 @@ export function render(lang: Lang, ev: GuardianEvent, contact: string | null = n
       return pt
         ? `Ordem ${ev.id}: aguardando a aprovação de outro guardião para entregar. Pode deixar esperando ou rodar o mesmo comando mais tarde.`
         : `warrant ${ev.id}: waiting for other guardians (a second approval) before delivering. Run npm run guardian -- next later to deliver.`;
+    case "part-accepted":
+      return pt ? `Ordem ${ev.id}: parte ${ev.done} de ${ev.of} conferida e aceita pelo contrato.\n  ${ev.link}` : `Warrant ${ev.id}: part ${ev.done} of ${ev.of} checked and accepted by the contract.\n  ${ev.link}`;
     case "delivered":
       return pt ? `entrega gravada (delivery recorded): ordem ${ev.id}\n  ${ev.link}` : `delivery recorded: warrant ${ev.id}\n  ${ev.link}`;
     case "revealed":

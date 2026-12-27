@@ -86,10 +86,10 @@ export function transferJson(t: SyntheticTransfer, label: string): TransferJson 
 }
 
 /** Sets up the instance, runs the DKG, makes two transfers and opens warrant 1 for transfer 1. */
-export async function scenario(): Promise<Scenario> {
+export async function scenario(o: { checked?: boolean } = {}): Promise<Scenario> {
   const homes = [fresh(), fresh(), fresh()];
   const ids = await Promise.all(homes.map((h, i) => initIdentity(h, { label: `guardian ${i + 1}`, fund: async () => "funded" })));
-  const chain = new MemoryWarrant(ids.map((r) => ({ address: r.identity.address, x25519: r.identity.box.publicKey })));
+  const chain = new MemoryWarrant(ids.map((r) => ({ address: r.identity.address, x25519: r.identity.box.publicKey })), undefined, 0, { checked: o.checked ?? false });
   // It runs the current pinned build, as a new instance does.
   chain.wasm = CURRENT_WASM;
   const published = new Map<string, DeliveryItem[]>();

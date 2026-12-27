@@ -12,6 +12,7 @@ import type { DeliveryItem, EventRef, ScopeItem } from "@warrant/core";
 
 import type {
   Authority,
+  CheckedDeliveryRecord,
   Complaint,
   Config,
   Dealing,
@@ -24,6 +25,7 @@ import type {
   GroupKey,
   GuardianInfo,
   KeyProof,
+  PointFault,
   ReshareDealingRecord,
   ReshareState,
   PopState,
@@ -335,6 +337,27 @@ export function toViolations(v: unknown): Violation[] {
   return (v as unknown[]).map((x) => {
     const o = obj(x);
     return { guardian: num(o.guardian), kind: enumName(o.kind), event: toEventRef(o.event), slot: num(o.slot), recordedAt: num(o.recorded_at) };
+  });
+}
+
+/** `blinded_points`: null for a warrant opened with open_warrant. */
+export function toPoints(v: unknown): Uint8Array[] | null {
+  return v === null || v === undefined ? null : (v as unknown[]).map(bytes);
+}
+
+export function toCheckedDelivery(v: unknown): CheckedDeliveryRecord {
+  const o = obj(v);
+  const parts = Object.entries(obj(o.parts)).map(([slot, x]) => {
+    const p = obj(x);
+    return { slot: Number(slot), u: bytes(p.u), v: bytes(p.v), proof: bytes(p.proof) };
+  });
+  return { parts: parts.sort((a, b) => a.slot - b.slot), completedAt: opt(o.completed_at, num) };
+}
+
+export function toPointFaults(v: unknown): PointFault[] {
+  return (v as unknown[]).map((x) => {
+    const o = obj(x);
+    return { slot: num(o.slot), guardians: nums(o.guardians), recordedAt: num(o.recorded_at) };
   });
 }
 

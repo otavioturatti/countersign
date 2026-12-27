@@ -14,6 +14,9 @@
  *                                  the first moment (included) until the second (not included): as many
  *                                  warrants of at most 8 transfers as it takes, bound to one statement at
  *                                  the end of each one's order text (src/request.ts)
+ *   open and request open a checked warrant where the instance's build has them: the contract verifies
+ *   every part when a guardian posts it. --ordinary opens one whose sealed bundles are checked once
+ *   they are published (one transaction per guardian instead of eight)
  *   extend <id> --notice <5m | 2026-12-30T12:00Z> --order-file <path> [--record]
  *                                  ask to move the notice date; two guardians approve it
  *                                  (--order "<text>" for demos, as above)
@@ -58,6 +61,9 @@ import { HANDOFF_LIMITS, fileHandOff } from "./cosign.js";
 import { dateUtc, openRequest, prepareRequest, preparedFromJson, preparedToJson, type PreparedRequest } from "./request.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 
+/** --ordinary: an ordinary warrant; otherwise checked wherever the instance's build has it. */
+const kind = (p: Parsed): { checked?: boolean } => (one(p, "ordinary") !== undefined ? { checked: false } : {});
+
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const say = (s = "") => process.stdout.write(`${s}\n`);
 
@@ -82,6 +88,9 @@ const HELP = `Warrant authority (testnet only)
                                                  days: an older start is refused unless --partial, and the
                                                  statement then says so. --resume <file> goes on with a
                                                  request that stopped before every part was open
+  open and request open a checked warrant where the instance's build has them: the contract verifies every
+  part when a guardian posts it (eight transactions per guardian). --ordinary: sealed bundles instead (one
+  transaction per guardian), checked once they are published
   npm run authority -- extend <id> --notice <5m | 2026-12-30T12:00Z> --order-file <path> [--record]
                                                  ask to move the notice date under a new order;
                                                  two guardians approve it (npm run guardian -- extend <id>);
@@ -143,7 +152,7 @@ function signing(p: Parsed): AuthorityIdentity {
 }
 
 async function main(): Promise<void> {
-  const p = parseCommandLine(process.argv.slice(2), ["record", "unapproved", "dry-run", "partial"]);
+  const p = parseCommandLine(process.argv.slice(2), ["record", "unapproved", "dry-run", "partial", "ordinary"]);
   switch (p.command) {
     case "help":
       say(HELP);
@@ -185,7 +194,8 @@ async function main(): Promise<void> {
       const noticeIn = seconds(one(p, "notice") ?? "5m");
       const expiresIn = seconds(one(p, "expires") ?? String(Math.max(60, noticeIn - 60)));
       if (one(p, "handoff") !== undefined && expiresIn <= handoffSeconds(p)) throw new Error("the warrant would expire during the hand-off: give --expires (and --notice) longer than --handoff-for, 1h by default");
-      const w = await openWarrant(chain, a, { items, legalText: legal, noticeIn, expiresIn });
+      const w = await openWarrant(chain, a, { items, legalText: legal, noticeIn, expiresIn, ...kind(p) });
+      if (w.checked) say("checked warrant: the contract verifies each guardian's part when it is posted (eight transactions per guardian, whatever the number of transfers)");
       say(`warrant ${w.id} opened: ${items.length} event(s), scope_hash ${toHex(w.scopeHash)}, legal basis commitment ${toHex(w.legalHash)}`);
       say(`  notice at ${new Date(w.noticeAt * 1000).toISOString()}, request expires ${new Date(w.expiresAt * 1000).toISOString()}`);
       say(`  ${explorerTx(w.tx.hash)}`);
@@ -236,7 +246,7 @@ async function main(): Promise<void> {
       if (resume === undefined) writeSecretJson(saved, preparedToJson(prepared));
       say(`the request, its scopes and salts are kept in ${saved} (mode 600, secret until the notice date); if this stops: --resume <that file>, with the same order text`);
       let file = inst.file;
-      const parts = await openRequest(chain, a, prepared, { legalText: legal, noticeIn, expiresIn }, (w, part) => {
+      const parts = await openRequest(chain, a, prepared, { legalText: legal, noticeIn, expiresIn, ...kind(p) }, (w, part) => {
         say(`warrant ${w.id} opened: part ${part} of ${prepared.parts.length}, ${prepared.parts[part - 1]!.items.length} event(s), notice at ${new Date(w.noticeAt * 1000).toISOString()}`);
         say(`  ${explorerTx(w.tx.hash)}`);
         writeSecretJson(join(warrantHome(), "warrants", `${inst.contract}-${w.id}.json`), { id: w.id, contract: inst.contract, request: saved, part, legalSalt: toHex(w.legalSalt), legalBasisHash: toHex(w.legalHash), sealed: w.legalDocument, tx: w.tx.hash });

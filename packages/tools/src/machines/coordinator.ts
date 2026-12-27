@@ -204,7 +204,7 @@ async function coordinate(m: Machine, o: { out: string; url: string | null; comm
   if (reg) link(`the authority ${authority.address} registers, with a proof of possession of its key; the two guardians endorse it when they approve`, reg.hash);
   const transfers = new RpcTransferLookup(token.contractId);
   const items = await again("reading the transfer", () => scopeFromTransfers(transfers, [{ txHash: fromHex(sent) }]), say);
-  const w = await openWarrant(chain, authority, { items, legalText: LEGAL_TEXT, noticeIn: NOTICE_IN, expiresIn: EXPIRES_IN });
+  const w = await openWarrant(chain, authority, { items, checked: false, legalText: LEGAL_TEXT, noticeIn: NOTICE_IN, expiresIn: EXPIRES_IN });
   link(`warrant ${w.id} opened; guardians can answer until ${new Date(w.expiresAt * 1000).toISOString()}`, w.tx.hash);
   file = { ...recordOpened(file, authority, w), contract: d.contractId };
   link("the sealed order, announced on this machine's own account", (await announce(me, encodeBlob("warrant", { id: w.id, authority: authority.address, file } satisfies WarrantNote))).hash);

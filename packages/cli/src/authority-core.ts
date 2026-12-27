@@ -40,6 +40,7 @@ import {
   H,
   authorityCtx,
   be32,
+  blindedPoints,
   bundleHash,
   bytesToBigInt,
   concat,
@@ -78,6 +79,7 @@ import {
   type X25519Keypair,
 } from "@warrant/core";
 
+import { openParts } from "./checked.js";
 import { readSecretJson, writeSecretJson } from "./store.js";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -159,10 +161,18 @@ export interface OpenOptions {
   legalText: string;
   noticeIn: number;
   expiresIn: number;
+  /**
+   * A checked warrant: the contract verifies every part when a guardian posts
+   * it. Left out, checked wherever the instance's build has it. false: an
+   * ordinary one, whose bundles are checked once they are published.
+   */
+  checked?: boolean;
 }
 
 export interface OpenedWarrant {
   id: number;
+  /** The contract verifies the parts at delivery (OpenOptions.checked). */
+  checked: boolean;
   tx: TxResult;
   scopeHash: Uint8Array;
   /** The salted commitment to the legal basis text (legal_basis_hash on chain). */
@@ -186,6 +196,7 @@ function sealedDocument(kind: SealedDocument["kind"], auth: AuthorityIdentity, b
 }
 
 export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o: OpenOptions): Promise<OpenedWarrant> {
+  const checked = o.checked ?? (await chain.supportsChecked());
   const salt = o.scopeSalt ?? new Uint8Array(randomBytes(32));
   const sh = scopeHash(o.items, salt);
   const guardians = await chain.guardians();
@@ -195,8 +206,9 @@ export async function openWarrant(chain: WarrantApi, auth: AuthorityIdentity, o:
   const now = await chain.now();
   const noticeAt = now + o.noticeIn;
   const expiresAt = now + o.expiresIn;
-  const tx = await chain.openWarrant(auth.keypair, { scopeHash: sh, legalBasisHash: legalHash, envelope, noticeAt, sunsetAt: null, expiresAt });
-  return { id: tx.id, tx, scopeHash: sh, legalHash, legalSalt: legal.salt, legalDocument: sealedDocument("legal-basis", auth, legal.boxes), noticeAt, expiresAt };
+  const args = { scopeHash: sh, legalBasisHash: legalHash, envelope, noticeAt, expiresAt };
+  const tx = checked ? await chain.openCheckedWarrant(auth.keypair, { ...args, points: blindedPoints(o.items, salt) }) : await chain.openWarrant(auth.keypair, { ...args, sunsetAt: null });
+  return { id: tx.id, checked, tx, scopeHash: sh, legalHash, legalSalt: legal.salt, legalDocument: sealedDocument("legal-basis", auth, legal.boxes), noticeAt, expiresAt };
 }
 
 /**
@@ -364,7 +376,18 @@ export async function openResult(chain: WarrantApi, auth: AuthorityIdentity, tra
   const partials = new Map<string, Map<number, Point>>();
   const invalid = new Map<string, number[]>();
   const deliveries: WarrantResult["deliveries"] = [];
-  for (const g of w.delivered) {
+  const checked = (await chain.blindedPoints(id)) !== null;
+  if (checked) {
+    // Every part counts, also of a guardian that posted only some of them.
+    const r = await openParts(chain, { id, guardians: w.approvals, verification, instance, a: auth.a, A: pointToBytes(auth.A), scope });
+    deliveries.push(...r.deliveries);
+    for (const [j, it] of scope.items.entries()) {
+      const key = `${toHex(it.event.txHash)}#${it.event.eventIndex}`;
+      partials.set(key, r.partials[j]!);
+      invalid.set(key, r.invalid[j]!);
+    }
+  }
+  for (const g of checked ? [] : w.delivered) {
     let items: DeliveryItem[] | null;
     try {
       items = await deliveredItems(chain, auth, id, g);

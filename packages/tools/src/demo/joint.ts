@@ -265,7 +265,7 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
   const reg = await registerAuthority(chain, bothParties);
   if (reg) await record("propose_authority, signed by the requester and the court", reg.hash, true);
   const items = await scopeFromTransfers(transfers, [{ txHash: fromHex(sent.hash) }]);
-  const order = { items, legalText: "Example Court, testnet fiction: order demo-joint/1", noticeIn: NOTICE_IN, expiresIn: NOTICE_IN - 10 };
+  const order = { items, checked: false, legalText: "Example Court, testnet fiction: order demo-joint/1", noticeIn: NOTICE_IN, expiresIn: NOTICE_IN - 10 };
   const refused: RefusedAttempt[] = [];
   refused.push(await refusedAlone("open_warrant by the requester alone", "authority", requester.address, requester.keypair, (signer) => openWarrant(chain, { ...requester, keypair: signer }, order)));
 

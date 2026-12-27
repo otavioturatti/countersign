@@ -5,7 +5,7 @@
  * data (collect.ts) and on recorded data (fixtures/demo, --offline).
  */
 
-import type { Authority, Dealing, DeliveryItem, DkgStatus, EventRef, GroupKey, GuardianInfo, Profile, RevealedScope, ScopeItem, TokenWiring, Violation, Warrant, WarrantStatus } from "@warrant/chain";
+import type { Authority, Dealing, DeliveryItem, DkgStatus, EventRef, GroupKey, GuardianInfo, PointFault, Profile, RevealedScope, ScopeItem, TokenWiring, Violation, Warrant, WarrantStatus } from "@warrant/chain";
 import { fromHex, toHex, type RequestRead, type TransferEventJson } from "@warrant/core";
 
 export const SNAPSHOT_VERSION = 1;
@@ -146,6 +146,13 @@ export interface ExtensionJson {
   orderSealedFor?: number[];
 }
 
+/** A checked warrant's points, the parts the contract accepted, and the points proved wrong (hex; checked-checks.ts). */
+export interface CheckedJson {
+  points: string[];
+  parts: { guardian: number; completedAt: number | null; parts: { slot: number; u: string; v: string; proof: string }[] }[];
+  faults: PointFault[];
+}
+
 export interface WarrantJson {
   id: number;
   warrant: WarrantRecordJson;
@@ -155,6 +162,8 @@ export interface WarrantJson {
   published: PublishedJson[];
   violations: ViolationJson[];
   extensions: ExtensionJson[];
+  /** Present for a checked warrant only: it has no bundles, so `deliveries` and `published` are empty. */
+  checked?: CheckedJson;
   /**
    * The legal basis text, once public: published at the notice date with
    * `legalSalt`, or (older runs, no salt) kept in the clear under its plain

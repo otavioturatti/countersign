@@ -85,7 +85,7 @@ export interface OpenedPart {
 }
 
 /** Opens one warrant per part that is not on chain yet. `onOpened` runs after each one, before the next: what it files is not lost if a later one fails. */
-export async function openRequest(chain: WarrantApi, auth: AuthorityIdentity, p: PreparedRequest, o: { legalText: string; noticeIn: number; expiresIn: number }, onOpened: (w: OpenedWarrant, part: number) => void = () => undefined): Promise<OpenedPart[]> {
+export async function openRequest(chain: WarrantApi, auth: AuthorityIdentity, p: PreparedRequest, o: { legalText: string; noticeIn: number; expiresIn: number; checked?: boolean }, onOpened: (w: OpenedWarrant, part: number) => void = () => undefined): Promise<OpenedPart[]> {
   if (p.statement.contract !== chain.contractId) throw new Error(`the request was prepared for contract ${p.statement.contract}, not ${chain.contractId}`);
   const legalText = withStatement(o.legalText, p.statement);
   const bytes = new TextEncoder().encode(legalText).length;
@@ -103,7 +103,7 @@ export async function openRequest(chain: WarrantApi, auth: AuthorityIdentity, p:
       out.push({ part: i + 1, id: have, opened: null });
       continue;
     }
-    const w = await openWarrant(chain, auth, { items: part.items, scopeSalt: part.salt, legalText, noticeIn: o.noticeIn, expiresIn: o.expiresIn });
+    const w = await openWarrant(chain, auth, { items: part.items, scopeSalt: part.salt, legalText, noticeIn: o.noticeIn, expiresIn: o.expiresIn, ...(o.checked === undefined ? {} : { checked: o.checked }) });
     onOpened(w, i + 1);
     out.push({ part: i + 1, id: w.id, opened: w });
   }

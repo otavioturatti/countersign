@@ -49,6 +49,7 @@ import {
 } from "@warrant/core";
 import { commit } from "@warrant/confidential-token-sdk";
 
+import { evidencePart, partLines, pointLines, type CheckedInput } from "./checked-checks.js";
 import {
   deliveryItemOf,
   eventKey,
@@ -589,6 +590,21 @@ function orderTextLine(what: string, commitment: string, o: { text?: string; sal
     : warn(`${what}: ${why}, but the instance file has neither a sealed copy nor the published text (only its commitment ${short(commitment)} is public); the authority files and publishes it with npm run authority -- publish ${a.warrant} --record`);
 }
 
+function checkedInput(s: Snapshot, wj: WarrantJson): CheckedInput {
+  const { warrant: w, id } = wj;
+  const auth = s.authorities.find((a) => a.address === w.authority);
+  return {
+    wj,
+    keyOf: (g) => {
+      const Ki = verificationKeyOf(s, w.epoch, g, w.generation ?? 1);
+      return Ki ? pointToBytes(Ki) : null;
+    },
+    authorityKey: auth ? unhex(auth.key) : null,
+    instance: instanceBytes(s),
+    tx: (name, match) => eventTx(s, name, id, match),
+  };
+}
+
 /** `token`: the pins the snapshot's token is judged with (tokenVerdict); left out, a named token is a SKIP. */
 export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): CheckLine[] {
   const wj = s.warrants.find((x) => x.id === id);
@@ -629,7 +645,8 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
     const tx = eventTx(s, "delivery_committed", id, (x) => Number(x.guardian) === d.guardian);
     out.push(okD ? ok(`guardian ${d.guardian} delivered (it approved; before expiry): commitment ${short(d.bundleHash)}, envelope ${unhex(d.envelope).length} bytes`, tx) : fail(`guardian ${d.guardian} delivered without approving or after expiry`, tx));
   }
-  if (w.delivered.length !== wj.deliveries.length) out.push(fail(`delivered [${w.delivered.join(",")}] but ${wj.deliveries.length} delivery records readable`));
+  if (wj.checked) out.push(...partLines(checkedInput(s, wj)));
+  else if (w.delivered.length !== wj.deliveries.length) out.push(fail(`delivered [${w.delivered.join(",")}] but ${wj.deliveries.length} delivery records readable`));
 
   for (const e of wj.extensions) {
     const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
@@ -639,7 +656,11 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
     if (order) out.push(order);
   }
 
-  if (w.decision !== "Approved") return out;
+  if (w.decision !== "Approved") {
+    // Its scope can be revealed all the same: then its blinded points are recomputed too.
+    if (wj.checked && wj.scope) out.push(...pointLines(checkedInput(s, wj)).lines);
+    return out;
+  }
   if (!s.profile.publicTrail) {
     out.push(info("profile without public trail: nothing is revealed on chain"));
     return out;
@@ -688,6 +709,12 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
   const inst = instanceBytes(s);
   let unread = 0;
   let incomplete = 0;
+  if (wj.checked) {
+    // Nothing to publish: the parts were checked and public when posted. What the reveal adds is the points.
+    const points = pointLines(checkedInput(s, wj));
+    out.push(...points.lines);
+    recomputed.push(...points.violations);
+  }
   for (const d of wj.deliveries) {
     const pub = wj.published.find((p) => p.guardian === d.guardian);
     if (!pub && w.published.includes(d.guardian)) {
@@ -757,7 +784,7 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
     else if (!now && s.gaps.length > 0) out.push(warn(`${who} left the guardians; its suspension, kept by address, shows only in the guardian_suspended event, which is not among the events read (${s.gaps.join("; ")})`));
     else out.push(fail(`${who} has a violation but its address is not suspended`));
   }
-  if (st === "Published" && unread === 0 && incomplete === 0) out.push(ok(`trail published: scope revealed and every delivered bundle published, read and checked`));
+  if (st === "Published" && unread === 0 && incomplete === 0) out.push(ok(wj.checked ? `trail published: scope revealed; every part was checked by the contract when it was posted, and the blinded points can be recomputed by anyone` : `trail published: scope revealed and every delivered bundle published, read and checked`));
   return out;
 }
 
@@ -827,7 +854,10 @@ export function evidenceChecks(s: Snapshot, e: Evidence, token?: TokenPins): Evi
   out.push(used.length >= 2 ? ok(`opening combines the deliveries of guardians [${used.join(",")}] (2 of 3 needed)`) : fail(`only ${used.length} delivery used: one share opens nothing`));
   for (const g of used) {
     const d = wj.deliveries.find((x) => x.guardian === g);
-    if (!d) out.push(fail(`guardian ${g} made no delivery for warrant ${e.warrant}`));
+    if (wj.checked) {
+      const have = wj.checked.parts.some((x) => x.guardian === g);
+      out.push(have && w.approvals.includes(g) ? ok(`guardian ${g}: approved, and the contract holds parts it accepted from it for this warrant`) : fail(`guardian ${g} has no accepted part on chain for warrant ${e.warrant}`));
+    } else if (!d) out.push(fail(`guardian ${g} made no delivery for warrant ${e.warrant}`));
     else if (!w.approvals.includes(g)) out.push(fail(`guardian ${g} delivered without approving`));
     else out.push(d.bundleHash === e.bundleHashes[String(g)] ? ok(`guardian ${g}: the evidence's bundle hash is the commitment on chain`) : fail(`guardian ${g}: bundle hash differs from the commitment on chain`));
   }
@@ -840,7 +870,15 @@ export function evidenceChecks(s: Snapshot, e: Evidence, token?: TokenPins): Evi
     const inScope = wj.scope.items.find((x) => eventKey(x.event) === eventKey(e.event));
     out.push(inScope ? ok(`${eventName(s, e.event)} is in the revealed scope of warrant ${e.warrant}`) : fail(`${eventName(s, e.event)} is NOT in the scope of warrant ${e.warrant}`));
     const auth = s.authorities.find((a) => a.address === w.authority);
-    for (const g of used) {
+    const slot = wj.scope.items.findIndex((x) => eventKey(x.event) === eventKey(e.event));
+    const points = wj.checked ? pointLines(checkedInput(s, wj)) : null;
+    for (const g of wj.checked ? used : []) {
+      const good = evidencePart(checkedInput(s, wj), g, slot);
+      out.push(good ? ok(`guardian ${g}: its accepted part for this event verifies against the blinded point of slot ${slot} and is bound to warrant ${e.warrant}`) : fail(`guardian ${g}: no valid part for this event`));
+    }
+    // The blinded point is this event's only if the revealed salt gives it.
+    if (points) out.push(...points.lines.map((l): CheckLine => (l.verdict === "warn" ? { ...l, verdict: "fail" } : l)));
+    for (const g of wj.checked ? [] : used) {
       const pub = wj.published.find((p) => p.guardian === g);
       if (!pub && w.published.includes(g)) {
         out.push(fail(`guardian ${g}: its bundle is published on chain, but its items could not be read: the item this evidence relies on was NOT checked`));

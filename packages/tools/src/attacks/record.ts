@@ -18,7 +18,8 @@ import type { CheckLine } from "../checks.js";
 import { recordedCodeLine } from "../facts.js";
 import type { RecordedTx as HistoryTx } from "../history.js";
 import { REPO_ROOT } from "../infra.js";
-import { ATTACKS, errorCode, type Role } from "./plan.js";
+import { CHECKED_REFUSALS } from "./checked-plan.js";
+import { ATTACKS, errorCode, type Attack, type Role } from "./plan.js";
 
 export const ATTACKS_RECORD = join(REPO_ROOT, "contracts", "warrant", "evidence", "testnet-attacks.json");
 /** What a recorded deployment is called, where the others name a contract function. */
@@ -57,6 +58,8 @@ export interface HonestStep extends RecordedTx {
 
 export interface AttackRecord {
   version: 1;
+  /** The list its attacks come from: plan.ts when absent, checked-plan.ts (npm run checked-run) when "checked". */
+  plan?: "checked";
   run: string;
   network: "testnet";
   note: string;
@@ -77,6 +80,8 @@ export function loadAttackRecord(path = ATTACKS_RECORD): AttackRecord {
   if (r.version !== 1 || r.network !== "testnet" || !Array.isArray(r.attacks) || !Array.isArray(r.honest)) throw new Error(`${path} is not a record of npm run attacks`);
   return r;
 }
+
+const planOf = (r: AttackRecord): readonly Attack[] => (r.plan === "checked" ? CHECKED_REFUSALS : ATTACKS);
 
 export interface ExpectedTx {
   hash: string;
@@ -158,15 +163,16 @@ function txProblems(t: RecordedTx, claim: { source?: string; contract: string; f
 /** The record against itself and against the list of attacks. No network. */
 export function recordChecks(r: AttackRecord): CheckLine[] {
   const lines: CheckLine[] = [];
-  const missing = ATTACKS.filter((p) => r.attacks.filter((a) => a.id === p.id).length !== 1).map((p) => p.id);
-  const unknown = r.attacks.filter((a) => !ATTACKS.some((p) => p.id === a.id)).map((a) => a.id);
+  const plan = planOf(r);
+  const missing = plan.filter((p) => r.attacks.filter((a) => a.id === p.id).length !== 1).map((p) => p.id);
+  const unknown = r.attacks.filter((a) => !plan.some((p) => p.id === a.id)).map((a) => a.id);
   const all = attackTransactions(r);
   if (missing.length || unknown.length) lines.push(fail(`the record does not hold each attack once (missing or repeated: ${missing.join(", ") || "none"}; unknown: ${unknown.join(", ") || "none"})`));
   else if (new Set(all.map((t) => t.hash)).size !== all.length) lines.push(fail("the record names one transaction twice"));
-  else lines.push(ok(`the record holds each of the ${ATTACKS.length} attacks once, against contract ${r.contract}, and ${r.honest.length} honest steps of the same run`));
+  else lines.push(ok(`the record holds each of the ${plan.length} attacks once, against contract ${r.contract}, and ${r.honest.length} honest steps of the same run`));
 
   for (const a of r.attacks) {
-    const p = ATTACKS.find((x) => x.id === a.id);
+    const p = plan.find((x) => x.id === a.id);
     if (!p) continue;
     const code = errorCode(p.error);
     const why = txProblems(a, { source: r.accounts[p.attacker], contract: r.contract, function: p.fn }, "failed");

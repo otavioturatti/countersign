@@ -169,7 +169,7 @@ test("testnet: three guardian processes, authority and operator, from init to LA
   await run("authority", "authority", ["init", "--label", "Example Court, testnet fiction"]);
   await run("authority", "authority", ["register", "--record"]);
   const open = async (n: string, notice: number, expires: number) => {
-    const out = await run("authority", "authority", ["open", "--tx", sent.tx.hash, "--legal", `Example Court, testnet fiction: order 2026-12-15/e2e-${n}`, "--notice", `${notice}s`, "--expires", `${expires}s`, "--record"]);
+    const out = await run("authority", "authority", ["open", "--ordinary", "--tx", sent.tx.hash, "--legal", `Example Court, testnet fiction: order 2026-12-15/e2e-${n}`, "--notice", `${notice}s`, "--expires", `${expires}s`, "--record"]);
     return Number(out.match(/warrant (\d+) opened/)![1]);
   };
   const w1 = await open("1", 330, 300);
