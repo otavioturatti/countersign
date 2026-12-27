@@ -5,6 +5,7 @@
 
 import { notPlainWasm, type DeliveryItem, type EventRef, type PublishedDocument, type SealedDocument, type TokenWiring, type WarrantApi } from "@warrant/chain";
 
+import type { ArchiveFile } from "../../guardian/src/archive.js";
 import {
   SNAPSHOT_VERSION,
   authorityJson,
@@ -51,6 +52,8 @@ export interface InstanceReader {
   events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }>;
   /** Transactions by hash; unknown ones are left out. */
   txs(hashes: string[]): Promise<TxJson[]>;
+  /** The event archive this reader falls back to, and whether a transfer had to be looked up in it because the RPC no longer has it. */
+  eventArchive?(): { file: ArchiveFile; used: boolean } | null;
   /** What the confidential token `token` is wired to, read on the network; a reader without it leaves the token unconfirmed. */
   tokenWiring?(token: string): Promise<TokenWiring>;
 }
@@ -63,6 +66,8 @@ export interface InstanceInfo {
   token: string;
   deployedLedger?: number;
   deployTx?: string;
+  /** The transaction that gave the contract the registry's manager role. */
+  grantTx?: string;
   wasmSha256?: string;
   /**
    * The guardians the instance file names, with their labels: compared with the chain's, and a label is shown
