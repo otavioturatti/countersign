@@ -1057,9 +1057,10 @@ failed, with the contract's error, and none changed what the contract holds:
 | Guardian 2 commits to a sealed bundle, which nobody could check, instead of posting its parts. | `deliver` | `CheckedWarrant` (79) | [06433365...](https://stellar.expert/explorer/testnet/tx/064333656204eabcb0fe5155aef0e860af427c6af699172f9386ca43af4a6292) |
 
 `npm run verify -- --instance reference/checked.json` recomputes the instance: each part again, and the
-eight points of each warrant from the revealed salt and scope. On Dec 27 it counted 32 facts: 31 ok and
-1 warning, the authority's false point. `npm run verify -- --snapshot reference/checked-snapshot.json`
-gives the same with no network. `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`
+eight points of each warrant from the revealed salt and scope. On Dec 27 it counted 33 facts: 31 ok and
+2 warnings, the authority's false point and the registry's admin, who can replace the key as in every `V080` run
+that has not renounced. `npm run verify -- --snapshot reference/checked-snapshot.json`
+recomputes the recorded state with no network, without the read of the registry's admin. `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`
 checks the record against itself (11 facts, all ok), and `npm run verify -- --attacks` with that file asks the testnet for
 each transaction, and with `--history` two of the network's history archives. What it cost, and what it would cost on the
 mainnet: [COSTS.md](COSTS.md) and [costs-checked-dec27.json](../contracts/warrant/evidence/costs-checked-dec27.json).
