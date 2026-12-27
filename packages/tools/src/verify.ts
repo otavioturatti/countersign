@@ -9,6 +9,8 @@
  *   npm run verify -- --reference           the reference instance with the three real guardians
  *   npm run verify -- --watch [seconds]     keep reading and print what changes (Ctrl+C stops)
  *   npm run verify -- --snapshot <file>     verify a recorded snapshot, no network (fixtures/demo)
+ *   npm run verify -- --attacks [file]      the attacks of npm run attacks: each recorded transaction FAILED on testnet
+ *                                           (default: contracts/warrant/evidence/testnet-attacks.json)
  *   npm run verify -- --archive <file>      transfers older than the RPC's 7 days from npm run archive's file
  *                                           (default: reference/archive/<token>.json, when the repository has it)
  *   npm run verify -- --reference --history the recorded transactions against the SDF's history archives, which keep
@@ -32,9 +34,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { errorMessage, explorerContract, loadInstance, tokenPins, type Instance, type TokenPins } from "@warrant/chain";
+import { errorMessage, explorerContract, loadInstance, rawRpc, tokenPins, type Instance, type RawRpc, type TokenPins } from "@warrant/chain";
 
 import { ArchiveTransferLookup, archiveFor, loadArchive } from "../../guardian/src/archive.js";
+import { ATTACKS_RECORD, chainChecks, loadAttackRecord, recordChecks } from "./attacks/record.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence, type Pinned } from "./checks.js";
 import { collect, type CollectOptions, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
@@ -68,6 +71,8 @@ export interface VerifyArgs {
   joint?: boolean;
   /** --joint without the network. */
   offline?: boolean;
+  /** The record of npm run attacks to check against the testnet, instead of an instance. */
+  attacks?: string;
 }
 
 export interface VerifyDeps {
@@ -83,6 +88,8 @@ export interface VerifyDeps {
   historyFetch?: HistoryFetch;
   /** What --joint reads from the network. */
   joint?: JointReader;
+  /** Raw JSON-RPC calls, for --attacks (default: the testnet RPC). */
+  raw?: RawRpc;
 }
 
 export function parseVerifyArgs(argv: string[]): VerifyArgs {
@@ -139,6 +146,11 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
       case "--offline":
         a.offline = true;
         break;
+      case "--attacks": {
+        const next = argv[i + 1];
+        a.attacks = next !== undefined && !next.startsWith("--") ? argv[++i]! : ATTACKS_RECORD;
+        break;
+      }
       default:
         throw new Error(`unknown option ${k} (npm run verify -- --help)`);
     }
@@ -147,6 +159,7 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
   if (a.joint && argv.some((k) => k !== "--joint" && k !== "--offline")) throw new Error("--joint checks its own recorded run: give it alone, or with --offline");
   // Combinations that would check less than they seem to are refused (verification of Dec 20, N5).
   const sources = (["contract", "instance", "reference", "snapshot"] as const).filter((n) => (n === "reference" ? a.reference : a[n] !== undefined));
+  if (a.attacks !== undefined && argv.filter((x) => x.startsWith("--")).length > 1) throw new Error("--attacks checks the record of npm run attacks and nothing else: run it alone");
   if (sources.length > 1) throw new Error(`give one instance: ${sources.map((n) => `--${n}`).join(" and ")} name different things`);
   if (a.token !== undefined && a.contract === undefined) throw new Error("--token goes with --contract: an instance file or a snapshot names its own token");
   if (a.watch !== undefined && a.evidence !== undefined) throw new Error("--watch gives no verdict: check --evidence without --watch");
@@ -168,7 +181,7 @@ function printLines(out: Sink, lines: CheckLine[]): void {
 /** Exit code of a run whose lines failed nowhere but left some fact unchecked. */
 export const INCOMPLETE = 3;
 
-function summary(out: Sink, lines: CheckLine[]): number {
+export function summary(out: Sink, lines: CheckLine[]): number {
   const t = tally(lines);
   out("");
   out(
@@ -356,6 +369,23 @@ async function watch(info: InstanceInfo, a: VerifyArgs, d: VerifyDeps): Promise<
   return worst;
 }
 
+// ---------------------------------------------------------------- attacks
+
+/** The record of npm run attacks against itself, then each of its transactions against the testnet. */
+async function verifyAttacks(path: string, d: VerifyDeps): Promise<number> {
+  const out = d.out;
+  out(bold("Warrant verifier: recorded attacks") + dim(" (read-only: testnet RPC, signs nothing)"));
+  const r = loadAttackRecord(path);
+  out(`run ${r.run}, contract ${r.contract}`);
+  sectionHead(out, "The record against itself");
+  const own = recordChecks(r);
+  printLines(out, own);
+  sectionHead(out, "Each transaction on the testnet");
+  const chain = await chainChecks(r, d.raw ?? rawRpc);
+  printLines(out, chain);
+  return summary(out, [...own, ...chain]);
+}
+
 // ---------------------------------------------------------------- main
 
 /** The recorded run with the two joint accounts: from the file, then (unless --offline) against the ledger. */
@@ -384,6 +414,7 @@ async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
 export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   if (a.joint) return verifyJoint(a, d);
   const out = d.out;
+  if (a.attacks !== undefined) return verifyAttacks(a.attacks, d);
   out(bold("Warrant verifier") + dim(a.snapshot ? " (recorded snapshot, no network)" : " (read-only: testnet RPC, signs nothing)"));
   let ev: Evidence | undefined;
   if (a.evidence) {
