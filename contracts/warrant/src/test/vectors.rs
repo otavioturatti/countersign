@@ -5,11 +5,13 @@ extern crate std;
 
 use soroban_sdk::{Bytes, BytesN, Env};
 
+use crate::checked;
 use crate::pop;
 use crate::proofs::{self, POK_DOMAIN};
 
 const DLEQ: &str = include_str!("../../../../packages/core/test/vectors/dleq-v1.json");
 const DELIVERY: &str = include_str!("../../../../packages/core/test/vectors/delivery-v1.json");
+const CHECKED: &str = include_str!("../../../../packages/core/test/vectors/checked-v1.json");
 const POP: &str = include_str!("../../../../packages/core/test/vectors/pop-v1.json");
 const POP2: &str = include_str!("../../../../packages/core/test/vectors/pop-v2.json");
 const RESHARE: &str = include_str!("../../../../packages/core/test/vectors/reshare-v1.json");
@@ -152,6 +154,49 @@ fn delivery_vectors_from_typescript() {
             &hx::<64>(&e, case["V"].as_str().unwrap()),
             &ctx,
             &hx::<80>(&e, case["proof"].as_str().unwrap()),
+        );
+        assert_eq!(ok, case["valid"].as_bool().unwrap(), "{}", case["name"]);
+    }
+}
+
+/// Checked deliveries: the contract derives the blinding scalars and the
+/// points of packages/core/src/checked.ts, and accepts exactly its valid parts.
+#[test]
+fn checked_vectors_from_typescript() {
+    let v: serde_json::Value = serde_json::from_str(CHECKED).unwrap();
+    let e = Env::default();
+    e.cost_estimate().budget().reset_unlimited();
+    let salt = hx::<32>(&e, v["salt"].as_str().unwrap());
+    let r_e = v["rE"].as_array().unwrap();
+    let points = v["points"].as_array().unwrap();
+    assert_eq!(points.len() as u32, crate::MAX_ITEMS);
+    for (j, p) in points.iter().enumerate() {
+        let slot = j as u32;
+        assert_eq!(hex::encode(checked::blinding(&e, &salt, slot)), v["blinding"][j].as_str().unwrap(), "b, slot {slot}");
+        let r = r_e.get(j).map(|r| hx::<64>(&e, r.as_str().unwrap()));
+        assert_eq!(checked::blind(&e, &salt, slot, r), hx::<64>(&e, p.as_str().unwrap()), "B, slot {slot}");
+    }
+    let instance = hx::<88>(&e, v["instance"].as_str().unwrap());
+    for case in v["cases"].as_array().unwrap() {
+        let num = |k: &str| case[k].as_u64().unwrap() as u32;
+        let point = |k: &str| hx::<64>(&e, case[k].as_str().unwrap());
+        // checked_delivery_ctx, with the instance of the file.
+        let mut ctx = Bytes::from_array(&e, &instance.to_array());
+        ctx.extend_from_array(&num("warrant").to_be_bytes());
+        ctx.extend_from_array(&num("slot").to_be_bytes());
+        ctx.extend_from_array(&point("B").to_array());
+        ctx.extend_from_array(&num("index").to_be_bytes());
+        let proof = hx::<80>(&e, case["proof"].as_str().unwrap());
+        let ok = proofs::verify_delivery_in(
+            &e,
+            proofs::CHECKED_DELIVERY_DOMAIN,
+            &point("Ki"),
+            &point("B"),
+            &point("A"),
+            &point("u"),
+            &point("v"),
+            &ctx,
+            &proof,
         );
         assert_eq!(ok, case["valid"].as_bool().unwrap(), "{}", case["name"]);
     }

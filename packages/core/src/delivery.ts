@@ -55,6 +55,7 @@ export function deliverPartial(
   A: Point,
   ctx: Uint8Array,
   rng: ScalarSource = secureScalar,
+  domain: string = DELIVERY_DOMAIN,
 ): Delivery {
   if (!isUsablePoint(rE) || !isUsablePoint(A)) throw new Error("R_e and A must be valid, non-identity points");
   const Ki = mul(share, H);
@@ -66,19 +67,19 @@ export function deliverPartial(
   const T1 = mul(w1, H);
   const T2 = mul(w2, H);
   const T3 = mul(w1, rE).add(mul(w2, A));
-  const c = challenge(DELIVERY_DOMAIN, indexedCtx(ctx, index), [H, Ki, U, V, rE, A, T1, T2, T3]);
+  const c = challenge(domain, indexedCtx(ctx, index), [H, Ki, U, V, rE, A, T1, T2, T3]);
   return { index, U, V, proof: { c, z1: modN(w1 + c * share), z2: modN(w2 + c * t) } };
 }
 
 /** Anyone: is (U, V) guardian `index`'s correct partial for R_e, encrypted to A? Never throws. */
-export function verifyDelivery(d: Delivery, Ki: Point, rE: Point, A: Point, ctx: Uint8Array): boolean {
+export function verifyDelivery(d: Delivery, Ki: Point, rE: Point, A: Point, ctx: Uint8Array, domain: string = DELIVERY_DOMAIN): boolean {
   const { c, z1, z2 } = d.proof;
   if (c < 0n || c >= TWO_128 || z1 < 0n || z1 >= N || z2 < 0n || z2 >= N) return false;
   if (![Ki, rE, A, d.U, d.V].every(isUsablePoint)) return false;
   const T1 = mul(z1, H).subtract(mul(c, Ki));
   const T2 = mul(z2, H).subtract(mul(c, d.U));
   const T3 = mul(z1, rE).add(mul(z2, A)).subtract(mul(c, d.V));
-  return challenge(DELIVERY_DOMAIN, indexedCtx(ctx, d.index), [H, Ki, d.U, d.V, rE, A, T1, T2, T3]) === c;
+  return challenge(domain, indexedCtx(ctx, d.index), [H, Ki, d.U, d.V, rE, A, T1, T2, T3]) === c;
 }
 
 /** Authority side: D_i = V − a·U. */

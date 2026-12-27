@@ -244,6 +244,40 @@ pub struct ItemChecked {
     pub valid: bool,
 }
 
+/// open_checked_warrant: the blinded points the guardians' parts are verified against.
+#[contractevent(topics = ["points_sealed"])]
+pub struct PointsSealed {
+    #[topic]
+    pub id: u32,
+    pub points: Vec<BytesN<64>>,
+}
+
+/// deliver_item: the part verified and was accepted.
+#[contractevent(topics = ["part_accepted"])]
+pub struct PartAccepted {
+    #[topic]
+    pub id: u32,
+    pub guardian: u32,
+    pub slot: u32,
+}
+
+/// The guardian's last slot came in: it has delivered.
+#[contractevent(topics = ["delivery_completed"])]
+pub struct DeliveryCompleted {
+    #[topic]
+    pub id: u32,
+    pub guardian: u32,
+}
+
+/// challenge_point: whether the blinded point is what the revealed scope and salt give.
+#[contractevent(topics = ["point_checked"])]
+pub struct PointChecked {
+    #[topic]
+    pub id: u32,
+    pub slot: u32,
+    pub valid: bool,
+}
+
 /// A proof-of-possession session opened (bound mode).
 #[contractevent(topics = ["pop_session"])]
 pub struct PopSession {

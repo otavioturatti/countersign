@@ -41,7 +41,7 @@ fn lambda(j: u32, d: &[u32]) -> BigUint {
 
 /// A redistribution under test: the new guardians and the test-only
 /// polynomials s_j(x) = k_j + c_j*x of the old guardians (k_j from `shares`).
-struct Re {
+pub struct Re {
     new: [Address; 3],
     cards: Vec<GuardianCard>,
     /// k_j of the generation being redistributed, j = 1..3.
@@ -100,7 +100,7 @@ fn card(e: &soroban_sdk::Env, a: &Address, x: u8) -> GuardianCard {
 }
 
 /// Guardian 3 replaced by a new guardian (index 3), guardians 1 and 2 kept.
-fn replace_third(k: &Kit, label: &'static str) -> Re {
+pub fn replace_third(k: &Kit, label: &'static str) -> Re {
     let e = &k.e;
     let g4 = Address::generate(e);
     let cards = Vec::from_array(e, [card(e, &k.g[0], 1), card(e, &k.g[1], 2), card(e, &g4, 40)]);
@@ -108,14 +108,14 @@ fn replace_third(k: &Kit, label: &'static str) -> Re {
 }
 
 /// Proposed by guardian 1, approved by guardian 2.
-fn approved(k: &Kit, re: &Re) -> u32 {
+pub fn approved(k: &Kit, re: &Re) -> u32 {
     let id = k.c.propose_reshare(&k.g[0], &re.cards);
     k.c.vote_reshare(&k.g[1], &id, &k.cards_hash(id));
     id
 }
 
 /// Old guardians in `dealers` deal; the three new guardians confirm over them.
-fn finish(k: &Kit, re: &Re, id: u32, dealers: &[u32]) {
+pub fn finish(k: &Kit, re: &Re, id: u32, dealers: &[u32]) {
     for &j in dealers {
         re.deal(k, id, &k.g[j as usize - 1], j);
     }

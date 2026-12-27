@@ -2,7 +2,7 @@
 //! warrants, deliveries, violations and the error codes. Every type here is
 //! part of the contract spec (INTERFACE.md lists them with their encodings).
 
-use soroban_sdk::{contracterror, contracttype, Address, Bytes, BytesN, Symbol, Vec};
+use soroban_sdk::{contracterror, contracttype, Address, Bytes, BytesN, Map, Symbol, Vec};
 
 /// Number of guardians and the threshold. Fixed in this version.
 pub const GUARDIANS: u32 = 3;
@@ -199,6 +199,14 @@ pub enum Error {
     /// vote_reshare: the cards the vote names (their hash) are not the
     /// proposal's cards.
     CardsMismatch = 76,
+    /// open_checked_warrant: not exactly MAX_ITEMS blinded points.
+    BadPoints = 77,
+    /// The warrant has no blinded points: it was opened with open_warrant, and
+    /// its deliveries go through `deliver`.
+    NotChecked = 78,
+    /// `deliver` on a warrant with blinded points: its parts go through
+    /// `deliver_item`, which verifies them.
+    CheckedWarrant = 79,
 }
 
 /// A guardian as given to the constructor: its account and its X25519 public key
@@ -460,6 +468,35 @@ pub struct Delivery {
     pub bundle_hash: BytesN<32>,
     pub envelope: Bytes,
     pub delivered_at: u64,
+}
+
+/// One part of a checked delivery, as deliver_item verified it: U = t*H,
+/// V = k_i*B + t*A for the slot's blinded point B, and the 80-byte proof.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CheckedPart {
+    pub u: BytesN<64>,
+    pub v: BytesN<64>,
+    pub proof: BytesN<80>,
+}
+
+/// What deliver_item accepted from one guardian, by slot.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CheckedDelivery {
+    pub parts: Map<u32, CheckedPart>,
+    /// When the last of the MAX_ITEMS slots came in.
+    pub completed_at: Option<u64>,
+}
+
+/// A blinded point that is not what the revealed scope and salt give
+/// (challenge_point), and the guardians that had posted a part for it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PointFault {
+    pub slot: u32,
+    pub guardians: Vec<u32>,
+    pub recorded_at: u64,
 }
 
 #[contracttype]

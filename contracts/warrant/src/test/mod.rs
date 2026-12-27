@@ -5,6 +5,7 @@ extern crate std;
 
 mod authority;
 mod challenge;
+mod checked;
 mod cost;
 mod dkg;
 mod exposure;

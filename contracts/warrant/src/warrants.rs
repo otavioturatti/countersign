@@ -81,53 +81,7 @@ impl WarrantContract {
         expires_at: u64,
     ) -> u32 {
         authority.require_auth();
-        load_authority(&e, &authority);
-        let key_epoch: u32 = or_fail(&e, iget(&e, &DataKey::KeyEpoch), Error::KeyNotSet);
-        let gk: GroupKey = pget(&e, &DataKey::GroupKey(key_epoch)).unwrap();
-        if !gk.in_registry {
-            panic_with_error!(&e, Error::KeyNotSet);
-        }
-        // The guardian set may change at the end of an approved
-        // redistribution: new warrants wait for it to complete or be cancelled.
-        no_reshare(&e);
-        if envelope.len() > MAX_ENVELOPE {
-            panic_with_error!(&e, Error::EnvelopeTooLarge);
-        }
-        let cfg = config(&e);
-        let p = &cfg.profile;
-        let t = now(&e);
-        if expires_at <= t || expires_at > notice_at {
-            panic_with_error!(&e, Error::BadTimes);
-        }
-        let lead = notice_at - t;
-        if lead < p.min_notice || lead > p.max_notice {
-            panic_with_error!(&e, Error::BadTimes);
-        }
-        let id: u32 = iget(&e, &DataKey::NextId).unwrap();
-        iset(&e, &DataKey::NextId, &(id + 1));
-        let w = Warrant {
-            authority: authority.clone(),
-            epoch: key_epoch,
-            generation: current_generation(&e),
-            scope_hash: scope_hash.clone(),
-            legal_basis_hash: legal_basis_hash.clone(),
-            opened_at: t,
-            expires_at,
-            original_notice_at: notice_at,
-            notice_at,
-            approvals: Vec::new(&e),
-            rejections: Vec::new(&e),
-            decision: Decision::Pending,
-            delivered: Vec::new(&e),
-            published: Vec::new(&e),
-            revealed_at: None,
-            late_flagged_at: None,
-        };
-        save_warrant(&e, id, &w);
-        wset(&e, &DataKey::Envelope(id), &envelope);
-        bump_instance(&e);
-        WarrantOpened { id, authority, scope_hash, legal_basis_hash, expires_at, notice_at }.publish(&e);
-        id
+        Self::open(&e, authority, scope_hash, legal_basis_hash, envelope, notice_at, expires_at)
     }
 
     /// A guardian approves. It must have endorsed the authority, unless the
@@ -194,6 +148,10 @@ impl WarrantContract {
         }
         if w.delivered.contains(i) {
             panic_with_error!(&e, Error::AlreadyDelivered);
+        }
+        // A checked warrant takes no bundle nobody can verify before its publication.
+        if e.storage().persistent().has(&DataKey::Points(id)) {
+            panic_with_error!(&e, Error::CheckedWarrant);
         }
         if now(&e) > w.expires_at {
             panic_with_error!(&e, Error::Expired);
@@ -362,6 +320,66 @@ impl WarrantContract {
 }
 
 impl WarrantContract {
+    /// Opens a warrant for `authority`, whose signature the caller checked
+    /// (open_warrant and open_checked_warrant).
+    pub(crate) fn open(
+        e: &Env,
+        authority: Address,
+        scope_hash: BytesN<32>,
+        legal_basis_hash: BytesN<32>,
+        envelope: Bytes,
+        notice_at: u64,
+        expires_at: u64,
+    ) -> u32 {
+        load_authority(e, &authority);
+        let key_epoch: u32 = or_fail(e, iget(e, &DataKey::KeyEpoch), Error::KeyNotSet);
+        let gk: GroupKey = pget(e, &DataKey::GroupKey(key_epoch)).unwrap();
+        if !gk.in_registry {
+            panic_with_error!(e, Error::KeyNotSet);
+        }
+        // The guardian set may change at the end of an approved
+        // redistribution: new warrants wait for it to complete or be cancelled.
+        no_reshare(e);
+        if envelope.len() > MAX_ENVELOPE {
+            panic_with_error!(e, Error::EnvelopeTooLarge);
+        }
+        let cfg = config(e);
+        let p = &cfg.profile;
+        let t = now(e);
+        if expires_at <= t || expires_at > notice_at {
+            panic_with_error!(e, Error::BadTimes);
+        }
+        let lead = notice_at - t;
+        if lead < p.min_notice || lead > p.max_notice {
+            panic_with_error!(e, Error::BadTimes);
+        }
+        let id: u32 = iget(e, &DataKey::NextId).unwrap();
+        iset(e, &DataKey::NextId, &(id + 1));
+        let w = Warrant {
+            authority: authority.clone(),
+            epoch: key_epoch,
+            generation: current_generation(e),
+            scope_hash: scope_hash.clone(),
+            legal_basis_hash: legal_basis_hash.clone(),
+            opened_at: t,
+            expires_at,
+            original_notice_at: notice_at,
+            notice_at,
+            approvals: Vec::new(e),
+            rejections: Vec::new(e),
+            decision: Decision::Pending,
+            delivered: Vec::new(e),
+            published: Vec::new(e),
+            revealed_at: None,
+            late_flagged_at: None,
+        };
+        save_warrant(e, id, &w);
+        wset(e, &DataKey::Envelope(id), &envelope);
+        bump_instance(e);
+        WarrantOpened { id, authority, scope_hash, legal_basis_hash, expires_at, notice_at }.publish(e);
+        id
+    }
+
     /// A pending warrant still within its expiry, on which guardian `i` has not
     /// voted; with `joining`, also an approved one (also after two deliveries:
     /// one of them may open nothing, and only the authority can tell).

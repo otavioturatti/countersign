@@ -34,6 +34,10 @@
 //!   guardian, and so does a published delivery proof that does not verify
 //!   (BadProof, found by challenge_item with a GLV check that fits the
 //!   instruction limit). A trail nobody reveals shows as LATE.
+//! - Checked deliveries (open_checked_warrant): the authority publishes the
+//!   warrant's points blinded with the scope's salt, and each guardian's part
+//!   is verified here when it is posted; a wrong one is refused
+//!   (checked.rs). open_warrant and deliver stay as they were.
 //! - Generations of shares: the key's shares can be redistributed to a new
 //!   set of three guardians (or refreshed for the same three) without changing
 //!   K or touching the registry. Two current guardians approve; two or three
@@ -53,13 +57,14 @@
 //! and the helpers the other modules share (guardians, registry writes, setup
 //! reads); dkg.rs the key generation; pop.rs the proof of possession, with
 //! its arithmetic in pop/frost.rs; warrants.rs authorities and warrants;
-//! trail.rs the public trail; reshare.rs the generations of shares. Curve and proofs: grumpkin.rs, glv.rs, proofs.rs.
+//! trail.rs the public trail; checked.rs the deliveries verified as they are posted; reshare.rs the generations of shares. Curve and proofs: grumpkin.rs, glv.rs, proofs.rs.
 #![no_std]
 
 use soroban_sdk::{
-    contract, contractclient, contractimpl, contracttype, panic_with_error, Address, Bytes, BytesN, Env, IntoVal, TryFromVal, Val, Vec,
+    contract, contractclient, contractimpl, contracttype, panic_with_error, Address, Bytes, BytesN, Env, IntoVal, Map, TryFromVal, Val, Vec,
 };
 
+pub mod checked;
 mod dkg;
 mod events;
 pub mod glv;
@@ -137,6 +142,13 @@ enum DataKey {
     /// Until when this guardian may not propose a redistribution again (its
     /// last proposal was cancelled with one approval).
     ReshareCooldown(Address),
+    // checked deliveries (persistent, all part of the trail)
+    /// The MAX_ITEMS blinded points of a warrant opened with open_checked_warrant.
+    Points(u32),
+    /// The parts accepted from a guardian (warrant, guardian).
+    Checked(u32, u32),
+    /// Blinded points challenge_point found wrong.
+    PointFaults(u32),
 }
 
 // ------------------------------------------------------------------ storage

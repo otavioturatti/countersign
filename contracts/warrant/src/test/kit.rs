@@ -128,6 +128,21 @@ pub fn prove_delivery(
     ctx: &Bytes,
     seed: &str,
 ) -> (BytesN<64>, BytesN<64>, BytesN<80>) {
+    let mut ictx = ctx.clone();
+    ictx.extend_from_array(&index.to_be_bytes());
+    prove_delivery_in(e, DELIVERY_DOMAIN, share, r_e, a, &ictx, seed)
+}
+
+/// The same under any challenge domain, with the complete context.
+pub fn prove_delivery_in(
+    e: &Env,
+    domain: &[u8],
+    share: &BigUint,
+    r_e: &BytesN<64>,
+    a: &BytesN<64>,
+    ictx: &Bytes,
+    seed: &str,
+) -> (BytesN<64>, BytesN<64>, BytesN<80>) {
     let t = sc(&format!("{seed}/t"));
     let w1 = sc(&format!("{seed}/w1"));
     let w2 = sc(&format!("{seed}/w2"));
@@ -137,9 +152,7 @@ pub fn prove_delivery(
     let t1 = mul_h(e, &w1);
     let t2 = mul_h(e, &w2);
     let t3 = add(e, &mul(e, &w1, r_e), &mul(e, &w2, a));
-    let mut ictx = ctx.clone();
-    ictx.extend_from_array(&index.to_be_bytes());
-    let c = proofs::challenge(e, DELIVERY_DOMAIN, &ictx, &[&h(e), &ki, &u, &v, r_e, a, &t1, &t2, &t3]);
+    let c = proofs::challenge(e, domain, ictx, &[&h(e), &ki, &u, &v, r_e, a, &t1, &t2, &t3]);
     let cb = BigUint::from_bytes_be(&c);
     let z1 = modn(&w1 + &cb * share);
     let z2 = modn(&w2 + &cb * &t);

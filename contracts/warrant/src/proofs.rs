@@ -13,6 +13,8 @@
 //!               || strkey(new guardian address) (56 ASCII)
 //!   delivery  = instance || be32(warrant id) || tx_hash (32) || be32(event_index) || R_e (64)
 //!               (the verifier appends be32(guardian index), as packages/core/src/delivery.ts does)
+//!   checked   = instance || be32(warrant id) || be32(slot) || B_slot (64) || be32(guardian index)
+//!               (a part of a checked delivery, checked.rs and packages/core/src/checked.ts)
 
 use soroban_sdk::{Address, Bytes, BytesN, Env, Vec};
 
@@ -38,6 +40,8 @@ pub const AUTHORITY_POP_DOMAIN: &[u8] = b"WARRANT_AUTHORITY_POP_V1";
 pub const RESHARE_POK_DOMAIN: &[u8] = b"WARRANT_RESHARE_POK_V1";
 pub const DLEQ_DOMAIN: &[u8] = b"WARRANT_DLEQ_V1";
 pub const DELIVERY_DOMAIN: &[u8] = b"WARRANT_DELIVERY_V1";
+/// A part of a checked delivery (checked.rs): the same statement for a blinded point.
+pub const CHECKED_DELIVERY_DOMAIN: &[u8] = b"WARRANT_CHECKED_DELIVERY_V1";
 pub const SCOPE_TAG: &[u8] = b"WARRANT_SCOPE_V1";
 pub const BUNDLE_TAG: &[u8] = b"WARRANT_BUNDLE_V1";
 pub const RESHARE_CARDS_TAG: &[u8] = b"WARRANT_RESHARE_CARDS_V1";
@@ -126,6 +130,23 @@ pub fn verify_delivery(
     ctx: &Bytes,
     proof: &BytesN<80>,
 ) -> bool {
+    verify_delivery_in(e, DELIVERY_DOMAIN, k_i, r_e, a, u, v, ctx, proof)
+}
+
+/// `verify_delivery` under the challenge domain `domain`: DELIVERY_DOMAIN for
+/// an event's R_e, CHECKED_DELIVERY_DOMAIN for a blinded point.
+#[allow(clippy::too_many_arguments)]
+pub fn verify_delivery_in(
+    e: &Env,
+    domain: &[u8],
+    k_i: &BytesN<64>,
+    r_e: &BytesN<64>,
+    a: &BytesN<64>,
+    u: &BytesN<64>,
+    v: &BytesN<64>,
+    ctx: &Bytes,
+    proof: &BytesN<80>,
+) -> bool {
     let c = Curve::new(e);
     let pb = proof.to_array();
     let c_bytes: [u8; 16] = split(&pb, 0);
@@ -154,7 +175,7 @@ pub fn verify_delivery(
         signed(&c.endo(&ap), &z2b),
         (c.neg(&vp), cc),
     ]));
-    challenge(e, DELIVERY_DOMAIN, ctx, &[&h_bytes, k_i, u, v, r_e, a, &t1, &t2, &t3]) == c_bytes
+    challenge(e, domain, ctx, &[&h_bytes, k_i, u, v, r_e, a, &t1, &t2, &t3]) == c_bytes
 }
 
 /// Feldman check of a revealed DKG share: share*H == A_0 + index*A_1, with
@@ -232,6 +253,16 @@ pub fn delivery_ctx(e: &Env, warrant: u32, event: &EventRef, r_e: &BytesN<64>) -
     b.extend_from_array(&event.event_index.to_be_bytes());
     b.extend_from_array(&r_e.to_array());
     b
+}
+
+/// Context of guardian `guardian`'s part for blinded point `b` in slot `slot`, complete.
+pub fn checked_delivery_ctx(e: &Env, warrant: u32, slot: u32, b: &BytesN<64>, guardian: u32) -> Bytes {
+    let mut c = instance_ctx(e);
+    c.extend_from_array(&warrant.to_be_bytes());
+    c.extend_from_array(&slot.to_be_bytes());
+    c.extend_from_array(&b.to_array());
+    c.extend_from_array(&guardian.to_be_bytes());
+    c
 }
 
 /// SHA-256( "WARRANT_SCOPE_V1" || salt (32) || be32(count) || per item: tx_hash (32) || be32(event_index) || R_e (64) ).

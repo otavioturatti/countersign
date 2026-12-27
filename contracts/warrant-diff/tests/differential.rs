@@ -16,6 +16,7 @@ use num_bigint::BigUint;
 use proptest::prelude::*;
 use sha2::{Digest, Sha256};
 use soroban_sdk::{Bytes, BytesN, Env};
+use warrant::checked;
 use warrant::glv;
 use warrant::grumpkin::{Affine, Curve, MSM_MAX};
 use warrant::pop;
@@ -292,6 +293,38 @@ proptest! {
         proof[16..].copy_from_slice(&be32(&z));
         prop_assert!(proofs::verify_schnorr(&e, POK_DOMAIN, &bn(&e, enc(&big_x)), &Bytes::from_slice(&e, &ctx), &BytesN::from_array(&e, &proof)));
         prop_assert!(!proofs::verify_schnorr(&e, POK_DOMAIN, &bn(&e, enc(&(big_x + h))), &Bytes::from_slice(&e, &ctx), &BytesN::from_array(&e, &proof)));
+    }
+
+    /// The blinding scalar of a checked warrant from RFC 9380 as written here, reduced by arkworks; the
+    /// blinded point as arkworks' product; and a delivery proof made on arkworks over it.
+    #[test]
+    fn blinded_points_and_a_checked_part_match_arkworks(salt in arb_bytes(), slot in 0u32..8, r in arb_scalar(), k in arb_scalar(), a in arb_scalar(), t in arb_scalar(), w1 in arb_scalar(), w2 in arb_scalar(), ctx in proptest::collection::vec(any::<u8>(), 0..64)) {
+        let e = env();
+        let h = h_ark();
+        let mut msg = salt.to_vec();
+        msg.extend_from_slice(&slot.to_be_bytes());
+        let b = fr48(&spec_expand_48(&msg, checked::BLIND_DST));
+        let s = BytesN::from_array(&e, &salt);
+        prop_assert_eq!(checked::blinding(&e, &s, slot), be32(&b));
+        let r_e = h * fr(&r);
+        let big_b = r_e * b;
+        prop_assert_eq!(checked::blind(&e, &s, slot, Some(bn(&e, enc(&r_e)))).to_array(), enc(&big_b));
+        prop_assert_eq!(checked::blind(&e, &s, slot, None).to_array(), enc(&(h * b)));
+        let big_a = h * fr(&a);
+        let (k_i, u, v) = (h * fr(&k), h * fr(&t), big_b * fr(&k) + big_a * fr(&t));
+        let (t1, t2, t3) = (h * fr(&w1), h * fr(&w2), big_b * fr(&w1) + big_a * fr(&w2));
+        let c = spec_challenge(proofs::CHECKED_DELIVERY_DOMAIN, &ctx, &[enc(&h), enc(&k_i), enc(&u), enc(&v), enc(&big_b), enc(&big_a), enc(&t1), enc(&t2), enc(&t3)]);
+        let mut c32 = [0u8; 32];
+        c32[16..].copy_from_slice(&c);
+        let mut proof = [0u8; 80];
+        proof[..16].copy_from_slice(&c);
+        proof[16..48].copy_from_slice(&be32(&(fr(&w1) + fr(&c32) * fr(&k))));
+        proof[48..].copy_from_slice(&be32(&(fr(&w2) + fr(&c32) * fr(&t))));
+        let ctxb = Bytes::from_slice(&e, &ctx);
+        let ok = |domain: &[u8], over: [u8; 64]| proofs::verify_delivery_in(&e, domain, &bn(&e, enc(&k_i)), &bn(&e, over), &bn(&e, enc(&big_a)), &bn(&e, enc(&u)), &bn(&e, enc(&v)), &ctxb, &BytesN::from_array(&e, &proof));
+        prop_assert!(ok(proofs::CHECKED_DELIVERY_DOMAIN, enc(&big_b)));
+        prop_assert!(!ok(proofs::CHECKED_DELIVERY_DOMAIN, enc(&(big_b + h))));
+        prop_assert!(!ok(proofs::DELIVERY_DOMAIN, enc(&big_b)));
     }
 
     /// The #983 possession challenge and a whole threshold proof computed on arkworks,

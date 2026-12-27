@@ -2,7 +2,7 @@
 
 Source: `contracts/warrant/src` (soroban-sdk 30.0.0, `#![no_std]`, target `wasm32v1-none`).
 Build: `stellar contract build` in `contracts/warrant` (stellar-cli 30.0.1).
-Test: `cargo test --release` (130 tests, among them proptest state-machine runs, the GLV checks against num-bigint, the threshold proof of possession against the real #983 registry wasm, the binding factors against RFC 9591's test vectors (Appendix E.5) and a transcript written from RFC 9380 and RFC 9591, and the vectors shared with packages/core; 7 more are ignored by default: the six cost runs in wasm, one of them over many proof-of-possession sessions (`WARRANT_COST_SAMPLES`, 36 by default), one of the redistribution of the shares, one of the largest bundle a publication accepts and one of held approvals joined with the largest bundle, and the vector writer). Differential tests against arkworks: `cargo test --release` in contracts/warrant-diff. `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`. Line coverage of the contract code (test modules excluded), measured with cargo-llvm-cov 0.9.4 at commit 46f5217, before lib.rs was split into modules: 96.2% (pop.rs 97.7%, lib.rs 98.2%) (`cargo llvm-cov --release --ignore-filename-regex "src/test/" --summary-only`); the lines left are derive code in types.rs and defensive branches. Testnet evidence of the current build `warrant-dec20`: three guardian processes and the proof of possession in `evidence/testnet-pop-guardians-dec20.json`, the redistribution in `evidence/testnet-reshare-dec20.json`, a DKG complaint in `evidence/testnet-dkg-complaint-dec20.json` and the setup of both one-day deadlines in `evidence/testnet-dkg-deadlines-setup-dec20.json`, each with its `.log`, and the live `npm run demo -- --full` in `fixtures/demo` (the last runs; the earlier ones of that day end in `-dec20-second` and `-dec20-first`, with their demos in `evidence/testnet-demo-live-dec20-second.json` and `-dec20-first.json`); of `warrant-dec18`, the same names ending in `-dec18`, and the live demo in `evidence/testnet-demo-live-dec18.json`. Testnet evidence of the redistribution of the shares (guardian 3 replaced by a guardian 4, same key, separate processes; on the build pinned as `warrant-reshare`): `evidence/testnet-reshare.json` and `.log`, written by `packages/guardian/test/e2e/reshare.ts`. Testnet evidence of the build `warrant-rfc9591` (binding factors of RFC 9591): `npm run demo:pop` in `evidence/testnet-pop-rfc9591.json` and `.log`, three guardian processes in `evidence/testnet-pop-guardians-rfc9591.json` and `.log`, and the guardian guides in Portuguese from `init` to the published trail in `evidence/testnet-guide-cycle-rfc9591.json` and `.log`. Testnet evidence of the build `warrant-phase4` (the #983 registry, the threshold proof of possession with a blamed guardian, one warrant, costs): `evidence/testnet-pop.json` and `.log`, written by `npm run demo:pop -- --record`; the same run on the phase 3 build: `evidence/testnet-pop-phase3.json` and `.log`. The proof of possession run by three guardian processes with the guardian command: `evidence/testnet-pop-guardians.json` and `.log`; with a signer that goes silent and `pop_restart`: `evidence/testnet-pop-silent.json` and `.log`. Testnet evidence of phase 2 (extension, complaint, finalize_key, OutOfScope, challenge_item, reject, LATE): `evidence/testnet-phase2.json` and `.log`, written by `packages/guardian/test/e2e/network-gaps.e2e.ts`.
+Test: `cargo test --release` (146 tests, among them proptest state-machine runs, the GLV checks against num-bigint, the threshold proof of possession against the real #983 registry wasm, the binding factors against RFC 9591's test vectors (Appendix E.5) and a transcript written from RFC 9380 and RFC 9591, and the vectors shared with packages/core; 8 more are ignored by default: the seven cost runs in wasm, one of them over many proof-of-possession sessions (`WARRANT_COST_SAMPLES`, 36 by default), one of the redistribution of the shares, one of the checked deliveries, one of the largest bundle a publication accepts and one of held approvals joined with the largest bundle, and the vector writer). Differential tests against arkworks: `cargo test --release` in contracts/warrant-diff. `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`. Costs in wasm, metered as on chain: `stellar contract build`, then `cargo test --release cost -- --ignored --nocapture`. Line coverage of the contract code (test modules excluded), measured with cargo-llvm-cov 0.9.4 at commit 46f5217, before lib.rs was split into modules: 96.2% (pop.rs 97.7%, lib.rs 98.2%) (`cargo llvm-cov --release --ignore-filename-regex "src/test/" --summary-only`); the lines left are derive code in types.rs and defensive branches. Testnet evidence of the current build `warrant-dec20`: three guardian processes and the proof of possession in `evidence/testnet-pop-guardians-dec20.json`, the redistribution in `evidence/testnet-reshare-dec20.json`, a DKG complaint in `evidence/testnet-dkg-complaint-dec20.json` and the setup of both one-day deadlines in `evidence/testnet-dkg-deadlines-setup-dec20.json`, each with its `.log`, and the live `npm run demo -- --full` in `fixtures/demo` (the last runs; the earlier ones of that day end in `-dec20-second` and `-dec20-first`, with their demos in `evidence/testnet-demo-live-dec20-second.json` and `-dec20-first.json`); of `warrant-dec18`, the same names ending in `-dec18`, and the live demo in `evidence/testnet-demo-live-dec18.json`. Testnet evidence of the redistribution of the shares (guardian 3 replaced by a guardian 4, same key, separate processes; on the build pinned as `warrant-reshare`): `evidence/testnet-reshare.json` and `.log`, written by `packages/guardian/test/e2e/reshare.ts`. Testnet evidence of the build `warrant-rfc9591` (binding factors of RFC 9591): `npm run demo:pop` in `evidence/testnet-pop-rfc9591.json` and `.log`, three guardian processes in `evidence/testnet-pop-guardians-rfc9591.json` and `.log`, and the guardian guides in Portuguese from `init` to the published trail in `evidence/testnet-guide-cycle-rfc9591.json` and `.log`. Testnet evidence of the build `warrant-phase4` (the #983 registry, the threshold proof of possession with a blamed guardian, one warrant, costs): `evidence/testnet-pop.json` and `.log`, written by `npm run demo:pop -- --record`; the same run on the phase 3 build: `evidence/testnet-pop-phase3.json` and `.log`. The proof of possession run by three guardian processes with the guardian command: `evidence/testnet-pop-guardians.json` and `.log`; with a signer that goes silent and `pop_restart`: `evidence/testnet-pop-silent.json` and `.log`. Testnet evidence of phase 2 (extension, complaint, finalize_key, OutOfScope, challenge_item, reject, LATE): `evidence/testnet-phase2.json` and `.log`, written by `packages/guardian/test/e2e/network-gaps.e2e.ts`.
 
 The contract has no admin and no upgrade path. Everything below is fixed for the life of an instance, except who the three guardians are: a redistribution of the shares (section 3) gives the same key to a new set, or new shares to the same set.
 
@@ -13,6 +13,7 @@ Shared encodings live on both sides and are checked against each other:
 | `src/proofs.rs`: contexts, `scope_hash`, `bundle_hash`, Schnorr check | `packages/core/src/wire.ts`, `proofs.ts` (`proveSchnorr`, `provePok`) |
 | `src/grumpkin.rs`: point decoding and arithmetic; `src/glv.rs`: GLV split of scalars | `packages/core/src/group.ts` |
 | `src/reshare.rs`: Lagrange constants over the dealer set, `K'_i = K + i*B1` | `packages/core/src/reshare.ts`; test `vectors::reshare_vectors_from_typescript` reads `packages/core/test/vectors/reshare-v1.json` |
+| `src/checked.rs`: blinding scalars, blinded points; `proofs.rs`: the context of a checked part | `packages/core/src/checked.ts`; test `vectors::checked_vectors_from_typescript` reads `packages/core/test/vectors/checked-v1.json` |
 | (opaque bytes on chain) | `packages/core/src/sealing.ts`: shares and envelopes |
 | test `vectors::write_contract_vectors` writes `packages/core/test/vectors/contract-v1.json` | `packages/core/test/wire.test.ts` checks it |
 
@@ -104,6 +105,11 @@ Extension      { order_hash: BytesN<32>, previous_notice_at: u64, new_notice_at:
                  current when the extension applied)
 ExtensionVote  { guardian: u32, new_notice_at: u64, order_hash: BytesN<32>, generation: u32 }
 ExtensionRequest { new_notice_at: u64, order_hash: BytesN<32>, requested_at: u64 }
+CheckedPart    { u: BytesN<64>, v: BytesN<64>, proof: BytesN<80> }
+CheckedDelivery { parts: Map<u32, CheckedPart>, completed_at: Option<u64> }
+                 (parts by slot, each verified when it was posted; completed_at: all MAX_ITEMS are in)
+PointFault     { slot: u32, guardians: Vec<u32>, recorded_at: u64 }
+                 (guardians: those that had posted a part for the slot)
 WarrantState   = Open | Approved | Delivered | Rejected | Expired | Late | Revealed | Published
 WarrantStatus  { id: u32, state: WarrantState, decision: Decision, notice_at: u64,
                  late_after: Option<u64>, approvals: Vec<u32>,
@@ -277,6 +283,23 @@ No auth; anyone, once guardian `guardian`'s bundle is published. Checks the deli
 Errors: 35, 6, `NoDelivery` 32 (bundle not published), `NoSuchItem` 42, `AlreadyChallenged` 43 (that item is already a `BadProof` violation).
 Events `item_checked` (always); when invalid also `scope_violation` (kind `BadProof`) and `guardian_suspended` (first violation of that guardian).
 
+#### Checked deliveries (`src/checked.rs`; not in the builds before `warrant-dec27`)
+
+`open_checked_warrant(authority: Address, scope_hash: BytesN<32>, legal_basis_hash: BytesN<32>, envelope: Bytes, points: Vec<BytesN<64>>, notice_at: u64, expires_at: u64) -> u32`
+`open_warrant`, with the `MAX_ITEMS` blinded points of the scope (section 5) in the same transaction. Votes, extensions, `reveal_scope` and `flag_late` are the same for both kinds of warrant. The contract checks that each point is on the curve and is not the identity; whether the points belong to the sealed scope is for the guardians to check before they approve, and for `challenge_point` after the reveal.
+Errors: those of `open_warrant`, `BadPoints` 77 (not exactly `MAX_ITEMS`), `InvalidPoint` 4.
+Events `warrant_opened`, `points_sealed`.
+
+`deliver_item(id: u32, guardian: Address, slot: u32, u: BytesN<64>, v: BytesN<64>, proof: BytesN<80>)`
+Auth `guardian`, not suspended, an approver, until `expires_at`. The contract verifies the part (section 5) against `K_i`, the blinded point of `slot` and the authority's key, and refuses one that does not verify: the transaction fails and nothing is recorded. Slots in any order, each once. With the last of the `MAX_ITEMS` slots the guardian has delivered; its parts are public, so it counts as published too and `publish_delivery` has nothing to do. Cost: about 240M instructions per slot.
+Errors: 1, 22, 6, `NotApproved` 8, `EarlierGeneration` 74, `NotApprover` 9, `NotChecked` 78 (opened with `open_warrant`), `NoSuchItem` 42, `AlreadyDelivered` 10, `Expired` 24, `BadProof` 11. `deliver` on a checked warrant is `CheckedWarrant` 79.
+Events `part_accepted`, and `delivery_completed` with the last slot.
+
+`challenge_point(id: u32, slot: u32) -> bool`
+No auth; anyone, after the reveal. Recomputes blinded point `slot` from the revealed salt and scope and returns whether it is the published one. A mismatch is stored as a `PointFault`, once, and every guardian that posted a part for that slot gets a violation and is suspended, since it could check the point before approving: `WrongPoint` with the slot's event, or `OutOfScope` with an all-zero transaction hash and the slot as event index past the scope's items. The authority's fault is a record; the contract has no way to bar an authority. Cost: about 70M instructions.
+Errors: 6, `NotChecked` 78, `NoSuchItem` 42, `ScopeNotRevealed` 31, `AlreadyChallenged` 43 (already a fault).
+Events `point_checked` (always); on a mismatch also `scope_violation` and `guardian_suspended` for those guardians.
+
 `flag_late(id: u32)`
 No auth. Records once that the warrant is LATE: public trail, approved, scope not revealed and `now > notice_at + grace`.
 Errors: 35, 6, `AlreadyFlagged` 40, `NotLate` 37.
@@ -331,6 +354,9 @@ Event `reshare_cancelled`.
 | `scope(id: u32) -> RevealedScope` | `ScopeNotRevealed` 31 |
 | `published(id: u32, guardian: u32) -> Vec<DeliveryItem>` | `NoDelivery` 32 when not published |
 | `violations(id: u32) -> Vec<Violation>` | 6 |
+| `blinded_points(id: u32) -> Option<Vec<BytesN<64>>>` | none for a warrant opened with `open_warrant`; 6 |
+| `checked_delivery(id: u32, guardian: u32) -> CheckedDelivery` | `NoDelivery` 32 before its first part |
+| `point_faults(id: u32) -> Vec<PointFault>` | 6 |
 | `extensions(id: u32) -> Vec<Extension>` | 6 |
 | `extension_votes(id: u32) -> Vec<ExtensionVote>` | pending votes; 6 |
 | `extension_request(id: u32) -> Option<ExtensionRequest>` | the authority's pending request; 6 |
@@ -368,12 +394,15 @@ reshare   = instance || be32(redistribution id) || be32(new generation) || be32(
             (core's reshareCtx)
 delivery  = instance || be32(warrant id) || tx_hash || be32(event_index) || R_e
             (the delivery proof appends be32(guardian index), as core's deliverPartial does)
+checked   = instance || be32(warrant id) || be32(slot) || B_slot || be32(guardian index)
 ```
 
 Schnorr proof (DKG proof of knowledge, domain `WARRANT_DKG_POK_V1`; authority proof of possession, domain `WARRANT_AUTHORITY_POP_V1`; a new guardian's proof of possession of its share in `confirm_reshare`, domain `WARRANT_RESHARE_POK_V1`, produced by `proveNewShare` in core):
 `proof = c (16) || z (32)`, valid iff `z < n` and `c == challenge(domain, ctx, [H, X, z*H - c*X])`. Produce it with `proveSchnorr(domain, x, X, ctx)` or `provePok` in core.
 
 Delivery proof (domain `WARRANT_DELIVERY_V1`, 80 bytes): `U = t*H`, `V = k_i*R_e + t*A`; produced by `deliverPartial(i, k_i, R_e, A, deliveryCtx(...))`, checked by `verifyDelivery` off chain and by `challenge_item` on chain. `proof = c (16) || z1 (32) || z2 (32)`, valid iff `z1, z2 < n` and `c == challenge(domain, ctx, [H, K_i, U, V, R_e, A, T1, T2, T3])` with `T1 = z1*H - c*K_i`, `T2 = z2*H - c*U`, `T3 = z1*R_e + z2*A - c*V`.
+
+Blinded points of a checked warrant: `B_j = b_j*R_e,j` for item `j` of the scope and `B_j = b_j*H` past its items, always `MAX_ITEMS` of them, with `b_j = hash_to_field(salt || be32(j))` (RFC 9380, section 5.2: expand_message_xmd with SHA-256, L = 48, reduced mod n, DST `WARRANT-BLIND-grumpkin-SHA256-v1`) and `salt` the salt of `scope_hash`. Without the salt each `B_j` is a random point, so neither the transfers nor their number show. A checked part is the delivery proof above with `B_j` in the place of `R_e`, the domain `WARRANT_CHECKED_DELIVERY_V1` and the context `checked`; the authority opens `k_i*R_e,j = b_j^-1 * (V - a*U)`. Blinding a base point and a Chaum-Pedersen style proof are standard constructions.
 
 On chain each `z` is split with GLV (`src/glv.rs`): Grumpkin's endomorphism `phi(x, y) = (BETA*x, y)` equals multiplication by `LAMBDA` (a cube root of unity mod n), and `z = z' + LAMBDA*z''` with both halves below 2^127. Each `T` is then one multi-scalar multiplication over 128-bit scalars (Straus, one table, one inversion): 3 x 128 doublings instead of 3 x 256. The earlier check without GLV measured 412.7M instructions on testnet, above the limit; this one measures about 246M at most.
 
@@ -446,6 +475,10 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | `scope_violation` | id | guardian, kind: ViolationKind, event: EventRef, slot: u32 |
 | `extension_requested` | id | new_notice_at, order_hash |
 | `item_checked` | id | guardian, slot, valid: bool |
+| `points_sealed` | id | points: Vec<BytesN<64>> |
+| `part_accepted` | id | guardian, slot |
+| `delivery_completed` | id | guardian |
+| `point_checked` | id | slot, valid: bool |
 | `guardian_suspended` | guardian: u32 (0: the address has left the set) | address: Address, warrant: u32 |
 | `reshare_proposed` | id: u32 | generation, proposer: u32, new_guardians: Vec<Address> |
 | `reshare_vote` | id | guardian: u32 |
@@ -500,6 +533,8 @@ Topics are `[Symbol(name), topic fields...]`; the data is a map of the remaining
 | 68 | BadDealing | 74 | EarlierGeneration |
 | | | 75 | ReshareCooldown |
 | | | 76 | CardsMismatch |
+| 77 | BadPoints | 78 | NotChecked |
+| 79 | CheckedWarrant | | |
 
 Codes 59 to 62 are left for another extension.
 
@@ -529,7 +564,7 @@ At notice, whoever holds the scope and bundles calls `reveal_scope` and `publish
 ## 10. Known limits of this version
 
 * 3 guardians, threshold 2, per instance. The guardians can change, keeping the key, by a redistribution of the shares, which any two current guardians can start without the third's consent or the issuer's; no DKG rerun after a key is confirmed (no new key inside an instance). A redistribution cannot erase old shares: a guardian that left and kept its share, with another old share of the same generation, still gives the key, for transfers past and future. No complaint round and no public delay in a redistribution: a bad subshare, or one new guardian offline, stalls it until `reshare_timeout`; with two guardians suspended nothing can be redistributed. An approved redistribution holds new warrants and warrant votes until it ends: at most 6 × 86,400 + 1 = 518,401 s (up to three dealings and two confirmations each open a new window) if someone calls `reshare_timeout` as soon as a window closes; a later step, before anyone has cancelled, is still accepted. A cancelled redistribution revokes nothing: two new guardians that received subshares from two dealers hold the key between them.
-* Delivery proofs are checked on chain only after publication, item by item (`challenge_item`), not at `deliver`: at delivery the items are sealed, and checking them would put the event and its `R_e` on chain before the notice date, telling the target which transfer is under a warrant.
+* On a warrant opened with `open_warrant`, delivery proofs are checked on chain only after publication, item by item (`challenge_item`), not at `deliver`: at delivery the items are sealed, and checking them would put the event and its `R_e` on chain before the notice date, telling the target which transfer is under a warrant. A warrant opened with `open_checked_warrant` has every part checked when it is posted, over blinded points; that takes eight transactions per guardian, always, since fewer would show how many transfers the warrant names. Whether the blinded points are those of the scope is checked by the guardians before they approve, and on chain only after the reveal.
 * No sunset: nothing opens by itself at a date (no drand time lock). The guardian review still refuses a warrant with a sunset on an instance of an older build.
 * The proof of possession in `Bound` mode runs inside the guardian command; a session nobody finishes waits an hour for `pop_restart`.
 * A saboteur among the guardians can delay the proof of possession, without forging anything or ever sitting out, while the honest guardians commit and leave without waiting for the set to close: it closes the set after a lone honest commitment and answers, so that honest guardian is blamed and sits out the next session; there it does not commit, the other honest guardian commits alone, nobody is blamed, and the session after is like the first (verification of Dec 20, N4; `a_saboteur_that_pairs_late_only_delays_the_proof_until_two_honest_guardians_commit_in_one_session` in `src/test/review.rs`). The cycle ends when the two honest guardians commit in the same session before it, or when a guardian that commits waits for the set to close and answers (then a silent saboteur sits out the next session and the honest two finish). The contract does not break it: a silent signer looks the same whether it is the saboteur or an honest guardian that left, and the hour already counts from the moment the set closed. The guardian command does, for a run that waits (`next --wait`): it commits only within its wait, stays past it while its commitment stands alone and answers when the set closes, and when the session window ends with nobody else committed it restarts the session itself, which withdraws the commitment (nobody answered, so nobody is blamed); tested in `packages/guardian/test/pop.test.ts`. A run with no wait still commits and leaves; its next run answers.

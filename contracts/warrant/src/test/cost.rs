@@ -390,3 +390,42 @@ fn joining_held_approvals_and_the_largest_bundle_fit_the_limits_in_wasm() {
     assert_eq!(k.c.violations(&big).len(), MAX_BUNDLE_ITEMS);
     assert!(r.contract_events_size_bytes <= 16_384);
 }
+
+/// Checked deliveries in wasm: opening with eight points, each part, the
+/// refusal of a wrong part, and the check of a blinded point after the reveal.
+#[test]
+#[ignore = "needs target/wasm32v1-none/release/warrant.wasm (stellar contract build)"]
+fn checked_deliveries_fit_the_transaction_limit_in_wasm() {
+    use super::checked;
+    let k = Kit::with(KitOptions { wasm: Some(wasm()), ..KitOptions::default() });
+    k.e.cost_estimate().disable_resource_limits();
+    k.dkg();
+    k.propose_authority();
+    k.c.approve_authority(&k.g[0], &k.authority);
+    k.c.approve_authority(&k.g[1], &k.authority);
+    let mut c = Costs { k: &k, rows: StdVec::new() };
+    let all = [1u8, 2, 3, 4, 5, 6, 7, 8];
+    let id = checked::open(&k, &all);
+    c.rows.push((String::from("open_checked_warrant (8 points)"), k.e.cost_estimate().budget().cpu_instruction_cost()));
+    k.c.approve(&id, &k.g[0]);
+    k.c.approve(&id, &k.g[1]);
+    let bad = checked::part(&k, id, 1, 1);
+    let r = c.run("deliver_item (wrong part: refused)", || k.c.try_deliver_item(&id, &k.g[0], &0, &bad.0, &bad.1, &bad.2));
+    assert!(r.is_err());
+    for g in 1..=2u32 {
+        for slot in 0..MAX_ITEMS {
+            let p = checked::part(&k, id, g, slot);
+            c.run(&format!("deliver_item (guardian {g}, slot {slot})"), || checked::post(&k, id, g, slot, &p));
+        }
+    }
+    k.advance(DAY);
+    k.reveal(id, &all);
+    for slot in 0..MAX_ITEMS {
+        let ok = c.run(&format!("challenge_point (slot {slot})"), || k.c.challenge_point(&id, &slot));
+        assert!(ok);
+    }
+    for (name, cpu) in c.rows.iter() {
+        println!("{name}: {cpu} instructions");
+        assert!(*cpu <= TARGET, "{name} costs {cpu}, above the {TARGET} target");
+    }
+}

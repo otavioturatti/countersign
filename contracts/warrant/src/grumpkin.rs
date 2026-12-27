@@ -248,6 +248,14 @@ impl<'a> Curve<'a> {
         Affine { x: self.fm(&p.x, &beta), y: p.y.clone() }
     }
 
+    /// k*P for k below the group order: one multi-scalar multiplication over
+    /// the two GLV halves of k.
+    pub fn mul_glv(&self, p: &Affine, k: &[u8; 32]) -> Jacobian {
+        let (a, b) = glv::split(k);
+        let signed = |q: Affine, half: &glv::Half| (if half.neg { self.neg(&q) } else { q }, half.mag);
+        self.msm(&[signed(p.clone(), &a), signed(self.endo(p), &b)])
+    }
+
     /// sum_i s_i * P_i for up to MSM_MAX terms, each scalar a 32-byte
     /// big-endian magnitude (any value: s and s + n give the same point).
     ///
