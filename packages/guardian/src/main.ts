@@ -61,6 +61,7 @@ import {
   type Review,
 } from "./guardian.js";
 import { reshareScreen } from "./reshare-view.js";
+import type { AccountHistoryReader } from "./request-review.js";
 import { lockHome, warrantHome } from "./home.js";
 import { askWarrant, decideApproval, decideExtension, reshareById, reshareFooter, reviewFooter, terminalAsker } from "./decide.js";
 import { printArchive, printReview } from "./screens.js";
@@ -88,6 +89,10 @@ const HELP_EN = `Warrant guardian (Stellar testnet only)
                                         delivery after an approval, the trail at the notice date
   npm run guardian -- review <id>       who asks, legal basis hash, scope size, dates and
                                         the automatic checks (each ok or FAIL)
+                                        --history (review and approve): a request whose period the
+                                        RPC no longer covers (about 7 days) is read from the network's
+                                        history archives, up to about a day of it; that trusts the
+                                        archives, all run by the Stellar Development Foundation
   npm run guardian -- approve <id>      shows the review and asks; then votes yes and delivers your
                                         encrypted partial (waits up to 15 min for a second approval;
                                         --wait). Without a terminal it only shows the review and the
@@ -117,7 +122,7 @@ Language: --lang en or --lang pt (in PowerShell: --lang=en), else WARRANT_LANG, 
 Files: secrets only in ~/.warrant (WARRANT_HOME overrides), mode 600, encrypted with a key that
        the system keystore keeps (WARRANT_KEYSTORE, see packages/guardian/README.md).
 Instance: reference/testnet.json in this repository (WARRANT_INSTANCE overrides); git pull updates it.
-Network: testnet RPC, Horizon and Friendbot only. In PowerShell, use npm.cmd if npm is blocked.`;
+Network: testnet RPC, Horizon and Friendbot only (and the history archives with --history). In PowerShell, use npm.cmd if npm is blocked.`;
 
 const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
 
@@ -131,6 +136,10 @@ const HELP_PT = `Warrant: guardião (só na testnet da Stellar)
                                         depois de uma aprovação, a trilha na data de aviso
   npm run guardian -- review <id>       quem pede, hash da base legal, tamanho do escopo, datas
                                         e as conferências automáticas (cada uma ok ou FALHOU)
+                                        --history (review e approve): um pedido cujo período a RPC
+                                        não cobre mais (cerca de 7 dias) é lido dos arquivos de
+                                        histórico da rede, até cerca de um dia dele; isso confia
+                                        nos arquivos, todos da Stellar Development Foundation
   npm run guardian -- approve <id>      mostra a revisão e pergunta; depois vota sim e entrega a sua
                                         parcial cifrada (espera até 15 min por uma segunda aprovação;
                                         --wait). Sem terminal, só mostra a revisão e o código para
@@ -160,7 +169,7 @@ Idioma: --lang pt ou --lang en (no PowerShell: --lang=pt), senão WARRANT_LANG, 
 Arquivos: segredos só em ~/.warrant (WARRANT_HOME muda o lugar), modo 600, cifrados com uma chave
           guardada pelo cofre do sistema (WARRANT_KEYSTORE, veja packages/guardian/README.md).
 Instância: reference/testnet.json neste repositório (WARRANT_INSTANCE muda); git pull atualiza.
-Rede: só RPC, Horizon e Friendbot da testnet. No PowerShell, use npm.cmd se o npm for bloqueado.`;
+Rede: só RPC, Horizon e Friendbot da testnet (e os arquivos de histórico com --history). No PowerShell, use npm.cmd se o npm for bloqueado.`;
 
 /** The operator's contact from the instance file (operator_contact), if any. */
 function readContact(): string | null {
@@ -197,7 +206,7 @@ interface Session {
  * returns null otherwise. With `allowDeparted` (next and the plain command), a
  * guardian that left gets a session for the trail of its earlier warrants.
  */
-async function connect(lang: Lang, allowDeparted = false): Promise<Session | null> {
+async function connect(lang: Lang, allowDeparted = false, history = false): Promise<Session | null> {
   const pt = lang === "pt";
   const home = warrantHome();
   const identity = loadIdentity(home);
@@ -220,7 +229,7 @@ async function connect(lang: Lang, allowDeparted = false): Promise<Session | nul
     const pins = warrantPins(REPO_ROOT);
     // The token, registry and auditor id of the instance file are checked against the chain (review and deliver use them).
     const token = { read: (id: string) => readContractInstance(rpcServer() as unknown as RawEntries, id), pins: tokenPins(REPO_ROOT) };
-    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins), allowDeparted, token, accountTransfers: (q) => readAccountTransfers(q) });
+    const ctx = await guardianContext({ home, identity, instance, chain, transfers, pinnedWasm: pins.map((p) => p.sha256), popBindings: popBindings(pins), allowDeparted, token, accountTransfers: (q) => readAccountTransfers(q), ...(history ? { accountHistory: historyReader(lang) } : {}) });
     if (ctx.staleInstance) {
       const id = ctx.staleInstance.reshare;
       say(yellow(pt ? `A troca de guardiões ${id} foi cancelada, e o arquivo da instância ainda lista os guardiões novos dela. Este comando usa os guardiões do contrato. Avise ${operator(lang)}: npm run operator -- update-guardians grava de novo os guardiões de agora.` : `redistribution ${id} was cancelled, and the instance file still lists its new guardians. This command uses the contract's guardians. Tell ${operator(lang)}: npm run operator -- update-guardians writes the current guardians again.`));
@@ -249,6 +258,22 @@ async function connect(lang: Lang, allowDeparted = false): Promise<Session | nul
     }
     throw err;
   }
+}
+
+/** --history: the reader of the history archives, loaded only then. One answer per run: approve reviews the warrant again, and those ledgers do not change. */
+function historyReader(lang: Lang): AccountHistoryReader {
+  const answers = new Map<string, ReturnType<AccountHistoryReader>>();
+  const read: AccountHistoryReader = async (q) => {
+    say(dim(lang === "pt" ? `  lendo os ledgers ${q.firstLedger} a ${q.lastLedger} dos arquivos de histórico da rede (cerca de 1 MB a cada 5 minutos de período, de cada um de dois arquivos)...` : `  reading ledgers ${q.firstLedger} to ${q.lastLedger} from the network's history archives (about 1 MB for each 5 minutes of the period, from each of two archives)...`));
+    const { readAccountHistory } = await import("../../tools/src/request-history.js");
+    return readAccountHistory(q);
+  };
+  return (q) => {
+    const key = JSON.stringify(q);
+    const answer = answers.get(key) ?? read(q);
+    answers.set(key, answer);
+    return answer;
+  };
 }
 
 // ---------------------------------------------------------------- commands
@@ -406,8 +431,8 @@ function popLine(r: Awaited<ReturnType<typeof statusReport>>, lang: Lang): strin
     : `session ${p.session}; commitments ${list(p.commitments.map((c) => c.guardian))}, signers ${list(p.signers)}, responses ${list(p.responses.map((x) => x.guardian))}, left out ${list(p.blamed)}`;
 }
 
-async function cmdReview(id: number, lang: Lang): Promise<Review | null> {
-  const s = await connect(lang);
+async function cmdReview(id: number, history: boolean, lang: Lang): Promise<Review | null> {
+  const s = await connect(lang, false, history);
   if (!s) return null;
   const rv = await reviewWarrant(s.ctx, id);
   printReview(rv, lang);
@@ -428,8 +453,8 @@ async function cmdNext(wait: number, lang: Lang): Promise<void> {
 }
 
 /** approve <id>: the review, then the guardian's yes (the question, or --confirm with the review's code), then the vote (audit G7). */
-async function cmdApprove(id: number, wait: number, confirm: string | undefined, lang: Lang): Promise<void> {
-  const s = await connect(lang);
+async function cmdApprove(id: number, wait: number, confirm: string | undefined, history: boolean, lang: Lang): Promise<void> {
+  const s = await connect(lang, false, history);
   if (!s) return;
   const d = await decideApproval(s.ctx, id, lang, terminalAsker(lang, operator(lang)), confirm, s.archive);
   if (!d.act) {
@@ -593,10 +618,10 @@ async function dispatch(cmd: Command, lang: Lang): Promise<void> {
     case "next":
       return cmdNext(cmd.wait, lang);
     case "review":
-      await cmdReview(cmd.id, lang);
+      await cmdReview(cmd.id, cmd.history === true, lang);
       return;
     case "approve":
-      return cmdApprove(cmd.id, cmd.wait, cmd.confirm, lang);
+      return cmdApprove(cmd.id, cmd.wait, cmd.confirm, cmd.history === true, lang);
     case "reject":
       return cmdReject(cmd.id, lang);
     case "extend":

@@ -234,6 +234,15 @@ function factsLine(text: string): string | undefined {
   return `${m[1]} facts checked: ${m[2]} ok, ${m[3]} warnings, ${m[4]} failed${m[5] ? `, ${m[5]} NOT checked` : ""}`;
 }
 
+/** What the warnings of a step are: in the demo, its cheating guardian; otherwise the start of each one, in its own words. */
+function warningsLine(s: JudgeStep, text: string): string {
+  const all = [...new Set([...text.matchAll(/^\s*WARN\s+(.+)$/gm)].map((m) => m[1]!.trim()))];
+  const cheat = s.id === "demo-offline" ? /^VIOLATION guardian (\d)/m.exec(all.join("\n"))?.[1] : undefined;
+  const own = (w: string) => cheat !== undefined && (w.startsWith(`VIOLATION guardian ${cheat},`) || w.startsWith(`guardian ${cheat} is suspended`));
+  const rest = all.filter((w) => !own(w)).map((w) => `; warning: ${w.split(": ")[0]!}`);
+  return `${all.some(own) ? `; the warnings are expected: guardian ${cheat} cheats on purpose in the demo, and the contract caught it (its violation, its suspension)` : ""}${rest.join("")}`;
+}
+
 function testsLine(text: string): string | undefined {
   const n = (name: string) => new RegExp(`^(?:#|\\u2139) ${name} (\\d+)`, "m").exec(text)?.[1];
   const tests = n("tests");
@@ -259,7 +268,8 @@ export function stepDetail(s: JudgeStep, output: string): string | undefined {
     case "joint-recorded":
     case "joint-live":
     case "verify-reference": {
-      const facts = factsLine(text);
+      const counted = factsLine(text);
+      const facts = counted && `${counted}${warningsLine(s, text)}`;
       const verdict = /evidence package of warrant \d+ checked against the recorded chain data: (\w+)/.exec(text)?.[1] ?? /verdict: (ACCEPTED|PENDING|REJECTED)/.exec(text)?.[1];
       if (!facts) return verdict ? `evidence ${verdict}` : undefined;
       return verdict ? `${facts}; evidence ${verdict}` : facts;

@@ -68,6 +68,14 @@ test("judge: what each step measured, read from its own output", () => {
     stepDetail(step("demo-offline"), "  32 facts checked: 30 ok, 2 warnings (misbehaviour ...), 0 failed\n  evidence package of warrant 1 checked against the recorded chain data: ACCEPTED\n"),
     "32 facts checked: 30 ok, 2 warnings, 0 failed; evidence ACCEPTED",
   );
+  const demo = "  WARN guardian 2 is suspended (violation in warrant 1)\n  WARN VIOLATION guardian 2, slot 1: labelled transfer 1\n";
+  assert.equal(
+    stepDetail(step("demo-offline"), `${demo}${demo}  32 facts checked: 30 ok, 2 warnings (misbehaviour ...), 0 failed\n`),
+    "32 facts checked: 30 ok, 2 warnings, 0 failed; the warnings are expected: guardian 2 cheats on purpose in the demo, and the contract caught it (its violation, its suspension)",
+  );
+  const kept = "the account GABC can still replace the registry's key of auditor id 21 without the quorum";
+  assert.equal(stepDetail(step("verify-reference"), `  WARN ${kept}: it is the registry's admin\n9 facts checked: 8 ok, 1 warnings (x), 0 failed\n`), `9 facts checked: 8 ok, 1 warnings, 0 failed; warning: ${kept}`);
+  assert.match(stepDetail(step("demo-offline"), `${demo}  WARN ${kept}\n9 facts checked: 6 ok, 3 warnings (x), 0 failed\n`)!, /warning: the account GABC/, "another warning is never explained away");
   assert.equal(stepDetail(step("verify-recorded"), "  verdict: ACCEPTED (against the recorded snapshot)\n\n40 facts checked: 38 ok, 0 warnings (x), 0 failed\n"), "40 facts checked: 38 ok, 0 warnings, 0 failed; evidence ACCEPTED");
   assert.equal(stepDetail(step("verify-reference"), "9 facts checked: 8 ok, 0 warnings (x), 0 failed; 1 NOT checked (the SKIP lines)\n"), "9 facts checked: 8 ok, 0 warnings, 0 failed, 1 NOT checked");
   assert.equal(stepDetail(step("attacks-recorded"), "20 facts checked: 20 ok, 0 warnings (x), 0 failed\n"), "20 facts checked: 20 ok, 0 warnings, 0 failed");

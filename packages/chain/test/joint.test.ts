@@ -216,6 +216,38 @@ test("hand-off: the file carries the transaction and the call is read from it, n
   assert.throws(() => describeCall(pay), /not one contract call/);
 });
 
+test("joint account: each weight and threshold out of its range is refused by name", () => {
+  const plan = (o: Partial<Parameters<typeof jointOps>[1]> = {}) => () => jointOps(account, { cosigners: [one, two].map((k) => ({ key: k.publicKey(), weight: 1 })), masterWeight: 1, threshold: 2, ...o });
+  plan()();
+  const cosigners = (weight: number) => [{ key: one.publicKey(), weight }, { key: two.publicKey(), weight: 1 }];
+  for (const o of [{ masterWeight: 0.5 }, { masterWeight: -1 }, { threshold: 256, cosigners: [one, two].map((k) => ({ key: k.publicKey(), weight: 200 })) }]) assert.throws(plan(o), /whole numbers from 0 to 255/);
+  assert.throws(plan({ cosigners: cosigners(0) }), /at least 1/);
+  assert.throws(plan({ threshold: 0 }), /at least 1/);
+});
+
+test("hand-off: a file of another kind, network or form, and a fee bump, are refused", () => {
+  const tx = new TransactionBuilder(new Account(account, "5"), { fee: "100", networkPassphrase: TESTNET.passphrase }).addOperation(op).setTimeout(60).build();
+  const good = JSON.parse(cosignFileText(tx, "x")) as Record<string, unknown>;
+  parseCosignFile(JSON.stringify(good));
+  for (const over of [{ kind: "x" }, { version: 9 }, { network: "public" }, { envelope: 5 }]) assert.throws(() => parseCosignFile(JSON.stringify({ ...good, ...over })), /not a co-signing file/, JSON.stringify(over));
+  assert.throws(() => parseCosignFile("null"), /not a co-signing file/);
+  const bump = TransactionBuilder.buildFeeBumpTransaction(one, "1000", tx, TESTNET.passphrase);
+  assert.throws(() => parseCosignFile(JSON.stringify({ ...good, envelope: bump.toXDR() })), /not a fee bump/);
+});
+
+test("hand-off: a transaction with a second operation, another kind of call, or a call by another account, is not described but refused", () => {
+  const build = (...ops: xdr.Operation[]) => {
+    const b = new TransactionBuilder(new Account(account, "5"), { fee: "100", networkPassphrase: TESTNET.passphrase });
+    for (const o of ops) b.addOperation(o);
+    return b.setTimeout(60).build();
+  };
+  const by = (source: string) => Operation.invokeContractFunction({ contract: CONTRACT, function: "approve", args: [], source });
+  assert.throws(() => describeCall(build(op, op)), /not one contract call/);
+  assert.throws(() => describeCall(build(Operation.uploadContractWasm({ wasm: Buffer.alloc(8) }))), /not one contract call/);
+  assert.throws(() => describeCall(build(by(one.publicKey()))), /another account/);
+  assert.equal(describeCall(build(by(account))).method, "approve", "the account itself named as the source is the same call");
+});
+
 test("hand-off: the second signature completes the weight; a stranger, a repeat and a third are refused", () => {
   const tx = onceSigned();
   assert.deepEqual(signedBy(tx, ledger()).keys, [one.publicKey()]);
@@ -259,4 +291,10 @@ test("hand-off: a transaction already in a ledger is reported as done when its f
   assert.equal((await submitCosigned(onceSigned(), "approve", again, 0)).ledger, 9);
   const never = port({ statuses: Array.from({ length: 6 }, () => "TRY_AGAIN_LATER"), notFound: 99 });
   await assert.rejects(submitCosigned(onceSigned(), "approve", never, 0), /TRY_AGAIN_LATER/);
+});
+
+test("hand-off: a call whose fee needs a fee bump says that it cannot be handed off", async () => {
+  const p = port({ prepareError: new Error("invalid u32 value 5000000000") });
+  const s = new HandoffSigner(account, [one], 60, async () => assert.fail("nothing is handed off"), p as unknown as TxPort);
+  await assert.rejects(new WarrantClient(CONTRACT).approve(s, 3), /needs a fee bump, which a hand-off cannot carry/);
 });

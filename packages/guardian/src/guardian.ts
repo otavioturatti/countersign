@@ -169,7 +169,7 @@ import {
   setAsideShare,
   unmatchedShares,
 } from "./secrets.js";
-import { reviewRequest, type AccountReader, type RequestReview } from "./request-review.js";
+import { reviewRequest, type AccountHistoryReader, type AccountReader, type RequestReview } from "./request-review.js";
 import { loadTold, saveTold } from "./told.js";
 import { terminalLine } from "./ui.js";
 
@@ -260,6 +260,8 @@ export interface GuardianContext {
   tokenCheck: Check | null;
   /** Reads an account's transfers in a period on the network, for a request by account and period (request-review.ts); absent: such a request is never called complete. */
   accountTransfers?: AccountReader;
+  /** The same from the history archives, with --history only (review and approve). */
+  accountHistory?: AccountHistoryReader;
 }
 
 export interface ContextInput {
@@ -282,6 +284,8 @@ export interface ContextInput {
   token?: { read: ContractReader; pins: TokenPins };
   /** See GuardianContext.accountTransfers. main.ts always passes it. */
   accountTransfers?: AccountReader;
+  /** See GuardianContext.accountHistory. */
+  accountHistory?: AccountHistoryReader;
 }
 
 /**
@@ -407,6 +411,7 @@ export async function guardianContext(i: ContextInput): Promise<GuardianContext>
     popBinding: (wasm !== null && i.popBindings?.[wasm]) || "rfc9591",
     tokenCheck: i.token ? await instanceBinding(i.instance, cfg, i.token) : null,
     ...(i.accountTransfers ? { accountTransfers: i.accountTransfers } : {}),
+    ...(i.accountHistory ? { accountHistory: i.accountHistory } : {}),
   };
   if (!departed) await adoptGeneration(ctx);
   return ctx;
@@ -1244,7 +1249,7 @@ export async function reviewWarrant(ctx: GuardianContext, id: number): Promise<R
   checks.push(legal.check);
   // The published scope once it is revealed (the contract may keep no envelope), this guardian's sealed copy before.
   const read = async (k: number, x: Warrant) => ({ items: k === id && scope ? scope.items : ((await ctx.chain.scope(k)) ?? (await openScope(ctx, k, x)))?.items ?? null, orderText: k === id ? legal.text : readOrder(ctx, x, x.legalBasisHash, now, "legal-basis").text });
-  const asked = await reviewRequest({ id, warrant: w, chain: ctx.chain, token: ctx.instance.token, transfers: ctx.transfers, read: ctx.accountTransfers, orderText: legal.text, open: read });
+  const asked = await reviewRequest({ id, warrant: w, chain: ctx.chain, token: ctx.instance.token, transfers: ctx.transfers, read: ctx.accountTransfers, ...(ctx.accountHistory ? { history: ctx.accountHistory } : {}), orderText: legal.text, open: read });
   checks.push(...asked.checks);
 
   const open = w.decision === "Pending";

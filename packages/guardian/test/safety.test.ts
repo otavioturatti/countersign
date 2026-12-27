@@ -55,6 +55,14 @@ test("safety: the only URLs in the command sources are testnet RPC, Horizon, Fri
   }
 });
 
+test("safety: the history archives are reached only through the reader that --history loads", () => {
+  const users = files("packages/guardian/src").filter((f) => /tools\/src/.test(readFileSync(join(ROOT, f), "utf8")));
+  assert.deepEqual(users.filter((f) => !readFileSync(join(ROOT, f), "utf8").split("\n").every((l) => !/tools\/src/.test(l) || /^\s*(\*|\/\/|\/\*)|packages\/tools\/src/.test(l))), ["packages/guardian/src/main.ts"]);
+  const main = readFileSync(join(ROOT, "packages/guardian/src/main.ts"), "utf8");
+  assert.deepEqual(main.match(/import\(?[^;\n]*tools\/src[^;\n]*/g), ['import("../../tools/src/request-history.js")'], "a dynamic import, inside historyReader");
+  assert.match(main, /history \? \{ accountHistory: historyReader\(lang\) \} : \{\}/);
+});
+
 test("safety: the mainnet passphrase appears only where it is refused", () => {
   for (const f of SRC_DIRS.flatMap(files)) {
     const text = readFileSync(join(ROOT, f), "utf8");

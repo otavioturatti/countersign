@@ -10,9 +10,10 @@ export type Command =
   | { command: "init"; label?: string }
   | { command: "status" }
   | { command: "next"; wait: number }
-  | { command: "review"; id: number }
+  /** history: a request the RPC no longer covers is read from the history archives (review and approve). */
+  | { command: "review"; id: number; history?: true }
   /** confirm: the code the review shows; without a terminal, approve and extend act only with it (audit G7). */
-  | { command: "approve"; id: number; wait: number; confirm?: string }
+  | { command: "approve"; id: number; wait: number; confirm?: string; history?: true }
   | { command: "reject"; id: number }
   | { command: "extend"; id: number; confirm?: string }
   | { command: "reshare"; cards: string[]; allowKeyChange?: true }
@@ -45,6 +46,12 @@ function npmFlag(env: Env, name: string): boolean {
   if (v === undefined || v === "" || v === "false") return false;
   if (v === "true") return true;
   throw new Error(`--${name} takes no value: write it to allow, leave it out not to`);
+}
+
+/** Takes the option --<name>, which has no value, out of `args`: written there, or kept by npm. */
+function takeFlag(args: string[], name: string, env: Env): { rest: string[]; on: boolean } {
+  if (args.some((a) => a.startsWith(`--${name}=`))) throw new Error(`--${name} takes no value: write it to allow, leave it out not to`);
+  return { rest: args.filter((a) => a !== `--${name}`), on: args.includes(`--${name}`) || npmFlag(env, name) };
 }
 
 function warrantId(v: string | undefined, cmd: string): number {
@@ -115,12 +122,14 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
       return { command: "next", wait: opts.wait === undefined ? 0 : parseDuration(opts.wait) };
     }
     case "review": {
-      const { pos } = options(rest, [], 1, env);
-      return { command: "review", id: warrantId(pos[0], "review") };
+      const h = takeFlag(rest, "history", env);
+      const { pos } = options(h.rest, [], 1, env);
+      return { command: "review", id: warrantId(pos[0], "review"), ...(h.on ? { history: true as const } : {}) };
     }
     case "approve": {
-      const { pos, opts } = options(rest, ["wait", "confirm"], 1, env);
-      return { command: "approve", id: warrantId(pos[0], "approve"), wait: opts.wait === undefined ? APPROVE_WAIT : parseDuration(opts.wait), ...confirmCode(opts.confirm, "approve") };
+      const h = takeFlag(rest, "history", env);
+      const { pos, opts } = options(h.rest, ["wait", "confirm"], 1, env);
+      return { command: "approve", id: warrantId(pos[0], "approve"), wait: opts.wait === undefined ? APPROVE_WAIT : parseDuration(opts.wait), ...confirmCode(opts.confirm, "approve"), ...(h.on ? { history: true as const } : {}) };
     }
     case "reject": {
       const { pos } = options(rest, [], 1, env);
