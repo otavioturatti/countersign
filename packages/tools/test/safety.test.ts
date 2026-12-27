@@ -47,16 +47,20 @@ const text = (f: string) => readFileSync(join(REPO_ROOT, f), "utf8");
 /** Reads who posted a guardian's proof; it sends nothing and holds no key. */
 const GITHUB_READER = `${SRC}/guardian-proofs.ts`;
 const GITHUB_HOSTS = ["github.com", "api.github.com"];
+/** Reads the network's history archives; it sends nothing and holds no key. */
+const HISTORY_READER = `${SRC}/history.ts`;
+const HISTORY_HOSTS = ["history.stellar.org"];
 
-test("tools: URLs are testnet hosts and explorer links; mainnet hosts only in check-mainnet and costs, GitHub only in guardian-proofs", () => {
+test("tools: URLs are testnet hosts and explorer links; mainnet hosts only in check-mainnet and costs, GitHub only in guardian-proofs, the history archives only in history", () => {
   const allowed = new Set([...FETCH_HOSTS, ...LINK_HOSTS]);
   for (const f of files(SRC)) {
     for (const m of text(f).matchAll(/https?:\/\/([a-zA-Z0-9.-]+)/g)) {
-      const ok = allowed.has(m[1]!) || (MAINNET_READERS.includes(f) && MAINNET_HOSTS.includes(m[1]!)) || (f === GITHUB_READER && GITHUB_HOSTS.includes(m[1]!));
+      const ok = allowed.has(m[1]!) || (MAINNET_READERS.includes(f) && MAINNET_HOSTS.includes(m[1]!)) || (f === GITHUB_READER && GITHUB_HOSTS.includes(m[1]!)) || (f === HISTORY_READER && HISTORY_HOSTS.includes(m[1]!));
       assert.ok(ok, `${f} mentions ${m[1]}`);
     }
   }
   assert.doesNotMatch(text(GITHUB_READER), /Keypair|\.sign\(|signClaim|authorization|method:/, `${GITHUB_READER} only reads`);
+  assert.doesNotMatch(text(HISTORY_READER), /Keypair|\.sign\(|authorization|method:/, `${HISTORY_READER} only reads`);
 });
 
 test("tools: the mainnet passphrase appears only in check-mainnet and costs, which never sign or send", () => {

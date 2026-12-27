@@ -29,7 +29,7 @@ import {
 } from "@warrant/chain";
 import { pointHex, toHex, transferEventToJson } from "@warrant/core";
 
-import { FallbackTransferLookup, rpcOldestLedger, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
+import { FallbackTransferLookup, rpcOldestLedger, type ArchiveFile, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
 import { namedGuardians, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { eventRefJson, hex, type EventJson, type ExtensionJson, type TransferJson, type TxJson } from "./snapshot.js";
 
@@ -187,6 +187,11 @@ export class LiveReader implements InstanceReader {
   }
 
   private readonly unreadable = new Map<string, string>();
+  private archiveUsed = false;
+
+  eventArchive(): { file: ArchiveFile; used: boolean } | null {
+    return this.archive ? { file: this.archive.file, used: this.archiveUsed } : null;
+  }
 
   /** Why reading a transfer failed, when it threw: that transfer is not readable, and the rest of the collection goes on. */
   whyNot(ref: EventRef): string | undefined {
@@ -198,12 +203,15 @@ export class LiveReader implements InstanceReader {
       const lookup = await this.lookupFor(toHex(ref.txHash));
       const t = lookup ? await lookup.transferAt(ref) : null;
       if (!t) return null;
+      if (t.source === "archive") this.archiveUsed = true;
       const tx = await this.tx(toHex(ref.txHash));
       const spend = tx ? transferPayloadOf(tx.envelopeXdr)["c_spend_new"] : undefined;
       return { event: eventRefJson(t.event), ledger: t.ledger, transfer: transferEventToJson(t.transfer), cTransfer: pointHex(t.cTransfer), ...(spend ? { cSpendNew: hex(spend) } : {}) };
     } catch (err) {
       // One transfer that cannot be read (a transaction of an unexpected shape, an RPC error) is not readable: a SKIP
       // line where it is needed, never an ok, and never the end of the whole run.
+      // The archive had the transfer and Horizon did not confirm it: the RPC does not have it either.
+      if (/^archive: /.test(errorMessage(err))) this.archiveUsed = true;
       this.unreadable.set(`${toHex(ref.txHash)}#${ref.eventIndex}`, errorMessage(err));
       return null;
     }
@@ -269,6 +277,7 @@ export function infoOf(inst: DeployedInstance): InstanceInfo {
     token: inst.token,
     ...(inst.deployedLedger !== undefined ? { deployedLedger: inst.deployedLedger } : {}),
     ...(inst.file.deployTx ? { deployTx: inst.file.deployTx } : {}),
+    ...(inst.file.grantTx ? { grantTx: inst.file.grantTx } : {}),
     ...(inst.file.wasmSha256 ? { wasmSha256: inst.file.wasmSha256 } : {}),
     guardians: namedGuardians(inst.guardians)!,
     ...(inst.file.previousGuardians ? { previousGuardians: namedGuardians(inst.file.previousGuardians)! } : {}),

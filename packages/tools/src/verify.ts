@@ -11,6 +11,9 @@
  *   npm run verify -- --snapshot <file>     verify a recorded snapshot, no network (fixtures/demo)
  *   npm run verify -- --archive <file>      transfers older than the RPC's 7 days from npm run archive's file
  *                                           (default: reference/archive/<token>.json, when the repository has it)
+ *   npm run verify -- --reference --history the recorded transactions against the SDF's history archives, which keep
+ *                                           them after the RPC's 7 days (src/history.ts says what that establishes);
+ *                                           done without asking when a transfer had to come from the event archive
  *
  * Instance: one of --instance <file>, --contract C... [--token C...], --reference or --snapshot. Exit code 0
  * when every fact was checked and the records are consistent (misbehaviour that
@@ -33,6 +36,7 @@ import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Eviden
 import { collect, type CollectOptions, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
 import { pinnedBuilds } from "./facts.js";
+import { checkHistory, historyLines, recordedTransactions, type HistoryFetch } from "./history.js";
 import { REPO_ROOT, demoDir } from "./infra.js";
 import { LiveReader, infoOf } from "./live.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
@@ -53,6 +57,8 @@ export interface VerifyArgs {
   snapshot?: string;
   /** The token's event archive (npm run archive), for transfers the RPC no longer has. */
   archive?: string;
+  /** Check the recorded transactions against the network's history archives. */
+  history?: boolean;
 }
 
 export interface VerifyDeps {
@@ -64,6 +70,8 @@ export interface VerifyDeps {
   sleep: (ms: number) => Promise<void>;
   /** The token of the event archive given with --archive: it is used only for that token's transfers. */
   archiveToken?: string;
+  /** Fetches from the history archives (the global fetch by default; a fake one in tests). */
+  historyFetch?: HistoryFetch;
 }
 
 export function parseVerifyArgs(argv: string[]): VerifyArgs {
@@ -111,6 +119,9 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
       case "--archive":
         a.archive = value("--archive");
         break;
+      case "--history":
+        a.history = true;
+        break;
       default:
         throw new Error(`unknown option ${k} (npm run verify -- --help)`);
     }
@@ -121,6 +132,8 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
   if (a.token !== undefined && a.contract === undefined) throw new Error("--token goes with --contract: an instance file or a snapshot names its own token");
   if (a.watch !== undefined && a.evidence !== undefined) throw new Error("--watch gives no verdict: check --evidence without --watch");
   if (a.watch !== undefined && a.snapshot !== undefined) throw new Error("--watch reads the network again and again: a --snapshot does not change");
+  if (a.history && a.snapshot !== undefined) throw new Error("--history reads the network's history archives: a --snapshot is checked with no network");
+  if (a.history && a.watch !== undefined) throw new Error("--watch gives no verdict: check --history without --watch");
   return a;
 }
 
@@ -178,6 +191,17 @@ export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" |
 export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps, opts: CollectOptions = {}): Promise<Snapshot> {
   const { reader, info: full } = d.reader(info);
   return collect(reader, full, opts);
+}
+
+/** The recorded transactions against the network's history archives: with --history, or when a transfer had to come from the repository's event archive. */
+async function historySection(info: InstanceInfo, reader: InstanceReader, asked: boolean, d: VerifyDeps): Promise<CheckLine[]> {
+  const archive = reader.eventArchive?.() ?? null;
+  if (!asked && !archive?.used) return [];
+  sectionHead(d.out, "Recorded transactions, in the network's history archives");
+  if (!asked) d.out(dim("  the RPC no longer has a transfer checked above (it came from the repository's event archive), so the records are checked against the network's own"));
+  const lines = historyLines(await checkHistory(recordedTransactions(info, archive?.file ?? null), d.historyFetch ? { fetch: d.historyFetch } : {}));
+  printLines(d.out, lines);
+  return lines;
 }
 
 /**
@@ -328,6 +352,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     }
   }
   let s: Snapshot;
+  let live: { reader: InstanceReader; info: InstanceInfo } | undefined;
   if (a.snapshot) {
     s = parseSnapshot(readFileSync(a.snapshot, "utf8"), a.snapshot);
     out(`instance ${s.contract} as recorded at ledger ${s.ledger} (${s.takenAt})`);
@@ -344,13 +369,15 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     }
     if (a.watch !== undefined) return watch(r.info, a, d);
     // The evidence's transfer is read even while the scope is sealed (before the notice date nothing else names it).
-    s = await liveSnapshot(r.info, d, ev ? { transfers: [{ event: ev.event }] } : {});
+    live = d.reader(r.info);
+    s = await collect(live.reader, live.info, ev ? { transfers: [{ event: ev.event }] } : {});
     out(`instance ${s.contract} (${r.source}), ledger ${s.ledger} at ${s.takenAt}`);
     out(dim(`  ${explorerContract(s.contract)}`));
   }
   // The builds this repository pins: none outside a checkout of it, and then the code the instance runs is not checked (a SKIP line).
   const token = tokenPins(d.root);
   const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root), token, ev?.warrant);
+  if (live) lines.push(...(await historySection(live.info, live.reader, a.history ?? false, d)));
   let code = 0;
   if (ev && a.evidence) {
     const e = evidenceSection(s, ev, a.evidence, out, [...lines], referenceContract(d.root), token, a.snapshot);
