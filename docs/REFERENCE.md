@@ -20,6 +20,8 @@ the terms, and the limits in full.
 | A signer that goes silent in the proof of possession is blamed, and the other two finish | `pop_restart` on testnet ([docs/EVIDENCE.md](EVIDENCE.md)); `src/test/review.rs`, `packages/guardian/test/pop.test.ts` | Works |
 | A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](EVIDENCE.md)) | Works (on testnet: a complaint answered and decided, on the current build too, and both one-day deadlines called on Dec 17 and, on the current build, on Dec 22) |
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
+| The contract refuses votes, deliveries, reveals, publications and key ceremony messages that break its rules | `npm run attacks -- --check`; `npm run verify -- --attacks`; 18 refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), section 24) | Works, for the 18 attacks listed |
+| An authority that needs a court's key, and a seat that needs two officers, cannot act on one key | `npm run verify -- --joint` reads the accounts' signers from the ledger ([docs/EVIDENCE.md](EVIDENCE.md), section 23) | Works; the refused attempts are in our record, not on the ledger |
 | Nobody ever held the whole key | **Not provable from outside.** The protocol never needs it, but nothing public can show that it was never assembled | Stated, not proven |
 
 ## Commands
@@ -34,6 +36,15 @@ npm run verify            # read-only: recomputes the setup and every warrant of
 npm run verify -- --reference   # the same for the instance held by three people
 npm run verify -- --reference --history   # and its recorded transactions against the network's history archives (about 52 MB)
 npm run holder -- <G...> --reference   # read-only: which warrants name a transfer this account sent or received
+npm run attacks           # sends 18 attacks to a fresh testnet instance, each refused by the contract, about 9 minutes
+npm run attacks -- --check   # no network: the committed record of that run against itself
+npm run verify -- --attacks  # read-only: each transaction of that record on the testnet (--history: also in the archives)
+npm run demo:joint        # one warrant with a two-key authority and an organisation's seat, on testnet, 6 to 10 minutes
+npm run demo:joint -- --separate --record   # the authority's commands, requester and court in two processes, about 15 minutes
+npm run verify -- --joint    # read-only: both recorded runs of demo:joint and their accounts' signers (--offline, --history)
+npm run authority -- joint --cosigner <G...>     # makes the authority's account need another party's signature too
+npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, extend and publish
+npm run cosign -- <file>  # the other party reads the call, signs and sends it (npm run cosign -- init makes its key)
 npm run guardian-proofs   # each guardian's account signed its GitHub name, and posted it from there
 npm test                  # every package, the page and the example, no network
 npm run typecheck
@@ -47,7 +58,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 791 tests (823 in the runner's count, with subtests) and `npm run test:repo` runs 68
+On Dec 27, 2026, `npm test` runs 855 tests (887 in the runner's count, with subtests) and `npm run test:repo` runs 68
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 130 contract tests and ignores 7 (the six cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -58,11 +69,33 @@ the same question from the data it holds. Only revealed scopes can answer. Seale
 that could not be read, are reported apart, never as a no. Without network, the command answers from the archive and
 names the ledger it stops at; `--recorded` skips the network.
 
+**Joint authority.** The authority can be a Stellar account that needs two keys, a requester's and a court's. The
+contract is unchanged: the network checks the signatures before the call runs. The requester signs into a file; the
+court completes it with `npm run cosign`. Limits: a lone attempt is refused before entering a ledger, so only the
+account's signers are on chain; the court sees the scope only as a hash; and losing one key of the two locks the
+account. On testnet, a requester and a court signed every transaction of a joint authority (register, open, extend,
+publish) in separate processes, each holding only its own key, passing a file between them. Both processes ran on one
+computer; the commands are made for two. `cosign` ran with `--yes`, so its question to a person was not exercised
+([docs/EVIDENCE.md](EVIDENCE.md), section 23).
+
+**Organisation seat.** A guardian's account can belong to an organisation: three officers, any two of whom must sign
+what the seat sends, from key ceremony to delivery. Anyone can read the signers and thresholds on the ledger. Limits:
+officers authorize transactions, but one computer still holds the seat's whole key share, and whoever controls it can
+use the share outside the contract; and `npm run guardian` has no hand-off between officers, so the recorded run
+signed for them through the library.
+
+**Attacks.** `npm run attacks` sends 18 attacks to a fresh testnet instance as real transactions, each refused by the
+contract ([docs/EVIDENCE.md](EVIDENCE.md), section 24). The error codes come from the diagnostic events the RPC
+returned; the ledger itself keeps only that the call trapped. `npm run attacks -- --check` checks the committed record
+offline; `npm run verify -- --attacks` asks the testnet for each transaction. Those the RPC no longer keeps it says so,
+looks up in the history archives, and reports as NOT checked if they cannot be read; their error codes then rest on the
+committed record alone. The transfers in the scopes are synthetic.
+
 **The history archives.** With `--history`, two SDF history archives must agree that each recorded transaction is in its
 ledger with the recorded outcome, and that its envelope hashes to the recorded hash and makes the recorded call. They
 keep this until the testnet is reset. For the reference instance that covers its deploy and role grant, its token's
 events, the key ceremony, warrants 1 and 2 and the guardian replacement, two failed transactions included
-(`reference/archive/`). The archives hold no transaction meta, so contract events, return values and contract error
+(`reference/archive/`); with `--attacks` or `--joint`, every transaction of that record. The archives hold no transaction meta, so contract events, return values and contract error
 codes are not confirmed. All the archives are run by the SDF, and the ledger header chain is not recomputed.
 
 [site/index.html](../site/index.html) opens in a browser with no command. It reads the testnet from your browser and an
@@ -255,8 +288,8 @@ contracts/warrant-diff/    the contract's Grumpkin arithmetic tested against ark
 packages/core/             DKG, proofs, threshold combination, encrypted delivery, sealed boxes, opening
 packages/chain/            client of the Warrant contract, transactions, host allowlist, in-memory contract
 packages/guardian/         npm run guardian, the command each guardian runs on their own computer
-packages/cli/              npm run authority and npm run operator
-packages/tools/            npm run demo, verify, holder, doctor, check-mainnet, report, archive and costs
+packages/cli/              npm run authority, npm run cosign and npm run operator
+packages/tools/            npm run demo, demo:joint, verify, holder, doctor, check-mainnet, report, archive and costs
 examples/gate/, gate/      the gate runs of Dec 15, with their logs and deployment records; examples/pop/: npm run demo:pop
 examples/sealed-records/   npm run example:records: a sealed register opened one record per warrant
 site/, scripts/            the transparency page and its testnet archive; the build check, npm run prior-work-check and prior-work-prize
@@ -264,7 +297,7 @@ upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/
 vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, MIT, not audited (VENDORED.md)
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build
 deployments/               every Warrant build we deployed, pinned to its commit
-fixtures/, reference/      a recorded demo run and archives; the reference instance
+fixtures/, reference/      a recorded demo run and archives; the reference instance and the runs with joint accounts
 docs/                      REFERENCE, PROTOCOL, THREAT_MODEL, MARKET, PRIOR_ART, ADOPTION, ISSUERS, KEY_LIFECYCLE, COSTS, EVIDENCE, INTERNAL_REVIEW, report/, sep/
 ```
 

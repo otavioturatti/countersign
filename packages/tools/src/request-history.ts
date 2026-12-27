@@ -27,7 +27,7 @@ import { StrKey, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { errorMessage, transferPayloadOf, type AccountQuery } from "@warrant/chain";
 import { toHex, type ReadTransfer, type RequestRead } from "@warrant/core";
 
-import { HISTORY_ARCHIVES, checkpointOf, envelopeHash, envelopesOf, historyUrl, outcomeOf, streamOf, type HistoryArchive, type HistoryOptions } from "./history.js";
+import { HISTORY_ARCHIVES, checkpointOf, envelopesByHash, historyUrl, outcomeOf, streamOf, type HistoryArchive, type HistoryOptions } from "./history.js";
 import { describeEnvelope } from "./live.js";
 
 /** The most checkpoints (64 ledgers, about 5 minutes and 1 MB each) one request may read: about 26 hours. */
@@ -166,15 +166,17 @@ type Found = { kind: "transfer"; transfer: Omit<ReadTransfer, "ledger" | "closed
 /** What the successful transactions of one ledger did with the account's confidential balance. */
 function transfersIn(record: Buffer, results: Buffer | undefined, q: AccountQuery): Found[] {
   const token = Buffer.from(StrKey.decodeContract(q.token));
-  // Decoding a ledger is slow and few of them touch the token: one that does has its id in the bytes.
-  if (!record.includes(token)) return [];
   const account = Buffer.from(q.account.startsWith("C") ? StrKey.decodeContract(q.account) : StrKey.decodeEd25519PublicKey(q.account));
+  // Decoding a ledger is slow and few of them matter: one that does has the token's id and the account's key in its bytes.
+  if (!record.includes(token) || !record.includes(account)) return [];
   const outcome = new Map<string, boolean>();
   if (results) for (const p of xdr.TransactionHistoryResultEntry.fromXDR(results).txResultSet().results()) outcome.set(p.transactionHash().toString("hex"), outcomeOf(p.result()).success);
   const out: Found[] = [];
-  for (const env of envelopesOf(xdr.TransactionHistoryEntry.fromXDR(record))) {
+  const { found: envelopes, rest } = envelopesByHash(record, new Set(outcome.keys()));
+  // Bytes that decode as no transaction and name both could be a transfer of the account.
+  if (rest.some((b) => b.includes(token) && b.includes(account))) out.push({ kind: "undecided", hash: `one of ledger ${record.readUInt32BE(0)} that does not decode` });
+  for (const [hash, env] of envelopes) {
     if (!touches(env, token, account)) continue;
-    const hash = envelopeHash(env);
     const success = outcome.get(hash);
     if (success === undefined) throw new Error(`transaction ${hash} has no result in the archives`);
     if (!success) continue;

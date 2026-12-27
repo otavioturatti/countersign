@@ -22,6 +22,7 @@ import {
 } from "@stellar/stellar-sdk";
 
 import { ContractError, RpcError, SimulationError, asContractError, errorMessage, isTransient, toError } from "./errors.js";
+import { signingKeys } from "./joint.js";
 import { TESTNET } from "./network.js";
 import type { TxResult } from "./types.js";
 
@@ -236,10 +237,10 @@ export async function feeBumped(signer: Keypair, raw: Transaction, port: Pick<Tx
   const env = assembled.toEnvelope();
   env.v1().tx().ext().sorobanData().resourceFee(xdr.Int64.fromString(resourceFee.toString()));
   const inner = new Transaction(env, TESTNET.passphrase);
-  inner.sign(signer);
+  inner.sign(...signingKeys(signer));
   // The SDK adds the resource fee the inner transaction declares to the fee bump's fee.
   const bump = TransactionBuilder.buildFeeBumpTransaction(signer, BASE_FEE, inner, TESTNET.passphrase);
-  bump.sign(signer);
+  bump.sign(...signingKeys(signer));
   return bump;
 }
 
@@ -263,7 +264,7 @@ export async function submitOp(signer: Keypair, op: xdr.Operation, method: strin
       const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: TESTNET.passphrase }).addOperation(op).setTimeout(120).build();
       try {
         const prepared = (await port.prepareTransaction(raw)) as Transaction;
-        prepared.sign(signer);
+        prepared.sign(...signingKeys(signer));
         tx = prepared;
       } catch (err) {
         // A resource fee above MAX_TX_FEE: the same call, paid by a fee bump from the same signer.
@@ -327,7 +328,7 @@ export async function submitClassic(signer: Keypair, ops: xdr.Operation[], label
       lastErr = err;
       continue;
     }
-    tx.sign(signer);
+    tx.sign(...signingKeys(signer));
     let sent: rpc.Api.SendTransactionResponse;
     try {
       sent = await port.sendTransaction(tx);

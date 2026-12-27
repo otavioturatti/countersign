@@ -27,6 +27,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
 import { gunzipSync } from "node:zlib";
 
 import { StrKey, hash, scValToNative, xdr } from "@stellar/stellar-sdk";
@@ -37,6 +38,9 @@ import type { CheckLine } from "./checks.js";
 import type { InstanceInfo } from "./collect.js";
 import type { InstanceLog } from "./instance-log.js";
 import { describeEnvelope } from "./live.js";
+
+// CommonJS and without typings; the reader decodes a value that does not end where the bytes do.
+const { XdrReader } = createRequire(import.meta.url)("@stellar/js-xdr") as { XdrReader: new (source: Buffer) => unknown };
 
 export interface HistoryArchive {
   name: string;
@@ -145,6 +149,69 @@ export function envelopeHash(env: xdr.TransactionEnvelope): string {
   return hash(Buffer.concat([NETWORK_ID, type, ...v0, env.value().tx().toXDR()])).toString("hex");
 }
 
+/**
+ * The envelope of a transaction in a ledger's record. When the record does not decode (a transaction of somebody else
+ * uses a type this SDK does not know, such as CAP-85's external reference), the envelope is looked for at every offset
+ * where one can start. That is as sound: what identifies it is that it hashes to the transaction. Not found then, the
+ * record counts as not read.
+ */
+function findEnvelope(record: Buffer, txHash: string): xdr.TransactionEnvelope | undefined {
+  let entry: xdr.TransactionHistoryEntry;
+  try {
+    entry = xdr.TransactionHistoryEntry.fromXDR(record);
+  } catch (err) {
+    for (let at = 0; at + 4 <= record.length; at += 4) {
+      if (![0, 2, 5].includes(record.readInt32BE(at))) continue; // V0, V1, fee bump
+      try {
+        const env = xdr.TransactionEnvelope.read(new XdrReader(record.subarray(at)) as unknown as Buffer);
+        if (envelopeHash(env) === txHash) return env;
+      } catch {
+        // no envelope starts here
+      }
+    }
+    throw err;
+  }
+  return envelopesOf(entry).find((e) => envelopeHash(e) === txHash);
+}
+
+/**
+ * Every envelope of a ledger's record, by its transaction's hash, and the bytes that are none of them. A record that
+ * does not decode is searched as findEnvelope does; what it holds and this SDK cannot read is then in `rest`.
+ */
+export function envelopesByHash(record: Buffer, hashes: ReadonlySet<string>): { found: Map<string, xdr.TransactionEnvelope>; rest: Buffer[] } {
+  const found = new Map<string, xdr.TransactionEnvelope>();
+  try {
+    for (const env of envelopesOf(xdr.TransactionHistoryEntry.fromXDR(record))) found.set(envelopeHash(env), env);
+    return { found, rest: [] };
+  } catch {
+    found.clear();
+  }
+  const rest: Buffer[] = [];
+  let from = 0;
+  for (let at = 0; at + 4 <= record.length; ) {
+    let length = 0;
+    if ([0, 2, 5].includes(record.readInt32BE(at))) {
+      try {
+        const env = xdr.TransactionEnvelope.read(new XdrReader(record.subarray(at)) as unknown as Buffer);
+        const h = envelopeHash(env);
+        if (hashes.has(h)) {
+          found.set(h, env);
+          length = env.toXDR().length;
+        }
+      } catch {
+        // no envelope starts here
+      }
+    }
+    if (length > 0) {
+      rest.push(record.subarray(from, at));
+      from = at + length;
+    }
+    at += length || 4;
+  }
+  rest.push(record.subarray(from));
+  return { found, rest };
+}
+
 /** describeEnvelope, with the id of the contract a deploy creates. */
 function callOf(env: xdr.TransactionEnvelope): { fn: string; contract?: string } {
   if (env.switch().name === "envelopeTypeTxV0") return { fn: "a V0 transaction" };
@@ -192,7 +259,7 @@ function observe(files: Checkpoint, tx: RecordedTx): Observation {
     digest = createHash("sha256").update(results).update(transactions ?? "").digest("hex");
     const pair = xdr.TransactionHistoryResultEntry.fromXDR(results).txResultSet().results().find((p) => p.transactionHash().toString("hex") === tx.hash);
     if (!pair) continue;
-    const env = transactions ? envelopesOf(xdr.TransactionHistoryEntry.fromXDR(transactions)).find((e) => envelopeHash(e) === tx.hash) : undefined;
+    const env = transactions ? findEnvelope(transactions, tx.hash) : undefined;
     return { ledger, digest, ...outcomeOf(pair.result()), call: env ? callOf(env) : null };
   }
   return digest === undefined ? {} : { digest };

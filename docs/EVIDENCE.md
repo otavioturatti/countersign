@@ -4,7 +4,7 @@ The README shows the current state of Warrant. This page keeps every recorded
 testnet run, oldest first, with a stellar.expert link for each transaction. A
 repository test (`npm run test:repo`) checks that every transaction hash and
 contract address cited here was written down by a run, in `gate/`,
-`contracts/warrant/evidence/` or `fixtures/demo/`.
+`contracts/warrant/evidence/`, `fixtures/demo/` or `reference/joint-testnet.json`.
 
 Two words used below:
 
@@ -25,7 +25,8 @@ Two words used below:
 In every run below but sections 15, 18 and 19, the three guardians were three accounts on one machine:
 driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
-(sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`. That shows the protocol, not
+(sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`; in
+sections 23 and 24 one script plays every part. That shows the protocol, not
 separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 `npm run costs` recomputes 112 of their transactions and prices them for the
 mainnet, in
@@ -770,3 +771,121 @@ proofs valid: 425,000,000 stroops, the 42.5 XLM sent, the amount guardians 1
 (then the author) and 3 had opened in section 19, and `C_transfer` opens with it. The trail was not
 late and has 0 violations. `npm run verify -- --reference` then checked 49
 facts, all ok. It is a test between throwaway accounts, not a real order.
+
+## 23. Dec 27: a two-key authority and an organisation's seat
+
+`npm run demo:joint`, on the current build, contract
+`CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO`. The contract is
+unchanged: each write needs the authorization of the account that sends it,
+and these two accounts are set on the ledger to need two signatures. Record:
+[reference/joint-testnet.json](../reference/joint-testnet.json). The same file
+holds a second run, on another contract, where the requester and the court
+signed in separate processes; it is described after this one.
+
+| What | Evidence |
+|---|---|
+| The authority's account needs two keys, the requester's and the court's | [8697d484...](https://stellar.expert/explorer/testnet/tx/8697d4840be03a259511dbc31164f6e09e90312dfcf8df20b5292c0274b05861) |
+| The organisation's account: three officers, any two must sign, its own key signs nothing | [b9d016e6...](https://stellar.expert/explorer/testnet/tx/b9d016e6cf4e1843a13073308c68b8f48d391f81d4ae2f4496098cdb78391847) |
+| Warrant deployed, with the organisation as guardian 3 | [67e22a1d...](https://stellar.expert/explorer/testnet/tx/67e22a1dd971710f13e63da9e44f8e558582a0077503dc1ee895570d0764c38e) |
+| Key ceremony: what guardian 3 sent, each signed by officers 1 and 2 | [bad3e385...](https://stellar.expert/explorer/testnet/tx/bad3e385577be0599d9d105b20cbecf628a4528b6f30bfab2efb2749abb3657e), [05f79c57...](https://stellar.expert/explorer/testnet/tx/05f79c57fc60728410df3b03b6a281c5c96c1108485ed1672016c95cb800730f), [867ae102...](https://stellar.expert/explorer/testnet/tx/867ae102c24ded5b6bc4f4b034bb595cc2e6761dd6e162feea21cbc896993dfd) |
+| A confidential transfer of 25 XLM | [0d80380d...](https://stellar.expert/explorer/testnet/tx/0d80380d8306c1ee7409f21716089cdf54d334abee10cee1df7ca0c2d5f23d72) |
+| `open_warrant` signed by the requester alone | Refused with `txBadAuth`; it entered no ledger, so there is no transaction to link |
+| The authority registers, and opens warrant 1, both keys signing | [eaa80f0a...](https://stellar.expert/explorer/testnet/tx/eaa80f0a7a1b0aecc112d2f4cbab4db44247867b3292e5844251426acbf5b590), [deb784b3...](https://stellar.expert/explorer/testnet/tx/deb784b3a2f0be36f4c5b9237beac08de59dce0687b6cddaebf0b6182f56e8ed) |
+| `approve` signed by one officer alone | Refused with `txBadAuth`; it entered no ledger |
+| Guardian 1 approves and delivers | [5f588b28...](https://stellar.expert/explorer/testnet/tx/5f588b285ebb47c35b9c3748f09360a0faa6cf9b1e27494be66548079acaabc2), [eecf56eb...](https://stellar.expert/explorer/testnet/tx/eecf56eb26b24e206f0f54359f97f0b1337ef7866a2c6e3deb2c527aab1b4cd5) |
+| The organisation approves and delivers, two officers signing | [00045baf...](https://stellar.expert/explorer/testnet/tx/00045bafbcbb879c88f2043ca33b47b36198caf515f6ecac593551fa746d56da), [5528c4d6...](https://stellar.expert/explorer/testnet/tx/5528c4d6bd50c35f951ffe0f39b684b13ec48589a4d0cac3b701be74cbbc966a) |
+| At the notice date the joint authority reveals the scope and publishes both deliveries | [4aed42b5...](https://stellar.expert/explorer/testnet/tx/4aed42b55b342f790e41034d719e7881d7095ad18ddc525a86f6437828557b1b), [a87cdc51...](https://stellar.expert/explorer/testnet/tx/a87cdc519c85c742ad4c2232b61d75e18c96fafddfbf219b4a16d35600fda078), [8e350bcb...](https://stellar.expert/explorer/testnet/tx/8e350bcb2117d9b96f56bb4205abff4810802c2457ac1189b232ed4f038c0339) |
+
+The authority opened 25 XLM, what the sender's wallet had sent, and the same
+balance after it as the wallet's. For the two refused attempts the record keeps the signed envelope and
+the network's answer: the RPC then said `NOT_FOUND` for them and the
+account's sequence number was not used. Nothing on the ledger can confirm
+that answer; what the ledger shows is the reason, the accounts' signers and
+thresholds.
+
+**The requester and the court in separate processes.**
+`npm run demo:joint -- --separate --record`, on a fresh instance, contract
+`CBUCLHFYP3X263RQBT3HLCZ3L6NFJBO4YMA2V4NZPIEWDBXTXYU6MGRD`. On testnet, a
+requester and a court signed every transaction of a joint authority (register,
+open, extend, publish) in separate processes, each holding only its own key,
+passing a file between them. Both processes ran on one computer; the commands
+are made for two. The requester's process ran `npm run authority` with
+`--handoff`, which signs into a file; the court's ran `npm run cosign`, which
+signs that file and sends it.
+
+| Command of the requester | What both signed | Evidence |
+|---|---|---|
+| `joint --cosigner` | Before the hand-offs, by the requester's key alone: the authority's account set to need two keys, the requester's and the court's | [a801a655...](https://stellar.expert/explorer/testnet/tx/a801a655bcec8c38332c01ffee93283d1f9438b3799eac5da838a780e70edb95) |
+| `register --handoff` | `propose_authority` | [f8e12a50...](https://stellar.expert/explorer/testnet/tx/f8e12a5013448e9b248958feec93631927983b5897f06dbe00e7fcfa9518b1bd) |
+| `open --handoff` | `open_warrant`, warrant 1 | [5b7e7454...](https://stellar.expert/explorer/testnet/tx/5b7e74548f099fba93cb940c4fb97570a3789a99762c413469d82a598fa1cbd4) |
+| `extend --handoff` | `request_extension`, a later notice date | [e577ae60...](https://stellar.expert/explorer/testnet/tx/e577ae60eefbc98c73ef2faf9334ba092240ed7883abfa97dd239bf7bc9d0413) |
+| `publish --handoff` | `reveal_scope` and the two `publish_delivery` | [52f60e73...](https://stellar.expert/explorer/testnet/tx/52f60e7331a365cbf50b52de5d2ab603f100f601bedf86ce2fcc75cea1c0d408), [46c1748a...](https://stellar.expert/explorer/testnet/tx/46c1748a33bf7dc833e126faad856c422c6e5c136af98b7a92a3c340552302b2), [971d85f0...](https://stellar.expert/explorer/testnet/tx/971d85f0bdae6f29b93590dd7f733130d40930db99289c5cbd9e53f3761b30d1) |
+
+The requester's process opened 12.5 XLM, what the sender's wallet had sent.
+
+**Checking both runs.** `npm run verify -- --joint --offline` checks the record
+alone. Without `--offline` it also reads the signers, the warrants and the code
+of both contracts from the testnet, and with `--history` it checked 32
+transactions, the 26 of the main run and the 6 handed off, in two of the
+network's history archives: 74 facts, all ok, on Dec 27. The second run's
+account setup is linked above but is not among those 32, and its record does
+not list its deployment, key ceremony, transfer or guardians' transactions.
+
+What they do not show: one computer played every part, each with its own key
+and folder; two real computers were not tried. In the second run the script
+passed the files and ran `cosign` with `--yes`, so the question it asks a
+person was not exercised, and the script played the guardians through the
+library. In the main run the demo signed for the officers in one process,
+through the library: `npm run guardian` has no hand-off between officers. After
+the main run, a test of the commands registered one more joint authority on
+that instance, labelled "CLI check"
+([10f39cd8...](https://stellar.expert/explorer/testnet/tx/10f39cd805ee0f920c71bc90acc7634efad1f12790aefeb71b52dd1ece148df9)):
+no guardian endorsed it and it opened no warrant. The other limits are in
+[THREAT_MODEL.md](THREAT_MODEL.md), "Joint accounts".
+
+## 24. Dec 27: 18 attacks sent to the testnet
+
+`npm run attacks`, on the current build, contract
+`CAWHKSHJI42CXJVA2SDGBJ2CBIMEX7TXJKD7BPMZE2HW7E67MGSY3Q7Y`, with
+fresh accounts. Each attack was sent as a real transaction, applied by the
+network, and failed because the contract refused it. Record:
+[contracts/warrant/evidence/testnet-attacks.json](../contracts/warrant/evidence/testnet-attacks.json).
+
+| What was tried | The contract's answer | Transaction |
+|---|---|---|
+| During the key ceremony, guardian 1 posts its part a second time | `AlreadyPosted` (2) | [8127f37b...](https://stellar.expert/explorer/testnet/tx/8127f37bb58c17c9fc39d72792943523242561ff227901c3f932f3288cc6a7f1) |
+| During the key ceremony, guardian 3 posts a copy of guardian 1's part as its own, without knowing the secret behind it | `BadProof` (11) | [dd00f77c...](https://stellar.expert/explorer/testnet/tx/dd00f77c97849c4edf2ad2ed6f881e3ad2005ae5999d1cf71cfcd24ebc57f43a) |
+| Someone who is not a guardian approves a warrant | `NotGuardian` (1) | [b0df5104...](https://stellar.expert/explorer/testnet/tx/b0df51043c17c82aca40276d31a8e859b2f4410b4a2ad7d3982d7c6a89f6e45d) |
+| A guardian delivers its part before the warrant has two approvals | `NotApproved` (8) | [078a7feb...](https://stellar.expert/explorer/testnet/tx/078a7feb100e439844fbb5fba70a90e66bb8e45fd49c4c2059aeba3c00df1485) |
+| One guardian approves the same warrant twice, to stand in for the second vote | `AlreadyVoted` (7) | [dfccc0b1...](https://stellar.expert/explorer/testnet/tx/dfccc0b16e4c91654077c754fcc78e971154d9cc627a77d800f45dccbaf98943) |
+| A guardian that did not approve the warrant delivers its part | `NotApprover` (9) | [a696ab69...](https://stellar.expert/explorer/testnet/tx/a696ab69c3407898ef48a61a006debd1efd66db3b4ac7a1e50b5599c1265e17b) |
+| A guardian delivers a second time, to replace what it delivered | `AlreadyDelivered` (10) | [86b9944c...](https://stellar.expert/explorer/testnet/tx/86b9944c6cbd5ccbf6739a9296ef00bbd6664989976fe0433b7b2d1a898ce3f4) |
+| A guardian reveals the sealed scope before the notice date, which would warn the target | `NoticeNotReached` (26) | [18dda52a...](https://stellar.expert/explorer/testnet/tx/18dda52a643726ecde5c4f8a27f5e4e41d782e6fe9d82b10d81d0513b146f290) |
+| A guardian publishes its delivery before the notice date, while the scope is still sealed | `ScopeNotRevealed` (31) | [211e319e...](https://stellar.expert/explorer/testnet/tx/211e319eba464285b5b6975f4c8c4b56206627e00dc8b3df995e56b1f07be7b8) |
+| Someone who never registered as an authority opens a warrant | `UnknownAuthority` (19) | [0cf4c2d2...](https://stellar.expert/explorer/testnet/tx/0cf4c2d297025f668b156da5d77e7670ee61414004db7049d7e64173f90b9984) |
+| A guardian approves a warrant of a court that registered itself and that no guardian endorsed | `AuthorityNotApproved` (21) | [8748f257...](https://stellar.expert/explorer/testnet/tx/8748f257f1c7c93233d31ae65bfb5e00f198d57b9cb37ac2110027ee1149c558) |
+| After the notice date, an outsider that guessed the right transfer reveals it without knowing the salt of the commitment | `ScopeMismatch` (29) | [1d657ecf...](https://stellar.expert/explorer/testnet/tx/1d657ecf1fb721451f9a8fc4bc99ae19576ed53bab041aa3fc2f429aafac2802) |
+| After the notice date, the court reveals another transfer than the one its warrant committed to | `ScopeMismatch` (29) | [080bf17d...](https://stellar.expert/explorer/testnet/tx/080bf17d69148bfafd211092fff3077b4b350e742879048521a48de3a166150f) |
+| The court reveals a scope of 9 transfers; a warrant covers at most 8 | `TooManyItems` (30) | [fd2cfd71...](https://stellar.expert/explorer/testnet/tx/fd2cfd71c4847f4484c58d37eece4027f608719466c86f34113929f232eef5cd) |
+| Guardian 2, which slipped an extra transfer into its delivery, publishes a clean version without it | `BundleMismatch` (34) | [781abda1...](https://stellar.expert/explorer/testnet/tx/781abda16eb76d366d97269d0bda43faaead753f55ae258f8932bc99df104a36) |
+| Guardian 2, suspended when that extra transfer was recorded, votes on the next warrant | `Suspended` (22) | [558c3313...](https://stellar.expert/explorer/testnet/tx/558c3313ee830190c95b43bf2a88ba22debf9412333037bbd10dabbde0a4fd7a) |
+| An outsider that one guardian proposed as a replacement takes the seat before a second guardian agrees | `ReshareNotApproved` (73) | [4d594e27...](https://stellar.expert/explorer/testnet/tx/4d594e273a6ed864d0b6782408f018787523afd67a9b10115963d0c5ee650e1d) |
+| In an approved replacement, a guardian deals shares of a key of its own choice instead of its part of the group key | `BadDealing` (68) | [0880ec2a...](https://stellar.expert/explorer/testnet/tx/0880ec2abdeb93f5cd01b3174d185a0aac0b6cb5ebf4b1e367ecb20a4725bdc1) |
+
+In the same run 33 honest transactions succeeded, which shows that the instance was
+working. Among them: the deployment [13eb2083...](https://stellar.expert/explorer/testnet/tx/13eb2083f1ff7bf006d3fba50ae9a67f173b29e76ee300f2789baddf280a3a01), the last
+confirmation of the key ceremony [1dda9075...](https://stellar.expert/explorer/testnet/tx/1dda9075b5da754d151661eea17e575110b140adacf146d2651115c8b99b7563),
+the publication that recorded guardian 2's hidden transfer and suspended it
+[c12b6dbc...](https://stellar.expert/explorer/testnet/tx/c12b6dbc051bba01b3941a260a6739700dbdde916fdfa6d96b77f68e42c8cadd), and the two deliveries of warrant 3, which the
+other two guardians served: [f4578049...](https://stellar.expert/explorer/testnet/tx/f4578049565b9d4a2093ddab6ac024ac48c8e53301e4bfdc339ad220cddcccec), [70df21a9...](https://stellar.expert/explorer/testnet/tx/70df21a9ea25f0bdc766e3134ec0cb1f0349ba7958a49f59c0294a824e90fc16). The record lists all of them.
+
+`npm run attacks -- --check` checks the record with no network.
+`npm run verify -- --attacks --history` found all 51 transactions on the RPC and in
+two of the network's history archives, with the recorded outcomes: 92 facts, all ok, on Dec 27.
+
+What it does not show: the error codes come from the diagnostic events the
+RPC returned, which it keeps about 7 days; the ledger itself keeps only that
+the call trapped, so later the codes rest on the committed record alone. The
+transfers in the scopes are synthetic, since the contract does not read the
+token. After the run the script that sends the attacks was moved to another
+folder (its imports and one comment changed), and the run was not repeated.

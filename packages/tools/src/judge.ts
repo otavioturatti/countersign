@@ -4,7 +4,9 @@
  *
  *   npm run judge                    no network, under a minute: the recorded demo replayed
  *                                    (npm run demo -- --offline --fast), npm run verify on the
- *                                    recorded snapshot and evidence package, the core tests
+ *                                    recorded snapshot and evidence package and on the recorded
+ *                                    run with joint accounts (--joint --offline), the recorded
+ *                                    attacks (npm run attacks -- --check), the core tests
  *                                    and the repository checks (npm run test:repo)
  *   npm run judge -- --live          also the read-only network checks: npm run verify -- --reference,
  *                                    npm run doctor (without --fix) and npm run check-mainnet
@@ -113,6 +115,22 @@ export function judgeSteps(o: Pick<JudgeOptions, "live" | "full">, root = REPO_R
       network: "none",
       timeoutMs: 5 * MIN,
     },
+    {
+      id: "joint-recorded",
+      title: "Joint accounts, recorded",
+      proves: "in the recorded run each joint account's calls carry two signatures, and one key alone got txBadAuth (as recorded)",
+      command: npmStep("verify", ["--joint", "--offline"]),
+      network: "none",
+      timeoutMs: 5 * MIN,
+    },
+    {
+      id: "attacks-recorded",
+      title: "Recorded attacks, refused on chain",
+      proves: "each recorded attack is a signed transaction whose hash, call and refusal by the contract agree; npm run verify -- --attacks asks the testnet",
+      command: npmStep("attacks", ["--check"]),
+      network: "none",
+      timeoutMs: 5 * MIN,
+    },
   ];
   if (o.full) {
     steps.push({
@@ -159,6 +177,14 @@ export function judgeSteps(o: Pick<JudgeOptions, "live" | "full">, root = REPO_R
         title: "Reference instance, live",
         proves: "the instance of the three real guardians, recomputed from the testnet RPC: key creation, registry key, every warrant",
         command: npmStep("verify", ["--reference"]),
+        network: "testnet",
+        timeoutMs: 5 * MIN,
+      },
+      {
+        id: "joint-live",
+        title: "Joint accounts, live",
+        proves: "the ledger's own signers and thresholds: no key of the joint authority or of the organisation's seat acts alone",
+        command: npmStep("verify", ["--joint"]),
         network: "testnet",
         timeoutMs: 5 * MIN,
       },
@@ -221,12 +247,16 @@ export function stepDetail(s: JudgeStep, output: string): string | undefined {
   switch (s.id) {
     case "demo-offline":
     case "verify-recorded":
+    case "joint-recorded":
+    case "joint-live":
     case "verify-reference": {
       const facts = factsLine(text);
       const verdict = /evidence package of warrant \d+ checked against the recorded chain data: (\w+)/.exec(text)?.[1] ?? /verdict: (ACCEPTED|PENDING|REJECTED)/.exec(text)?.[1];
       if (!facts) return verdict ? `evidence ${verdict}` : undefined;
       return verdict ? `${facts}; evidence ${verdict}` : facts;
     }
+    case "attacks-recorded":
+      return factsLine(text);
     case "tests-core":
     case "npm-test":
     case "test-repo":

@@ -22,6 +22,10 @@
  *                                  at the notice date: reveal the scope, publish the bundles, and
  *                                  (--record) publish the order texts with their salts; the text of
  *                                  a warrant never approved stays sealed unless --unapproved
+ *   joint [--cosigner G... ...] [--threshold 2]
+ *                                  make this account a joint one (or show its signers): from then on
+ *                                  every transaction of it needs the other party too, handed over
+ *                                  with --handoff <file> and completed by npm run cosign
  *   status [<id>]
  *
  * Identity in WARRANT_HOME (default ~/.warrant)/authority.json, mode 600.
@@ -32,10 +36,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { StrKey } from "@stellar/stellar-sdk";
-import { RpcTransferLookup, WarrantClient, errorMessage, explorerTx, fundWithFriendbot, instancePath, loadInstance, readAccountTransfers, saveInstance, withPublishedDocuments, type DeployedInstance } from "@warrant/chain";
+import { HandoffSigner, RpcTransferLookup, WarrantClient, errorMessage, explorerTx, fundWithFriendbot, instancePath, loadInstance, makeJoint, readAccountSigners, readAccountTransfers, saveInstance, withPublishedDocuments, type DeployedInstance } from "@warrant/chain";
 import { fromHex, pointToBytes, renderStatement, toHex } from "@warrant/core";
 
-import { idArg, one, orderTextOption, parseCommandLine, required } from "./args.js";
+import { idArg, one, orderTextOption, parseCommandLine, required, type Parsed } from "./args.js";
 import {
   createAuthority,
   loadAuthority,
@@ -50,6 +54,7 @@ import {
   scopeFromTransfers,
   type AuthorityIdentity,
 } from "./authority-core.js";
+import { HANDOFF_LIMITS, fileHandOff } from "./cosign.js";
 import { dateUtc, openRequest, prepareRequest, preparedFromJson, preparedToJson, type PreparedRequest } from "./request.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 
@@ -87,7 +92,20 @@ const HELP = `Warrant authority (testnet only)
                                                  publishes the order texts with their salts. The text
                                                  of a warrant never approved (rejected or expired)
                                                  stays sealed; --unapproved publishes it anyway
-  npm run authority -- status [<id>]`;
+  npm run authority -- joint [--cosigner <G...> [--cosigner ...]] [--threshold 2]
+                                                 make this account a joint one: its own key and each
+                                                 cosigner (npm run cosign -- init, on their computer)
+                                                 weigh 1, and every transaction needs --threshold of
+                                                 them. Undoing it, or replacing a lost key, needs as
+                                                 many: with 2 keys and threshold 2, losing one key
+                                                 locks the account for good. Without --cosigner it
+                                                 shows the signers on the ledger
+  npm run authority -- status [<id>]
+
+register, open, request, extend and publish of a joint account take --handoff <file> [--handoff-for 1h]:
+the transaction is signed here, written to the file, and the command waits until the other party
+completes it with npm run cosign -- <file>. publish and request hand off one file for each transaction, one after the other.
+${HANDOFF_LIMITS}`;
 
 function seconds(text: string): number {
   const m = /^(\d+)([smhd]?)$/.exec(text.trim());
@@ -114,6 +132,16 @@ function me(): AuthorityIdentity {
   return a;
 }
 
+const handoffSeconds = (p: Parsed): number => seconds(one(p, "handoff-for") ?? "1h");
+
+/** The identity whose writes go to a file for the other party with --handoff, and are sent as usual without it. */
+function signing(p: Parsed): AuthorityIdentity {
+  const a = me();
+  const file = one(p, "handoff");
+  if (file === undefined) return a;
+  return { ...a, keypair: new HandoffSigner(a.address, [a.keypair], handoffSeconds(p), fileHandOff(file, say)) };
+}
+
 async function main(): Promise<void> {
   const p = parseCommandLine(process.argv.slice(2), ["record", "unapproved", "dry-run", "partial"]);
   switch (p.command) {
@@ -130,7 +158,7 @@ async function main(): Promise<void> {
     }
     case "register": {
       const inst = deployed();
-      const a = me();
+      const a = signing(p);
       const chain = new WarrantClient(inst.contract, inst.deployedLedger);
       const tx = await registerAuthority(chain, a);
       say(tx ? `propose_authority: proof of possession checked on chain\n  ${explorerTx(tx.hash)}` : "already registered");
@@ -142,7 +170,7 @@ async function main(): Promise<void> {
     }
     case "open": {
       const inst = deployed();
-      const a = me();
+      const a = signing(p);
       const chain = new WarrantClient(inst.contract, inst.deployedLedger);
       const transfers = new RpcTransferLookup(inst.token);
       const refs = (p.opts.tx ?? []).map((t) => {
@@ -156,6 +184,7 @@ async function main(): Promise<void> {
       const legal = orderTextOption(p, "legal");
       const noticeIn = seconds(one(p, "notice") ?? "5m");
       const expiresIn = seconds(one(p, "expires") ?? String(Math.max(60, noticeIn - 60)));
+      if (one(p, "handoff") !== undefined && expiresIn <= handoffSeconds(p)) throw new Error("the warrant would expire during the hand-off: give --expires (and --notice) longer than --handoff-for, 1h by default");
       const w = await openWarrant(chain, a, { items, legalText: legal, noticeIn, expiresIn });
       say(`warrant ${w.id} opened: ${items.length} event(s), scope_hash ${toHex(w.scopeHash)}, legal basis commitment ${toHex(w.legalHash)}`);
       say(`  notice at ${new Date(w.noticeAt * 1000).toISOString()}, request expires ${new Date(w.expiresAt * 1000).toISOString()}`);
@@ -198,10 +227,11 @@ async function main(): Promise<void> {
         say("dry run: nothing was opened (the scope hashes above are of this run only)");
         return;
       }
-      const a = me();
+      const a = signing(p);
       const legal = orderTextOption(p, "legal");
       const noticeIn = seconds(one(p, "notice") ?? "5m");
       const expiresIn = seconds(one(p, "expires") ?? String(Math.max(60, noticeIn - 60)));
+      if (one(p, "handoff") !== undefined && expiresIn <= handoffSeconds(p)) throw new Error("a warrant would expire during its hand-off: give --expires (and --notice) longer than --handoff-for, 1h by default");
       const saved = resume ?? join(warrantHome(), "requests", `${inst.contract}-${prepared.statement.parts[0]!.slice(0, 16)}.json`);
       if (resume === undefined) writeSecretJson(saved, preparedToJson(prepared));
       say(`the request, its scopes and salts are kept in ${saved} (mode 600, secret until the notice date); if this stops: --resume <that file>, with the same order text`);
@@ -221,7 +251,7 @@ async function main(): Promise<void> {
     }
     case "extend": {
       const inst = deployed();
-      const a = me();
+      const a = signing(p);
       const id = idArg(p, "extend");
       const notice = required(p, "notice");
       const order = orderTextOption(p, "order");
@@ -261,7 +291,7 @@ async function main(): Promise<void> {
     case "publish": {
       const inst = deployed();
       const id = idArg(p, "publish");
-      const a = me();
+      const a = signing(p);
       const chain = new WarrantClient(inst.contract, inst.deployedLedger);
       const w = await chain.warrant(id);
       if (!w) throw new Error(`warrant ${id} does not exist`);
@@ -281,6 +311,20 @@ async function main(): Promise<void> {
         saveInstance(inst.source, withPublishedDocuments(inst.file, texts.documents));
         say(`order text(s) published in ${inst.source}: anyone checks them against the commitments on chain (npm run verify)`);
       } else if (texts.documents.length > 0) say(`run npm run authority -- publish ${id} --record to publish them in ${inst.source}`);
+      return;
+    }
+    case "joint": {
+      const a = me();
+      const cosigners = (p.opts.cosigner ?? []).map((key) => ({ key, weight: 1 }));
+      if (cosigners.length > 0) {
+        const threshold = Number(one(p, "threshold") ?? 2);
+        const t = await makeJoint(a.keypair, { cosigners, masterWeight: 1, threshold });
+        say(`the account is now a joint one\n  ${explorerTx(t.hash)}`);
+      }
+      const on = await readAccountSigners(a.address);
+      say(`account ${a.address}: thresholds low ${on.thresholds.low}, medium ${on.thresholds.medium}, high ${on.thresholds.high}`);
+      say(`  ${a.address} weight ${on.masterWeight} (the account's own key)`);
+      for (const s of on.signers) say(`  ${s.key} weight ${s.weight}`);
       return;
     }
     case "status": {
@@ -305,6 +349,8 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  process.stderr.write(`error: ${errorMessage(err)}\n`);
+  const text = errorMessage(err);
+  process.stderr.write(`error: ${text}\n`);
+  if (/refused \(txBadAuth\)/.test(text)) process.stderr.write("  this key alone does not reach the account's threshold: for a joint account, give --handoff <file> (npm run authority -- --help)\n");
   process.exitCode = 1;
 });

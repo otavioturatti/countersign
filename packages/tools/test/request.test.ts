@@ -21,7 +21,7 @@ import { openWarrant, publishTrail, publishableOrders } from "../../cli/src/auth
 import { openRequest, prepareRequest } from "../../cli/src/request.js";
 import { approveAndDeliver } from "../../guardian/src/guardian.js";
 import { runHolder } from "../src/holder-cli.js";
-import { HISTORY_ARCHIVES, type HistoryFetch } from "../src/history.js";
+import { HISTORY_ARCHIVES, streamOf, type HistoryFetch } from "../src/history.js";
 import { REPO_ROOT } from "../src/infra.js";
 import { readAccountHistory } from "../src/request-history.js";
 import { toJsonText } from "../src/snapshot.js";
@@ -398,6 +398,22 @@ test("history archives: a call through another contract that touches the account
   const { read } = await readAccountHistory(ask, { fetch: fetchFrom(files, files) });
   assert.deepEqual(read.undecided, [l[131]![0]!, l[131]![2]!].map((e) => e.tx.hash().toString("hex")).sort());
   assert.deepEqual(read.bySpender, [l[132]![0]!.tx.hash().toString("hex")]);
+});
+
+test("history archives: a ledger with a transaction the SDK cannot decode is still read, and counts as undecided only when those bytes name the token and the account", async () => {
+  const plain = archive(ledgers());
+  /** Ledger 130 with one more envelope of an unknown type, as 40 bytes and `extra`. */
+  const strange = (extra: Buffer) => (url: string) => {
+    const file = plain(url)!;
+    if (!url.includes("/transactions/")) return file;
+    return marked(streamOf(file).map((r) => (r.readUInt32BE(0) !== 130 ? r : Buffer.concat([r.subarray(0, 36), u32(r.readUInt32BE(36) + 1), u32(77), Buffer.alloc(36, 7), extra, r.subarray(40)]))));
+  };
+  const other = strange(Buffer.alloc(0));
+  const { read } = await readAccountHistory(ask, { fetch: fetchFrom(other, other) });
+  assert.deepEqual(read.transfers.map((t) => t.ledger), [100, 130, 199]);
+  assert.deepEqual(read.undecided, []);
+  const ours = strange(Buffer.concat([StrKey.decodeContract(TOKEN), StrKey.decodeEd25519PublicKey(ALICE)].map((x) => Buffer.from(x))));
+  assert.equal((await readAccountHistory(ask, { fetch: fetchFrom(ours, ours) })).read.undecided.length, 1);
 });
 
 test("history archives: two must agree; too long a range is not downloaded", async () => {
