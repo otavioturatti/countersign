@@ -36,7 +36,8 @@ import { errorMessage } from "@warrant/chain";
 import { archiveFromScript, type InstanceRecord } from "../../../site/src/archive.js";
 import { holderLines, holderLookup, type HolderAnswer } from "./holder.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
-import { bold, dim, yellow } from "./ui.js";
+import { partIds, requestChecks, requestTitle, requestsOf } from "./request-checks.js";
+import { bold, checkLine, dim, yellow } from "./ui.js";
 import { INCOMPLETE, liveDeps, liveSnapshot, resolveInstance, type VerifyDeps } from "./verify.js";
 
 export interface HolderArgs {
@@ -179,6 +180,14 @@ export async function runHolder(a: HolderArgs, d: HolderDeps): Promise<number> {
   d.out(dim(`  ${answer.warrants} warrant(s) on this instance, ${answer.revealed} with a revealed scope; sender and receiver come from the transfer events of token ${s.token || "(none named: no transfer was read)"}`));
   d.out("");
   for (const l of holderLines(answer)) d.out(l);
+  // The published requests about this account, or that name one of its transfers.
+  const mine = new Set(answer.named.map((x) => x.id));
+  for (const g of requestsOf(s.warrants).groups.filter((x) => x.statement.account === a.account || partIds(x).some((id) => mine.has(id)))) {
+    const seen = s.requests?.find((x) => x.statement === g.text);
+    d.out("");
+    d.out(bold(requestTitle(g)));
+    for (const l of requestChecks(s, g, seen?.read ?? null, seen?.why ? { unread: seen.why } : {})) d.out(checkLine(l));
+  }
   return code;
 }
 

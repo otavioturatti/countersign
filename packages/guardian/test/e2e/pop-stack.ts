@@ -25,7 +25,7 @@ export const REGISTRY_983_SHA = "26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d
 export const AUDITOR_ID = 0;
 
 /** The file each npm script runs (package.json), started with tsx and without a shell. */
-const ENTRY = { guardian: "packages/guardian/src/main.ts", operator: "packages/cli/src/operator.ts" } as const;
+const ENTRY = { guardian: "packages/guardian/src/main.ts", operator: "packages/cli/src/operator.ts", authority: "packages/cli/src/authority.ts", verify: "packages/tools/src/verify.ts" } as const;
 
 export interface TxSeen {
   who: string;
@@ -87,7 +87,7 @@ export class Run {
    * `onLine` sees every output line (to kill the process at a given point).
    */
   start(
-    script: "guardian" | "operator",
+    script: keyof typeof ENTRY,
     who: string,
     args: string[],
     o: { env?: Record<string, string>; onLine?: (line: string, child: ChildProcess) => void } = {},
@@ -134,7 +134,7 @@ export class Run {
     return { child, done };
   }
 
-  async run(script: "guardian" | "operator", who: string, args: string[], env: Record<string, string> = {}): Promise<string> {
+  async run(script: keyof typeof ENTRY, who: string, args: string[], env: Record<string, string> = {}): Promise<string> {
     const r = await this.start(script, who, args, { env }).done;
     if (r.code !== 0) throw new Error(`[${who}] ${script} ${args.join(" ")} exited ${r.code}:\n${r.text}`);
     return r.text;

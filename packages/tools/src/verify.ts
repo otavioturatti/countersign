@@ -14,8 +14,12 @@
  *   npm run verify -- --reference --history the recorded transactions against the SDF's history archives, which keep
  *                                           them after the RPC's 7 days (src/history.ts says what that establishes);
  *                                           done without asking when a transfer had to come from the event archive
+ *   npm run verify -- --request             the recorded request by account and period (reference/request.json): its
+ *                                           warrants together name exactly the account's transfers in the period
+ *   npm run verify -- --statement <file>    the statement of a request that someone holds is the one the chain
+ *                                           commits to (src/request-checks.ts)
  *
- * Instance: one of --instance <file>, --contract C... [--token C...], --reference or --snapshot. Exit code 0
+ * Instance: one of --instance <file>, --contract C... [--token C...], --reference, --request or --snapshot. Exit code 0
  * when every fact was checked and the records are consistent (misbehaviour that
  * the contract recorded is a warning, not a failure), 1 when something does not
  * check, 2 on bad usage or an unreadable instance file, 3 when nothing failed
@@ -40,6 +44,8 @@ import { checkHistory, historyLines, recordedTransactions, type HistoryFetch } f
 import { REPO_ROOT, demoDir } from "./infra.js";
 import { loadInstanceLog } from "./instance-log.js";
 import { LiveReader, infoOf } from "./live.js";
+import { partIds, requestChecks, requestTitle, requestsOf, statementChecks } from "./request-checks.js";
+import { readAccountHistory } from "./request-history.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
 import { bold, checkLine, dim, green, red, tally, yellow, type Sink } from "./ui.js";
 
@@ -48,6 +54,10 @@ export interface VerifyArgs {
   warrants: number[];
   evidence?: string;
   reference: boolean;
+  /** The recorded request by account and period (reference/request.json). */
+  request?: boolean;
+  /** A request statement to hold against the chain. */
+  statement?: string;
   /** Seconds between reads. */
   watch?: number;
   /** Stop watching after this many reads (tests). */
@@ -100,6 +110,12 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
       case "--reference":
         a.reference = true;
         break;
+      case "--request":
+        a.request = true;
+        break;
+      case "--statement":
+        a.statement = value("--statement");
+        break;
       case "--watch": {
         const next = argv[i + 1];
         a.watch = next !== undefined && /^\d+$/.test(next) ? Number(argv[++i]) : 30;
@@ -128,7 +144,7 @@ export function parseVerifyArgs(argv: string[]): VerifyArgs {
     }
   }
   // Combinations that would check less than they seem to are refused (verification of Dec 20, N5).
-  const sources = (["contract", "instance", "reference", "snapshot"] as const).filter((n) => (n === "reference" ? a.reference : a[n] !== undefined));
+  const sources = (["contract", "instance", "reference", "request", "snapshot"] as const).filter((n) => (n === "reference" ? a.reference : a[n] !== undefined));
   if (sources.length > 1) throw new Error(`give one instance: ${sources.map((n) => `--${n}`).join(" and ")} name different things`);
   if (a.token !== undefined && a.contract === undefined) throw new Error("--token goes with --contract: an instance file or a snapshot names its own token");
   if (a.watch !== undefined && a.evidence !== undefined) throw new Error("--watch gives no verdict: check --evidence without --watch");
@@ -167,13 +183,13 @@ function summary(out: Sink, lines: CheckLine[]): number {
  * run it), the one case --reference exits 0 for. Without it: no file, or a file that is unreadable, of another
  * network or malformed, an error.
  */
-export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" | "instance" | "reference">, d: VerifyDeps): Promise<{ info: InstanceInfo; source: string } | { missing: string; notYet?: true }> {
+export async function resolveInstance(a: Pick<VerifyArgs, "contract" | "token" | "instance" | "reference" | "request">, d: VerifyDeps): Promise<{ info: InstanceInfo; source: string } | { missing: string; notYet?: true }> {
   if (a.contract) {
     return { info: { contract: a.contract, registry: "", auditorId: -1, token: a.token ?? "" }, source: "--contract" };
   }
   const demo = join(d.env.WARRANT_DEMO_DIR ? demoDir(d.env) : join(d.root, ".warrant-demo"), "instance.json");
   const reference = join(d.root, "reference", "testnet.json");
-  const path = a.instance ?? (a.reference ? reference : existsSync(demo) ? demo : reference);
+  const path = a.instance ?? (a.request ? join(d.root, "reference", "request.json") : a.reference ? reference : existsSync(demo) ? demo : reference);
   if (!existsSync(path)) return { missing: `no instance file at ${path}` };
   let inst: Instance;
   try {
@@ -203,6 +219,55 @@ async function historySection(info: InstanceInfo, reader: InstanceReader, asked:
   const lines = historyLines(await checkHistory(recordedTransactions(info, archive?.file ?? null, loadInstanceLog(d.root, info.contract)), d.historyFetch ? { fetch: d.historyFetch } : {}));
   printLines(d.out, lines);
   return lines;
+}
+
+/**
+ * The requests by account and period whose statement is published: against what the RPC shows, and against the history
+ * archives when the RPC no longer has the whole period, or with --history. Without --history at most
+ * UNASKED_CHECKPOINTS are downloaded.
+ */
+const UNASKED_CHECKPOINTS = 24;
+async function requestSection(s: Snapshot, a: VerifyArgs, live: boolean, d: VerifyDeps): Promise<CheckLine[]> {
+  const all: CheckLine[] = [];
+  const print = (lines: CheckLine[]) => {
+    printLines(d.out, lines);
+    all.push(...lines);
+  };
+  if (a.statement !== undefined) {
+    sectionHead(d.out, "Request statement");
+    print(statementChecks(s, readFileSync(a.statement, "utf8"), a.statement));
+  }
+  const everything = !a.setup && a.warrants.length === 0 && !a.evidence;
+  const { groups, damaged } = requestsOf(s.warrants);
+  const bad = damaged.filter((x) => everything || a.warrants.includes(x.id));
+  if (bad.length) {
+    sectionHead(d.out, "Request by account and period");
+    print(bad.map((x) => ({ verdict: "fail", text: `the published order text of warrant ${x.id} carries a request that cannot be read: ${x.why}` })));
+  }
+  for (const g of groups.filter((x) => everything || a.warrants.some((id) => partIds(x).includes(id) || x.carriers.includes(id)))) {
+    sectionHead(d.out, requestTitle(g));
+    const r = g.statement;
+    const seen = s.requests?.find((x) => x.statement === g.text);
+    const rpc = seen?.read ?? null;
+    const whole = rpc !== null && rpc.startKnown && rpc.endKnown;
+    let unread = seen?.why;
+    if (live && (a.history || !whole) && r.contract === s.contract && r.token === s.token) {
+      try {
+        const h = await readAccountHistory({ token: r.token, account: r.account, from: r.from, to: r.to, firstLedger: r.firstLedger, lastLedger: r.lastLedger }, { ...(d.historyFetch ? { fetch: d.historyFetch } : {}), ...(a.history ? {} : { maxCheckpoints: UNASKED_CHECKPOINTS }) });
+        const lines = requestChecks(s, g, h.read, { where: `read from the network's history archives, ${h.archives.join(" and ")} agree` });
+        // The RPC covers the period too: the archives' answer is a second one, and only its verdict is new.
+        if (whole) print(requestChecks(s, g, rpc));
+        print(whole ? lines.filter((l) => /^(COMPLETE|CANNOT TELL|MISSING|EXTRA|REPEATED)/.test(l.text)) : lines);
+        d.out(dim(`  ${(h.bytes / 1e6).toFixed(1)} MB read from the history archives`));
+        continue;
+      } catch (err) {
+        unread = `${unread ? `${unread}; ` : ""}the history archives: ${errorMessage(err)}${a.history ? "" : "; --history reads up to a day of them"}`;
+        if (whole) print([{ verdict: "unchecked", text: `the request against ${unread}` }]);
+      }
+    }
+    print(requestChecks(s, g, rpc, { ...(unread ? { unread } : {}), ...(live ? {} : { where: "as this snapshot recorded it" }) }));
+  }
+  return all;
 }
 
 /**
@@ -378,6 +443,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   // The builds this repository pins: none outside a checkout of it, and then the code the instance runs is not checked (a SKIP line).
   const token = tokenPins(d.root);
   const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root), token, ev?.warrant);
+  lines.push(...(await requestSection(s, a, live !== undefined, d)));
   if (live) lines.push(...(await historySection(live.info, live.reader, a.history ?? false, d)));
   let code = 0;
   if (ev && a.evidence) {

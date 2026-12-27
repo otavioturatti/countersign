@@ -3,7 +3,8 @@
  * testnet (live.ts) or, in the tests, the in-memory contract. Only reads.
  */
 
-import { notPlainWasm, type DeliveryItem, type EventRef, type PublishedDocument, type SealedDocument, type TokenWiring, type WarrantApi } from "@warrant/chain";
+import { notPlainWasm, type AccountQuery, type DeliveryItem, type EventRef, type PublishedDocument, type SealedDocument, type TokenWiring, type WarrantApi } from "@warrant/chain";
+import type { RequestRead } from "@warrant/core";
 
 import type { ArchiveFile } from "../../guardian/src/archive.js";
 import {
@@ -32,6 +33,7 @@ import {
   type TxJson,
   type WarrantJson,
 } from "./snapshot.js";
+import { requestsOf } from "./request-checks.js";
 
 /** Everything the collector reads. The live reader talks to the RPC; tests implement it in memory. */
 export interface InstanceReader {
@@ -56,6 +58,8 @@ export interface InstanceReader {
   eventArchive?(): { file: ArchiveFile; used: boolean } | null;
   /** What the confidential token `token` is wired to, read on the network; a reader without it leaves the token unconfirmed. */
   tokenWiring?(token: string): Promise<TokenWiring>;
+  /** An account's confidential transfers in a period (chain/account-transfers.ts), for the requests by account and period. */
+  accountTransfers?(q: AccountQuery): Promise<RequestRead>;
 }
 
 export interface InstanceInfo {
@@ -265,6 +269,18 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     }
   }
 
+  // The requests whose statement is published: what the network shows for each one's account and period.
+  const requests: NonNullable<Snapshot["requests"]> = [];
+  for (const { statement: r, text } of requestsOf(warrants).groups) {
+    if (r.contract !== info.contract || r.token !== info.token || requests.some((x) => x.statement === text)) continue;
+    try {
+      const read = await reader.accountTransfers?.({ token: r.token, account: r.account, from: r.from, to: r.to });
+      requests.push({ statement: text, read: read ?? null });
+    } catch (err) {
+      requests.push({ statement: text, read: null, why: `the network did not answer for the account's transfers (${err instanceof Error ? err.message : String(err)})` });
+    }
+  }
+
   const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t] as const));
   const hashes = new Set<string>([...events.map((e) => e.txHash), ...known.keys(), ...(info.deployTx ? [info.deployTx] : [])]);
   let txs: TxJson[] = [];
@@ -312,6 +328,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     transfers,
     events,
     txs,
+    ...(requests.length ? { requests } : {}),
     ...(info.labels && Object.keys(info.labels).length > 0 ? { labels: { ...info.labels } } : {}),
     gaps,
   };

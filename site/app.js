@@ -3014,6 +3014,7 @@
   }
 
   // packages/core/src/wire.ts
+  var MAX_ITEMS = 8;
   var SCOPE_TAG = "WARRANT_SCOPE_V1";
   var BUNDLE_TAG = "WARRANT_BUNDLE_V1";
   var utf8 = (s2) => new TextEncoder().encode(s2);
@@ -3083,6 +3084,64 @@
   }
   function publishedOrderMatches(commitment, text, salt) {
     return salt.length === 32 && sameBytes(orderCommitment(salt, text), commitment);
+  }
+
+  // packages/core/src/request.ts
+  var REQUEST_HEADER = "WARRANT REQUEST BY ACCOUNT AND PERIOD";
+  var VERSION = " V1";
+  var END = "END OF REQUEST";
+  var utcText = (t) => new Date(t * 1e3).toISOString().replace(".000Z", "Z");
+  function renderStatement(s2) {
+    const need = (ok2, what) => {
+      if (!ok2) throw new Error(`request statement: ${what}`);
+    };
+    const whole = (n2) => Number.isSafeInteger(n2) && n2 >= 0;
+    need(/^C[A-Z2-7]{55}$/.test(s2.contract) && /^C[A-Z2-7]{55}$/.test(s2.token), "the contract and the token are C... addresses");
+    need(/^[GC][A-Z2-7]{55}$/.test(s2.account), "the account is a G... or C... address");
+    need(whole(s2.from) && whole(s2.to) && s2.from < s2.to, "the period ends after it starts");
+    need(whole(s2.firstLedger) && whole(s2.lastLedger) && s2.firstLedger <= s2.lastLedger, "the ledger range is not a range");
+    need(whole(s2.transfers) && s2.transfers > 0 && s2.parts.length === Math.ceil(s2.transfers / MAX_ITEMS), `${s2.transfers} transfers are not ${s2.parts.length} part(s) of at most ${MAX_ITEMS}`);
+    need(s2.parts.every((p) => /^[0-9a-f]{64}$/.test(p)) && new Set(s2.parts).size === s2.parts.length, "each part has its own scope hash");
+    return [
+      `${REQUEST_HEADER}${VERSION}`,
+      `contract ${s2.contract}`,
+      `token ${s2.token}`,
+      `account ${s2.account}`,
+      `from ${utcText(s2.from)}`,
+      `until ${utcText(s2.to)}`,
+      `ledgers ${s2.firstLedger} to ${s2.lastLedger}`,
+      `whole period read ${s2.wholePeriod ? "yes" : "no"}`,
+      `transfers ${s2.transfers}`,
+      `parts ${s2.parts.length}`,
+      ...s2.parts.map((p, i) => `part ${i + 1} ${p}`),
+      END
+    ].join("\n");
+  }
+  function parseStatement(text) {
+    const lines = text.split("\n");
+    const value = (i, name) => lines[i]?.startsWith(`${name} `) ? lines[i].slice(name.length + 1) : "";
+    const [first, last] = value(6, "ledgers").split(" to ");
+    const s2 = {
+      contract: value(1, "contract"),
+      token: value(2, "token"),
+      account: value(3, "account"),
+      from: Date.parse(value(4, "from")) / 1e3,
+      to: Date.parse(value(5, "until")) / 1e3,
+      firstLedger: Number(first),
+      lastLedger: Number(last ?? "x"),
+      wholePeriod: value(7, "whole period read") === "yes",
+      transfers: Number(value(8, "transfers")),
+      parts: lines.slice(10, -1).map((l) => l.split(" ")[2] ?? "")
+    };
+    if (renderStatement(s2) !== text) throw new Error("request statement: not in the form this version writes");
+    return s2;
+  }
+  function statementIn(orderText) {
+    const at2 = orderText.indexOf(REQUEST_HEADER);
+    if (at2 < 0) return null;
+    if (at2 > 0 && orderText[at2 - 1] !== "\n") throw new Error("request statement: it does not start on a line of its own");
+    const text = orderText.slice(at2);
+    return { statement: parseStatement(text), text };
   }
 
   // packages/core/src/reshare.ts
@@ -4183,6 +4242,38 @@
     };
   }
 
+  // packages/tools/src/request-checks.ts
+  var errorMessage = (err) => err instanceof Error ? err.message : String(err);
+  function committedText(w) {
+    if (w.legalText === void 0 || !w.legalSalt || !/^[0-9a-f]{64}$/.test(w.legalSalt)) return null;
+    return publishedOrderMatches(fromHex(w.warrant.legalBasisHash), w.legalText, fromHex(w.legalSalt)) ? w.legalText : null;
+  }
+  function partsOf(warrants, s2, authority) {
+    return s2.parts.map((hash2) => {
+      const same = warrants.filter((w) => w.warrant.authority === authority && w.warrant.scopeHash === hash2);
+      return same.find((w) => w.scope !== null) ?? same.at(-1) ?? null;
+    });
+  }
+  function requestsOf(warrants) {
+    const groups = /* @__PURE__ */ new Map();
+    const damaged = [];
+    for (const w of warrants) {
+      const text = committedText(w);
+      if (text === null) continue;
+      try {
+        const found = statementIn(text);
+        if (!found) continue;
+        const key = `${w.warrant.authority} ${found.text}`;
+        const g = groups.get(key) ?? { ...found, authority: w.warrant.authority, warrants: partsOf(warrants, found.statement, w.warrant.authority), carriers: [] };
+        g.carriers.push(w.id);
+        groups.set(key, g);
+      } catch (err) {
+        damaged.push({ id: w.id, why: errorMessage(err) });
+      }
+    }
+    return { groups: [...groups.values()], damaged };
+  }
+
   // packages/tools/src/collect.ts
   var namedKeyHex = (text) => typeof text === "string" ? text.trim().replace(/^x25519:/, "").toLowerCase() : "";
   function namedGuardians(gs) {
@@ -4301,6 +4392,16 @@
         gaps.push(`transfer ${t.event.txHash}#${t.event.eventIndex} not readable (${why ?? "older than the RPC window?"})`);
       }
     }
+    const requests = [];
+    for (const { statement: r, text } of requestsOf(warrants).groups) {
+      if (r.contract !== info2.contract || r.token !== info2.token || requests.some((x) => x.statement === text)) continue;
+      try {
+        const read = await reader.accountTransfers?.({ token: r.token, account: r.account, from: r.from, to: r.to });
+        requests.push({ statement: text, read: read ?? null });
+      } catch (err) {
+        requests.push({ statement: text, read: null, why: `the network did not answer for the account's transfers (${err instanceof Error ? err.message : String(err)})` });
+      }
+    }
     const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t]));
     const hashes = /* @__PURE__ */ new Set([...events.map((e) => e.txHash), ...known.keys(), ...info2.deployTx ? [info2.deployTx] : []]);
     let txs = [];
@@ -4347,6 +4448,7 @@
       transfers,
       events,
       txs,
+      ...requests.length ? { requests } : {},
       ...info2.labels && Object.keys(info2.labels).length > 0 ? { labels: { ...info2.labels } } : {},
       gaps
     };
@@ -5354,7 +5456,7 @@
     }
     return new Uint8Array(out);
   }
-  var VERSION = { G: 6 << 3, C: 2 << 3, M: 12 << 3, B: 1 << 3, L: 11 << 3 };
+  var VERSION2 = { G: 6 << 3, C: 2 << 3, M: 12 << 3, B: 1 << 3, L: 11 << 3 };
   function encodeStrKey(version, payload) {
     const body = new Uint8Array(1 + payload.length);
     body[0] = version;
@@ -5378,7 +5480,7 @@
   var isContractId = (s2) => {
     try {
       const k = decodeStrKey(s2);
-      return k.version === VERSION.C && k.payload.length === 32;
+      return k.version === VERSION2.C && k.payload.length === 32;
     } catch {
       return false;
     }
@@ -5386,7 +5488,7 @@
   var isAccountId = (s2) => {
     try {
       const k = decodeStrKey(s2);
-      return k.version === VERSION.G && k.payload.length === 32;
+      return k.version === VERSION2.G && k.payload.length === 32;
     } catch {
       return false;
     }
@@ -5451,10 +5553,10 @@
       case 0: {
         const keyType = r.i32();
         if (keyType !== 0) throw new Error(`unsupported public key type ${keyType}`);
-        return encodeStrKey(VERSION.G, r.fixed(32));
+        return encodeStrKey(VERSION2.G, r.fixed(32));
       }
       case 1:
-        return encodeStrKey(VERSION.C, r.fixed(32));
+        return encodeStrKey(VERSION2.C, r.fixed(32));
       case 2: {
         const id = r.u64();
         const key = r.fixed(32);
@@ -5463,7 +5565,7 @@
         const payload = new Uint8Array(40);
         payload.set(key);
         payload.set(idBytes, 32);
-        return encodeStrKey(VERSION.M, payload);
+        return encodeStrKey(VERSION2.M, payload);
       }
       case 3: {
         const t = r.i32();
@@ -5471,10 +5573,10 @@
         const payload = new Uint8Array(33);
         payload[0] = t;
         payload.set(h2, 1);
-        return encodeStrKey(VERSION.B, payload);
+        return encodeStrKey(VERSION2.B, payload);
       }
       case 4:
-        return encodeStrKey(VERSION.L, r.fixed(32));
+        return encodeStrKey(VERSION2.L, r.fixed(32));
       default:
         throw new Error(`unknown ScAddress type ${kind}`);
     }
@@ -5637,8 +5739,8 @@
   };
   function writeAddress(w, address) {
     const k = decodeStrKey(address);
-    if (k.version === VERSION.G) w.i32(0).i32(0).fixed(k.payload);
-    else if (k.version === VERSION.C) w.i32(1).fixed(k.payload);
+    if (k.version === VERSION2.G) w.i32(0).i32(0).fixed(k.payload);
+    else if (k.version === VERSION2.C) w.i32(1).fixed(k.payload);
     else throw new Error(`only G... and C... addresses are written here: ${address}`);
   }
   var ascii = new TextEncoder();
@@ -5718,7 +5820,7 @@
     const val = readScVal(r);
     return { contract, key, durability, val };
   }
-  var NULL_ACCOUNT = encodeStrKey(VERSION.G, new Uint8Array(32));
+  var NULL_ACCOUNT = encodeStrKey(VERSION2.G, new Uint8Array(32));
   function invokeEnvelope(contract, fn, args) {
     const w = new XdrWriter();
     w.i32(2);

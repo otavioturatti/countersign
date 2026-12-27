@@ -92,6 +92,8 @@ export function approvalDigest(ctx: GuardianContext, rv: Review): string {
     field(rv.endorses ? "endorses" : ""),
     field(w.decision),
     field(rv.myVote ?? ""),
+    // What the screen said of the request this warrant is a part of; an ordinary order adds nothing.
+    ...(rv.request ? [field(`request ${rv.request.verdict}`)] : []),
   );
 }
 
