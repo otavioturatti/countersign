@@ -334,7 +334,7 @@ export function supersededText(pin: { name?: string; supersededBy?: string; lack
 }
 
 /** The line on the code the instance runs, `w`, given the pinned builds. */
-function codeLine(w: string, pins: readonly PinnedBuild[], file: string): CheckLine {
+export function codeLine(w: string, pins: readonly PinnedBuild[], file: string): CheckLine {
   const pin = pins.find((p) => p.sha256 === w);
   if (!pin) return fail(`the instance runs wasm ${short(w)}${file}, which is not a pinned build of deployments/warrant-wasm.json: its code is not this repository's`);
   const which = pin.name ? ` (${pin.name}${pin.commit ? `, built from commit ${pin.commit.slice(0, 7)} of this repository` : ""})` : " (built from a commit of this repository)";

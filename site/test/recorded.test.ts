@@ -1,0 +1,172 @@
+/**
+ * The page's two recorded sections, "Attacks the contract refused" and
+ * "Two keys to ask, two officers to answer": everything they show is read
+ * from the committed records, in the sources and in the bundle a visitor
+ * runs, and the page says what the records do not show.
+ */
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import vm from "node:vm";
+
+import { FeeBumpTransaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { TESTNET, describeCall, signedBy } from "@warrant/chain";
+
+import { loadAttackRecord, recordChecks } from "../../packages/tools/src/attacks/record.js";
+import { jointRecordChecks, jointRecordPath, readJointRecord } from "../../packages/tools/src/joint-record.js";
+import { boot } from "../src/main.js";
+import { APP_PATH, PAGE_PATH, REPO_ROOT } from "../src/paths.js";
+import { JOINT_SIGNERS } from "../src/recorded-view.js";
+import { trimAttacks, trimJoint } from "../src/recorded.js";
+
+import { FakeDocument, type FakeElement } from "./fake-dom.js";
+
+const attacks = loadAttackRecord();
+const joint = readJointRecord(jointRecordPath());
+const html = readFileSync(PAGE_PATH, "utf8");
+const text = (s: string) => s.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+const section = (id: string) => new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? "";
+const txUrl = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
+const accountUrl = (a: string) => `https://stellar.expert/explorer/testnet/account/${a}`;
+const hrefs = (el: FakeElement) => el.all().filter((e) => e.tagName === "a").map((e) => e.getAttribute("href")!);
+
+function pageDocument(): FakeDocument {
+  const doc = new FakeDocument();
+  for (const id of ["attacks-body", "joint-body", "cases"]) {
+    const el = doc.createElement("div");
+    el.setAttribute("id", id);
+    doc.body.appendChild(el);
+  }
+  return doc;
+}
+
+/** The two sections drawn by the sources, with no archive and no network: they need neither. */
+function drawn(): FakeDocument {
+  const doc = pageDocument();
+  boot({ document: doc as unknown as Document, archive: undefined, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: (f) => f() });
+  return doc;
+}
+
+/** The same, drawn by the committed site/app.js, as a browser runs it. */
+function drawnByBundle(): FakeDocument {
+  const doc = pageDocument();
+  const document = Object.assign(doc, { addEventListener: () => {} });
+  const window = { location: { search: "?offline", href: "file:///x/site/index.html?offline", hash: "" }, addEventListener: () => {} };
+  vm.runInNewContext(readFileSync(APP_PATH, "utf8"), { window, document, setTimeout, TextEncoder, TextDecoder, URL, crypto: globalThis.crypto, console });
+  return doc;
+}
+
+function assertAttacks(doc: FakeDocument): void {
+  const body = doc.getElementById("attacks-body")!;
+  const rows = body.byClass("attack");
+  assert.equal(rows.length, attacks.attacks.length);
+  for (const a of attacks.attacks) {
+    const mine = rows.filter((r) => hrefs(r).includes(txUrl(a.hash)));
+    assert.equal(mine.length, 1, `${a.id} is shown once`);
+    assert.equal(mine[0]!.byClass("attack-what")[0]!.textContent, a.what);
+    assert.equal(mine[0]!.byClass("attack-answer")[0]!.textContent, `${a.expected.name} (${a.onChain.code})`);
+  }
+  assert.ok(body.textContent.includes(`${attacks.honest.length} honest transactions`), "the honest steps of the same run are counted");
+  assert.ok(hrefs(body).includes(`https://stellar.expert/explorer/testnet/contract/${attacks.contract}`));
+}
+
+function assertJoint(doc: FakeDocument): void {
+  const body = doc.getElementById("joint-body")!;
+  for (const [who, a, accepted] of [["authority", joint.authority, joint.warrant.openTx], ["organisation", joint.organisation, joint.warrant.organisationApproveTx]] as const) {
+    const panel = body.byClass(`joint-${who}`)[0];
+    assert.ok(panel, `the ${who} is shown`);
+    assert.ok(hrefs(panel).includes(accountUrl(a.account)));
+    assert.ok(hrefs(panel).includes(txUrl(a.setupTx)));
+    const refused = joint.refused.find((x) => x.account === who)!;
+    const [no, yes] = panel.byClass("attempt");
+    assert.match(no!.textContent, new RegExp(`Refused.*${refused.code}`));
+    assert.deepEqual(hrefs(no!), [], "a refused attempt is in no ledger: nothing to link");
+    assert.match(yes!.textContent, /Accepted/);
+    assert.deepEqual(hrefs(yes!), [txUrl(accepted)]);
+    // The dots are the account's keys that sign, filled for those that signed.
+    const signers = a.signers.filter((s) => s.weight > 0).length + (a.masterWeight > 0 ? 1 : 0);
+    for (const [row, signed] of [[no!, 1], [yes!, 2]] as const) {
+      assert.equal(row.byClass("dot").length, signers);
+      assert.equal(row.byClass("dot-approved").length, signed);
+      assert.ok(row.textContent.includes(`${signed} of the ${a.thresholds.medium} signatures needed`));
+    }
+  }
+  const s = joint.separate!;
+  const second = body.byClass("joint-separate")[0]!;
+  assert.match(second.textContent, /in separate processes, each holding only its own key.*Both processes ran on one computer/);
+  assert.deepEqual(hrefs(second), [`https://stellar.expert/explorer/testnet/contract/${s.contract}`, txUrl(s.warrant.openTx)]);
+  for (const x of joint.refused) assert.ok(!hrefs(body).includes(txUrl(x.hash)), "a refused attempt is never linked as a transaction");
+}
+
+test("the page shows every recorded attack once: what was tried, the contract's error and the transaction", () => assertAttacks(drawn()));
+
+test("the page shows the two joint accounts, the two attempts refused and the two accepted, as recorded", () => assertJoint(drawn()));
+
+test("the committed bundle draws the same two sections from the records as they are now (run npm run site:build after a change)", () => {
+  const doc = drawnByBundle();
+  assertAttacks(doc);
+  assertJoint(doc);
+  const fresh = drawn();
+  for (const id of ["attacks-body", "joint-body"]) assert.equal(doc.getElementById(id)!.textContent, fresh.getElementById(id)!.textContent);
+});
+
+test("who signed the accepted transactions and the refused attempts is what their envelopes carry", () => {
+  const signers = (envelope: string, a: typeof joint.authority) => {
+    const tx = TransactionBuilder.fromXDR(envelope, TESTNET.passphrase);
+    const inner = tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx;
+    return { method: describeCall(inner).method, names: signedBy(inner, a).keys.map((k) => a.names[k]!.replace(/ \(.*\)$/, "")).sort() };
+  };
+  for (const [who, accepted, method] of [["authority", joint.warrant.openTx, "open_warrant"], ["organisation", joint.warrant.organisationApproveTx, "approve"]] as const) {
+    const a = joint[who];
+    const refused = joint.refused.find((x) => x.account === who)!;
+    assert.deepEqual(signers(refused.envelope, a), { method, names: [...JOINT_SIGNERS[who].refused].sort() });
+    assert.deepEqual(signers(joint.transactions.find((t) => t.hash === accepted)!.envelope!, a), { method, names: [...JOINT_SIGNERS[who].accepted].sort() });
+  }
+});
+
+test("the build embeds only what the page shows, and refuses a record that does not agree with itself", () => {
+  assert.deepEqual(recordChecks(attacks).filter((l) => l.verdict === "fail"), []);
+  assert.deepEqual(jointRecordChecks(joint).filter((l) => l.verdict === "fail"), []);
+  assert.ok(!/envelope|diagnosticEvents|Xdr/.test(JSON.stringify([trimAttacks(attacks), trimJoint(joint)])), "the page needs neither envelopes nor events");
+  const wrongCode = structuredClone(attacks);
+  wrongCode.attacks[0]!.onChain.code = 3;
+  assert.throws(() => trimAttacks(wrongCode), /ceremony-repeat/);
+  const wrongAnswer = structuredClone(joint);
+  wrongAnswer.refused[0]!.code = "txSuccess";
+  assert.throws(() => trimJoint(wrongAnswer), /open_warrant by the requester alone/);
+});
+
+test("the attacks' introduction gives the record's count and says what the ledger does not keep", () => {
+  const t = text(section("attacks"));
+  assert.ok(t.includes(`${attacks.attacks.length} attacks`), t);
+  assert.match(t, /real transactions/);
+  assert.match(t, /about a week/);
+  assert.match(t, /the ledger itself keeps only that the call failed/);
+  assert.match(t, /synthetic/);
+  assert.match(t, /npm run verify -- --attacks --history/);
+  assert.ok(section("attacks").includes("https://github.com/otavioturatti/warrant/blob/main/contracts/warrant/evidence/testnet-attacks.json"));
+});
+
+test("the joint accounts' section states its limits", () => {
+  const t = text(section("joint"));
+  assert.match(t, /before it enters a ledger/);
+  assert.match(t, /one computer still holds the seat's whole key share/);
+  assert.match(t, /The contract is unchanged/);
+  assert.match(t, /One computer played every part/);
+  assert.match(t, /npm run verify -- --joint --history/);
+});
+
+test("both sections are linked at the top, and their links into the repository name real files and headings", () => {
+  const hero = /<p class="hero-try">[\s\S]*?<\/p>/.exec(html)![0];
+  assert.match(hero, /href="#attacks"/);
+  assert.match(hero, /href="#joint"/);
+  const headings = new Set([...readFileSync(join(REPO_ROOT, "docs/EVIDENCE.md"), "utf8").matchAll(/^#{1,6} (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replace(/ /g, "-")));
+  const links = [...(section("attacks") + section("joint")).matchAll(/href="https:\/\/github\.com\/otavioturatti\/warrant\/blob\/main\/([^"#]+)(?:#([^"]+))?"/g)];
+  assert.ok(links.length >= 4);
+  for (const [, path, anchor] of links) {
+    assert.ok(existsSync(join(REPO_ROOT, path!)), path);
+    if (anchor) assert.ok(headings.has(anchor), anchor);
+  }
+});

@@ -9,7 +9,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 import { Account, Address, Asset, FeeBumpTransaction, Keypair, Operation, StrKey, TransactionBuilder, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { TESTNET, loadInstance } from "@warrant/chain";
@@ -185,6 +185,38 @@ test("history: a result whose ledger holds no envelope that hashes to it is a co
   const r = await one(rec(tx), serve(same(checkpoint({ [LEDGER]: [{ tx, noEnvelope: true }, { tx: call(), noResult: true }] }))));
   assert.equal(r.status, "contradicted");
   assert.match(r.why, /no envelope .* hashes to it/);
+});
+
+/** A checkpoint whose transactions file holds, in the same ledger, a deploy whose executable is the CAP-85 external reference (type 2), which this SDK cannot decode. */
+function withExternalRef(entries: Entry[]): Files {
+  const salt = Buffer.alloc(32, 0x5a);
+  const deploy = build(Operation.createCustomContract({ address: Address.fromString(SOURCE.publicKey()), wasmHash: Buffer.alloc(32, 3), salt }));
+  const f = checkpoint({ [LEDGER]: [{ tx: deploy }, ...entries] }) as { transactions: Buffer; results: Buffer };
+  const raw = gunzipSync(f.transactions);
+  // After the salt: the executable's type (0, wasm).
+  const at = raw.indexOf(salt) + 32;
+  assert.equal(raw.readInt32BE(at), 0);
+  raw.writeInt32BE(2, at);
+  assert.throws(() => xdr.TransactionHistoryEntry.fromXDR(raw.subarray(4)), /ContractExecutableType/);
+  return { ...f, transactions: gzipSync(raw) };
+}
+
+// Dec 27, 2026: other people's transactions in the ledgers of two recorded runs made these files unreadable as a whole.
+test("history: a ledger with someone else's transaction that the SDK cannot decode still shows the recorded one", async () => {
+  const tx = call();
+  const inner = call();
+  const bump = TransactionBuilder.buildFeeBumpTransaction(SOURCE, "1000", inner, TESTNET.passphrase);
+  bump.sign(SOURCE);
+  const files = withExternalRef([{ tx }, { tx: bump }]);
+  for (const t of [tx, bump]) {
+    const r = await one(rec(t), serve(same(files)));
+    assert.equal(r.status, "confirmed", `${r.why} ${JSON.stringify(r.unavailable)}`);
+    assert.equal(r.call?.fn, "register");
+  }
+  // Not found among what can be read: not an answer, since it may be what cannot be read.
+  const absent = await one(rec(tx), serve(same(withExternalRef([{ tx, noEnvelope: true }]))));
+  assert.equal(absent.status, "unchecked");
+  assert.match(absent.unavailable[0]!.why, /ContractExecutableType/);
 });
 
 test("history: another contract or another function than the recorded one is a contradiction", async () => {

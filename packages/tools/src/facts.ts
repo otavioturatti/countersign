@@ -7,13 +7,28 @@
 
 import { tokenPins, warrantPins, type TokenPins } from "@warrant/chain";
 
-import { setupChecks, warrantChecks, type CheckLine, type Pinned, type PinnedBuild } from "./checks.js";
+import { codeLine, setupChecks, warrantChecks, type CheckLine, type Pinned, type PinnedBuild } from "./checks.js";
 import { REPO_ROOT } from "./infra.js";
 import type { Snapshot } from "./snapshot.js";
 
 /** The Warrant builds pinned in deployments/warrant-wasm.json under `root`, with their role and what superseded them; empty when there is none (setupChecks then says the code was not checked). */
 export function pinnedBuilds(root: string = REPO_ROOT): PinnedBuild[] {
   return warrantPins(root).map((p) => ({ sha256: p.sha256, name: p.name, commit: p.commit, ...(p.role ? { role: p.role } : {}), ...(p.supersededBy ? { supersededBy: p.supersededBy } : {}), ...(p.lacks ? { lacks: p.lacks } : {}) }));
+}
+
+/** The code a recorded run names, against the pins: a current instance build, or it fails (superseded: a warning). The file's word: liveCodeLines reads the ledger. */
+export function recordedCodeLine(sha256: string, pins: readonly PinnedBuild[] = pinnedBuilds()): CheckLine {
+  const pin = pins.find((p) => p.sha256 === sha256);
+  if (pin?.role === "instance" && !pin.supersededBy) return { verdict: "ok", text: `the recorded wasm ${sha256.slice(0, 8)}... is the pinned build ${pin.name}, which CI rebuilds from commit ${pin.commit?.slice(0, 7)}` };
+  return codeLine(sha256, pins, " (as recorded)");
+}
+
+/** The code the recorded instance runs now, read from the ledger: the recorded one, and judged like any instance's. */
+export async function liveCodeLines(contract: string, recorded: string, read: (contract: string) => Promise<string | null>, pins: readonly PinnedBuild[] = pinnedBuilds()): Promise<CheckLine[]> {
+  const now = await read(contract);
+  if (now === null) return [{ verdict: "unchecked", text: `the code of ${contract} was NOT checked: its instance is not on the ledger (archived, or the testnet was reset)` }];
+  const same: CheckLine[] = now === recorded ? [] : [{ verdict: "fail", text: `the instance ${contract} runs ${now}, not the recorded wasm ${recorded}` }];
+  return [codeLine(now, pins, ""), ...same];
 }
 
 /** `token`: the pins the instance's token is judged with (those of this checkout by default; chain/token.ts). */
