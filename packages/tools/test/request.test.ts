@@ -14,7 +14,7 @@ import { gzipSync } from "node:zlib";
 
 import { Account, Address, Keypair, Operation, SorobanDataBuilder, StrKey, TransactionBuilder, nativeToScVal, xdr, type Transaction } from "@stellar/stellar-sdk";
 import { TESTNET } from "@warrant/chain";
-import { pointFromBytes, pointToBytes, renderStatement, fromHex, toHex, type RequestRead } from "@warrant/core";
+import { orderCommitment, pointFromBytes, pointToBytes, renderStatement, fromHex, toHex, type RequestRead } from "@warrant/core";
 
 import { syntheticTransfer, type SyntheticTransfer } from "../../chain/testing/memory.js";
 import { openWarrant, publishTrail, publishableOrders } from "../../cli/src/authority-core.js";
@@ -24,9 +24,10 @@ import { runHolder } from "../src/holder-cli.js";
 import { HISTORY_ARCHIVES, streamOf, type HistoryFetch } from "../src/history.js";
 import { REPO_ROOT } from "../src/infra.js";
 import { readAccountHistory } from "../src/request-history.js";
-import { toJsonText } from "../src/snapshot.js";
+import { requestChecks, requestsOf, statementChecks } from "../src/request-checks.js";
+import { parseSnapshot, toJsonText } from "../src/snapshot.js";
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
-import { LEGAL, scenario, transferJson, type Scenario } from "./helpers.js";
+import { LEGAL, quorumOnly, scenario, transferJson, type Scenario } from "./helpers.js";
 
 const made: string[] = [];
 after(() => {
@@ -138,6 +139,7 @@ async function verify(sc: Scenario | null, argv: string[], extra: Partial<Verify
       return { reader: sc.reader, info: sc.info };
     },
     sleep: async () => undefined,
+    registry: quorumOnly,
     historyFetch: async () => Promise.reject(new Error("no archive in this test")),
     ...extra,
   });
@@ -295,6 +297,61 @@ test("the recorded request (reference/request.json, npm run verify -- --request)
   assert.equal(less.code, 1);
 });
 
+test("request checks: a statement of another instance or token, a part whose published order is another one, and an order that cannot be opened", () => {
+  const load = () => parseSnapshot(readFileSync(join(REPO_ROOT, "reference", "request-snapshot.json"), "utf8"), "request-snapshot.json");
+  const s = load();
+  const { groups, damaged } = requestsOf(s.warrants);
+  assert.deepEqual([groups.length, damaged], [1, []]);
+  const g = groups[0]!;
+  const read = s.requests!.find((x) => x.statement === g.text)!.read;
+  const fails = (t: typeof s, of = g) => requestChecks(t, of, read).filter((l) => l.verdict === "fail").map((l) => l.text);
+  assert.deepEqual(fails(s), []);
+  for (const over of [{ contract: s.token }, { token: s.contract }]) {
+    const l = fails({ ...s, ...over });
+    assert.equal(l.length, 1);
+    assert.match(l[0]!, /not this instance and its token/);
+  }
+  // Warrant 2's order opens its commitment and is an ordinary one: it is no damaged request, and part 2 does not carry the statement.
+  const plain = load();
+  const w = plain.warrants.find((x) => x.id === 2)!;
+  w.legalText = "An ordinary order";
+  w.warrant.legalBasisHash = toHex(orderCommitment(fromHex(w.legalSalt!), w.legalText));
+  const again = requestsOf(plain.warrants);
+  assert.ok(!requestChecks(plain, again.groups[0]!, read).some((l) => /^COMPLETE/.test(l.text)), "nothing is complete with a part that fails");
+  assert.deepEqual([again.groups.length, again.damaged], [1, []]);
+  assert.match(fails(plain, again.groups[0]!).join("\n"), /part 2 of 2: the published order text of warrant 2 does not carry the same statement/);
+  // A text without its salt, a salt that is none, and a salt without a text prove nothing, and stop nothing.
+  for (const change of [{ legalSalt: undefined }, { legalSalt: "zz" }, { legalText: undefined }]) {
+    const t = load();
+    for (const x of t.warrants) Object.assign(x, change);
+    assert.deepEqual(requestsOf(t.warrants), { groups: [], damaged: [] }, JSON.stringify(change));
+  }
+});
+
+test("request checks: a wrong count, another range, and each reason that leaves it undecided, are named", () => {
+  const s = parseSnapshot(readFileSync(join(REPO_ROOT, "reference", "request-snapshot.json"), "utf8"), "request-snapshot.json");
+  const g = requestsOf(s.warrants).groups[0]!;
+  const read = s.requests!.find((x) => x.statement === g.text)!.read!;
+  const run = (r: RequestRead, statement = g.statement) => requestChecks(s, { ...g, statement }, r).filter((l) => l.verdict !== "ok" && l.verdict !== "info").map((l) => `${l.verdict} ${l.text}`).join("\n");
+  assert.match(run(read, { ...g.statement, transfers: 10 }), /fail the statement says 10 transfers, and its parts name 9/);
+  assert.match(run(read, { ...g.statement, firstLedger: g.statement.firstLedger + 1 }), /fail the statement says that the whole period is ledgers/);
+  const only = (r: RequestRead, why: RegExp) => {
+    const text = run(r);
+    assert.match(text, /^unchecked CANNOT TELL/);
+    assert.match(text, why);
+    assert.equal(text.split("; ").length, 1, text);
+  };
+  only({ ...read, bySpender: ["ab".repeat(32)] }, /1 transfer\(s\) made through a spender/);
+  only({ ...read, undecided: ["ab".repeat(32)] }, /1 transaction\(s\) touch the account's entry/);
+  only({ ...read, endKnown: false }, /cannot tell after ledger/);
+  const first = read.transfers[0]!;
+  assert.match(run({ ...read, startKnown: false, firstLedger: first.ledger + 1, transfers: read.transfers.slice(1) }), /1 named transfer\(s\) could not be placed/);
+  const many = { ...read, transfers: [...read.transfers, ...Array.from({ length: 25 }, (_, i) => ({ ...first, txHash: i.toString(16).padStart(64, "0") }))] };
+  assert.equal(requestChecks(s, g, many).filter((l) => /^MISSING/.test(l.text)).length, 20);
+  assert.ok(requestChecks(s, g, many).some((l) => l.text === "and 5 more"));
+  assert.match(statementChecks(s, renderStatement({ ...g.statement, contract: s.token }), "x")[0]!.text, /is about contract/);
+});
+
 // ---------------------------------------------------------------- the history archives
 
 const TOKEN = StrKey.encodeContract(Buffer.alloc(32, 1));
@@ -424,4 +481,42 @@ test("history archives: two must agree; too long a range is not downloaded", asy
   let asked = 0;
   await assert.rejects(readAccountHistory({ ...ask, lastLedger: 200_000 }, { fetch: async () => ((asked += 1), new Response("no", { status: 404 })) }), /checkpoints/);
   assert.equal(asked, 0);
+});
+
+test("history archives: a ledger of the range that closed outside the period adds nothing", async () => {
+  const files = archive(ledgers());
+  const { read } = await readAccountHistory({ ...ask, firstLedger: 99, lastLedger: 200 }, { fetch: fetchFrom(files, files) });
+  assert.deepEqual(read.transfers.map((t) => t.ledger), [100, 130, 199]);
+  assert.deepEqual([read.startKnown, read.endKnown], [false, false]);
+});
+
+test("history archives: another contract's function of the token's name, with the account's entry of the token, is undecided", async () => {
+  const l = ledgers();
+  l[131] = [{ tx: call("confidential_transfer", [ALICE, BOB], { contract: POOL }) }, { tx: call("merge", [ALICE], { contract: POOL }) }];
+  const files = archive(l);
+  const { read } = await readAccountHistory(ask, { fetch: fetchFrom(files, files) });
+  assert.deepEqual(read.undecided, l[131].map((e) => e.tx.hash().toString("hex")).sort());
+  assert.deepEqual(read.transfers.map((t) => t.ledger), [100, 130, 199]);
+});
+
+test("history archives: a missing ledger, a header of another form, a transaction without its result and a server error are errors, not an empty period", async () => {
+  const files = archive(ledgers());
+  const changed = (kind: string, f: (records: Buffer[]) => Buffer[]) => (url: string) => (url.includes(`/${kind}/`) ? marked(f(streamOf(files(url)!))) : files(url));
+  const run = async (f: (url: string) => Buffer | null) => readAccountHistory(ask, { fetch: fetchFrom(f, f) });
+  await assert.rejects(run(changed("ledger", (rs) => rs.filter((_, i) => i !== 40))), /no header for ledger/);
+  const form = changed("ledger", (rs) => rs.map((r) => {
+    const b = Buffer.from(r);
+    if (b.readUInt32BE(108) === 0) b.writeUInt32BE(7, 112);
+    return b;
+  }));
+  await assert.rejects(run(form), /a form not known here/);
+  const NoExt = xdr.TransactionHistoryResultEntryExt as unknown as new (s: number) => xdr.TransactionHistoryResultEntryExt;
+  const unread = changed("results", (rs) => rs.map((r) => {
+    const e = xdr.TransactionHistoryResultEntry.fromXDR(r);
+    return new xdr.TransactionHistoryResultEntry({ ledgerSeq: e.ledgerSeq(), txResultSet: new xdr.TransactionResultSet({ results: e.txResultSet().results().slice(1) }), ext: new NoExt(0) }).toXDR();
+  }));
+  // Without its result nobody can say that it failed: it must not pass for a period without that transfer.
+  const got = await run(unread).then((x) => x.read, (err: Error) => err);
+  assert.ok(got instanceof Error || got.undecided.length > 0, "a transfer without a result is an error or undecided");
+  await assert.rejects(readAccountHistory(ask, { fetch: async () => new Response("busy", { status: 503 }) }), /HTTP 503/);
 });

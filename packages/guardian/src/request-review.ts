@@ -9,7 +9,10 @@
  * warrant) is a failed check: the approval is refused. What cannot be told (a
  * period older than the RPC's window, a part not open yet, no answer) is a
  * note and a verdict of CANNOT TELL, never COMPLETE; approving is then the
- * guardian's judgment, as for any warrant.
+ * guardian's judgment, as for any warrant. With --history (`history` below) a
+ * period the RPC does not cover is read from the network's history archives,
+ * as npm run verify does, over the ledgers the statement names: their headers
+ * say whether those are the whole period. The review then says whom it trusts.
  */
 
 import { errorMessage, type AccountQuery, type TransferLookup, type Warrant, type WarrantApi } from "@warrant/chain";
@@ -18,6 +21,8 @@ import { compareRequest, fromHex, reachOf, statementIn, toHex, transferKey, utcT
 import type { Check, Note } from "./guardian.js";
 
 export type AccountReader = (q: AccountQuery) => Promise<RequestRead>;
+/** The same from the history archives, over the ledgers given (packages/tools/src/request-history.ts): two archives that agree. */
+export type AccountHistoryReader = (q: AccountQuery & { firstLedger: number; lastLedger: number }) => Promise<{ read: RequestRead; archives: string[] }>;
 
 export interface RequestReview {
   statement: RequestStatement;
@@ -36,6 +41,8 @@ export interface RequestInput {
   transfers: TransferLookup;
   /** Reads an account's transfers on the network; without it nothing can be called complete. */
   read: AccountReader | undefined;
+  /** Asked only when `read` does not cover the period, and only when the guardian gave --history. */
+  history?: AccountHistoryReader;
   /** The order text of this warrant, already checked against its commitment. */
   orderText: string | null;
   /** This guardian's reading of a warrant: its transfers, and its order text; null when they do not open. */
@@ -113,7 +120,26 @@ export async function reviewRequest(i: RequestInput): Promise<{ request: Request
       unread = { en: `the network did not answer for the account's transfers (${errorMessage(err)})`, pt: `a rede não respondeu sobre as transferências da conta (${errorMessage(err)})` };
     }
   }
-  const shown = new Set(read?.transfers.map(transferKey) ?? []);
+  const short: Two[] = [];
+  if (!read || reachOf(read)) {
+    if (i.history) {
+      try {
+        const h = await i.history({ token: s.token, account: s.account, from: s.from, to: s.to, firstLedger: s.firstLedger, lastLedger: s.lastLedger });
+        read = h.read;
+        note({
+          en: `the RPC does not cover the period, so the account's transfers were read from the network's history archives (${h.archives.join(" and ")} agree). That trusts those archives, all run by the Stellar Development Foundation: nothing here checks them against the validators' signatures`,
+          pt: `a RPC não cobre o período, então as transferências da conta foram lidas dos arquivos de histórico da rede (${h.archives.join(" e ")} concordam). Isso confia nesses arquivos, todos da Stellar Development Foundation: nada aqui os confere com as assinaturas dos validadores`,
+        });
+      } catch (err) {
+        short.push({ en: `the history archives gave no answer (${errorMessage(err)})`, pt: `os arquivos de histórico não responderam (${errorMessage(err)})` });
+      }
+    } else {
+      short.push({ en: `npm run guardian -- review ${i.id} --history reads up to about a day of the network's history archives instead, and trusts them`, pt: `npm run guardian -- review ${i.id} --history lê até cerca de um dia dos arquivos de histórico da rede, e confia neles` });
+    }
+  }
+  // The archives name a transfer by its transaction only (compareRequest).
+  const id = (t: { txHash: string; eventIndex: number }) => (read?.source === "history" ? t.txHash : transferKey(t));
+  const shown = new Set(read?.transfers.map(id) ?? []);
   const named: (NamedTransfer[] | null)[] = [];
   for (const list of items) {
     if (list === null) {
@@ -124,7 +150,7 @@ export async function reviewRequest(i: RequestInput): Promise<{ request: Request
     for (const it of list) {
       const ref = { txHash: toHex(it.event.txHash), eventIndex: it.event.eventIndex };
       // One the network lists for the account and period needs no second look.
-      const t = shown.has(transferKey(ref)) ? null : await i.transfers.transferAt({ txHash: fromHex(ref.txHash), eventIndex: ref.eventIndex }).catch(() => null);
+      const t = shown.has(id(ref)) ? null : await i.transfers.transferAt({ txHash: fromHex(ref.txHash), eventIndex: ref.eventIndex }).catch(() => null);
       part.push({ ...ref, party: t ? { from: t.transfer.from, to: t.transfer.to, ledger: t.ledger } : null });
     }
     named.push(part);
@@ -158,6 +184,7 @@ export async function reviewRequest(i: RequestInput): Promise<{ request: Request
     const why: Two[] = [];
     const reach = read ? reachOf(read) : unread;
     if (reach) why.push(reach);
+    why.push(...short);
     for (const k of f.sealed) why.push(ids[k - 1] === null ? { en: `part ${k} is not open on this instance yet`, pt: `a parte ${k} ainda não foi aberta nesta instância` } : { en: `part ${k} (warrant ${ids[k - 1]}) does not open with your key`, pt: `a parte ${k} (ordem ${ids[k - 1]}) não abre com a sua chave` });
     if (read && f.unread.length) {
       const l = where(f.unread);

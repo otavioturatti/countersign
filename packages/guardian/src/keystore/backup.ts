@@ -75,12 +75,12 @@ export function importBackup(home: string, file: string, passphrase: string): Re
   } catch {
     outer = {};
   }
-  if (outer.warrantBackup !== 1 || outer.sealed === undefined) throw new Error(`restore: ${file} is not a Warrant backup`);
+  if (outer.warrantBackup !== 1 || outer.sealed === undefined) throw new Error(`restore: ${file} is not a Countersign backup`);
   const inner = parseSecretJson(openSealed(outer.sealed, passphrase, file), file) as { files?: Record<string, unknown> };
   const entries = Object.entries(inner.files ?? {});
   for (const [rel] of entries) if (!ENTRY.test(rel)) throw new Error(`restore: ${file} holds an entry this version does not restore: ${rel}`);
   const identity = inner.files?.["identity.json"];
-  if (identity === undefined) throw new Error(`restore: ${file} is not a Warrant backup`);
+  if (identity === undefined) throw new Error(`restore: ${file} is not a Countersign backup`);
   const address = addressOf(identity);
   const have = loadIdentity(home);
   if (have && have.address !== address) {

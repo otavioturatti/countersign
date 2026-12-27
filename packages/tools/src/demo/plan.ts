@@ -126,7 +126,7 @@ const ALL: DemoStep[] = [
   { key: "accounts", title: "Accounts" },
   { key: "issuer", title: "The issuer today: confidential token, one auditor key" },
   { key: "wallets", title: "Alice, Bob and Carol join the token" },
-  { key: "adoption", title: "Adoption: Warrant takes over the auditor key" },
+  { key: "adoption", title: "Adoption: Countersign takes over the auditor key" },
   { key: "transfers", title: "Three confidential transfers" },
   { key: "warrant", title: "An authority asks for transfer 1" },
   { key: "guardians", title: "The guardians decide" },

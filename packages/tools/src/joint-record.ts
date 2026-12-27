@@ -118,6 +118,21 @@ export function readJointRecord(path: string): JointRecord {
   return r;
 }
 
+/**
+ * What recording the first run again keeps of the committed record: its
+ * `separate` part (npm run demo:joint -- --separate), which that run does not
+ * play and the page's build needs. Both parts name one build, so a separate
+ * part of another build is refused here, before the run sends anything.
+ */
+export function keepSeparate(committed: JointRecord | null, wasmSha256: string): (run: JointRecord) => JointRecord {
+  const separate = committed?.separate;
+  if (!separate) return (run) => run;
+  if (committed.wasmSha256 !== wasmSha256) {
+    throw new Error(`the committed record's separate part was recorded with another build (${committed.wasmSha256.slice(0, 8)}, this run deploys ${wasmSha256.slice(0, 8)}), and one record holds one build: nothing was run. To record both again, delete "separate" from reference/joint-testnet.json, then run npm run demo:joint -- --record and npm run demo:joint -- --separate`);
+  }
+  return (run) => ({ ...run, separate });
+}
+
 /** Every recorded transaction of both runs, for the network's history archives (history.ts); the refused attempts are in no ledger. */
 export function jointTransactions(r: JointRecord): RecordedTx[] {
   const callOf = (t: JointTx): { contract?: string; fn?: string } => {

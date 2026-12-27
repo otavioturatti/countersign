@@ -592,7 +592,7 @@ test("setup: only the builds with the internal review's fixes are an ok; superse
   for (const name of ["warrant-skeleton", "warrant-proof-bench"]) {
     const l = lineFor(name);
     assert.equal(l.verdict, "fail", `${name}: ${l.verdict} ${l.text}`);
-    assert.match(l.text, new RegExp(`${name}.*not a build for a Warrant instance`));
+    assert.match(l.text, new RegExp(`${name}.*not a build for a Countersign instance`));
   }
   for (const name of ["warrant-cycle-1", "warrant-cycle-2", "warrant-phase2", "warrant-phase3"]) {
     const l = lineFor(name);

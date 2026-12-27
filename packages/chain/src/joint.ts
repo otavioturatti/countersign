@@ -54,8 +54,18 @@ export function signingKeys(signer: Keypair): Keypair[] {
   return signer instanceof JointSigner ? [...signer.keys] : [signer];
 }
 
-/** Takes a prepared transaction signed by the keys present, and returns it once it is in a ledger. */
-export type HandOff = (tx: Transaction, method: string) => Promise<SentTx>;
+/**
+ * What a call commits to by hash only, for whoever is asked to sign it: the
+ * transfers of a new warrant with the salt of scope_hash, and the order text
+ * with the salt of its commitment. Sealed on chain until the notice date.
+ */
+export interface CosignSealed {
+  scope?: { items: { txHash: string; eventIndex: number; rE: string }[]; salt: string };
+  order: { text: string; salt: string };
+}
+
+/** Takes a prepared transaction signed by the keys present, with what it commits to by hash, and returns it once it is in a ledger. */
+export type HandOff = (tx: Transaction, method: string, sealed?: CosignSealed) => Promise<SentTx>;
 
 /**
  * A joint signer whose other keys are elsewhere. WarrantClient gives it each
@@ -64,6 +74,8 @@ export type HandOff = (tx: Transaction, method: string) => Promise<SentTx>;
  * attempt here: a new one would need the other party's signature again.
  */
 export class HandoffSigner extends JointSigner {
+  private sealed: CosignSealed | undefined;
+
   constructor(
     account: string,
     keys: readonly Keypair[],
@@ -74,7 +86,14 @@ export class HandoffSigner extends JointSigner {
     super(account, keys);
   }
 
+  /** What the next write commits to by hash: it goes with that transaction, and with no other. */
+  carry(sealed: CosignSealed): void {
+    this.sealed = sealed;
+  }
+
   async handOff(op: xdr.Operation, method: string): Promise<SentTx> {
+    const sealed = this.sealed;
+    this.sealed = undefined;
     const port = this.port ?? rpcServer();
     let tx: Transaction;
     try {
@@ -87,7 +106,7 @@ export class HandoffSigner extends JointSigner {
       throw mapped === err ? toError(err, method) : mapped;
     }
     tx.sign(...this.keys);
-    return this.finish(tx, method);
+    return this.finish(tx, method, sealed);
   }
 }
 
@@ -164,20 +183,42 @@ export function actsAlone(a: AccountSigners): string[] {
 
 const KIND = "warrant-cosign";
 
-/** The file the first party sends: the signed transaction, which holds no secret key. Whoever reads it takes nothing from `note`. */
-export function cosignFileText(tx: Transaction, note: string): string {
-  return `${JSON.stringify({ kind: KIND, version: 1, network: "testnet", note, envelope: tx.toXDR() }, null, 2)}\n`;
+/**
+ * The file the first party sends: the signed transaction, and what it commits
+ * to by hash (version 1 had no such part). It holds no secret key; with
+ * `sealed` it holds what stays sealed on chain until the notice date. Whoever
+ * reads it takes nothing from `note`, and `sealed` only after recomputing the
+ * call's hashes from it.
+ */
+export function cosignFileText(tx: Transaction, note: string, sealed?: CosignSealed): string {
+  return `${JSON.stringify({ kind: KIND, version: 2, network: "testnet", note, ...(sealed ? { sealed } : {}), envelope: tx.toXDR() }, null, 2)}\n`;
 }
 
-export function parseCosignFile(text: string): Transaction {
-  let f: { kind?: unknown; version?: unknown; network?: unknown; envelope?: unknown };
+function cosignFile(text: string): { envelope: string; sealed?: unknown } {
+  let f: { kind?: unknown; version?: unknown; network?: unknown; envelope?: unknown; sealed?: unknown };
   try {
     f = JSON.parse(text) as typeof f;
   } catch {
     throw new Error("not a co-signing file (not JSON)");
   }
-  if (f?.kind !== KIND || f.version !== 1 || f.network !== "testnet" || typeof f.envelope !== "string") throw new Error("not a co-signing file of this version for the testnet");
-  const tx = TransactionBuilder.fromXDR(f.envelope, TESTNET.passphrase);
+  if (f?.kind !== KIND || (f.version !== 1 && f.version !== 2) || f.network !== "testnet" || typeof f.envelope !== "string") throw new Error("not a co-signing file of a version known here for the testnet");
+  return { envelope: f.envelope, ...(f.version === 2 && f.sealed !== undefined ? { sealed: f.sealed } : {}) };
+}
+
+/** What the file says its call commits to; null when it carries nothing (an old file, or a call that hides nothing). Not checked against the call here. */
+export function parseCosignSealed(text: string): CosignSealed | null {
+  const { sealed } = cosignFile(text);
+  if (sealed === undefined) return null;
+  const hex = (v: unknown, bytes: number) => typeof v === "string" && v.length === 2 * bytes && /^[0-9a-f]*$/.test(v);
+  const s = sealed as { scope?: { items?: unknown; salt?: unknown }; order?: { text?: unknown; salt?: unknown } } | null;
+  const itemOk = (i: { txHash?: unknown; eventIndex?: unknown; rE?: unknown } | null) => hex(i?.txHash, 32) && hex(i?.rE, 64) && Number.isInteger(i?.eventIndex) && (i!.eventIndex as number) >= 0 && (i!.eventIndex as number) <= 0xffffffff;
+  const scopeOk = s?.scope === undefined || (Array.isArray(s.scope?.items) && s.scope.items.every(itemOk) && hex(s.scope.salt, 32));
+  if (typeof s?.order?.text !== "string" || !hex(s.order.salt, 32) || !scopeOk) throw new Error("the transfers and the order that this co-signing file carries cannot be read: ask for a new file");
+  return sealed as CosignSealed;
+}
+
+export function parseCosignFile(text: string): Transaction {
+  const tx = TransactionBuilder.fromXDR(cosignFile(text).envelope, TESTNET.passphrase);
   if (!(tx instanceof Transaction)) throw new Error("a co-signing file holds a plain transaction, not a fee bump");
   return tx;
 }

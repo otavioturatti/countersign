@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { holderLines, holderLookup, type HolderAnswer } from "../src/holder.js";
+import { holderLines, holderLookup, sealedSentences, type HolderAnswer } from "../src/holder.js";
 import { parseHolderArgs, runHolder, type HolderDeps } from "../src/holder-cli.js";
 import { REPO_ROOT } from "../src/infra.js";
 import { parseSnapshot, type Snapshot } from "../src/snapshot.js";
@@ -186,4 +186,12 @@ test("an instance with no record and no network is an error, not an empty answer
   const code = await runHolder(parseHolderArgs([ALICE, "--contract", sc.info.contract]), deps(out));
   assert.equal(code, 1, out.join("\n"));
   assert.match(out.join("\n"), /site\/data\/archive\.js holds no record of/);
+});
+
+test("each kind of sealed scope has its own sentence, and none of them is a no", () => {
+  for (const [why, words] of [["before-notice", /until its notice date/], ["after-notice", /past its notice date/], ["refused", /was refused/], ["expired", /expired without approval/]] as const) {
+    const out = sealedSentences([{ why }]);
+    assert.equal(out.length, 1);
+    assert.match(out[0]!, words);
+  }
 });

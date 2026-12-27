@@ -16,12 +16,12 @@ import { TESTNET, loadInstance } from "@warrant/chain";
 
 import { loadArchive, type ArchiveFile } from "../../guardian/src/archive.js";
 import type { InstanceInfo, InstanceReader } from "../src/collect.js";
-import { HISTORY_ARCHIVES, checkHistory, checkpointOf, historyLines, historyUrl, recordedTransactions, type HistoryFetch, type RecordedTx } from "../src/history.js";
+import { HISTORY_ARCHIVES, checkHistory, checkpointOf, historyLines, historyUrl, recordedTransactions, streamOf, type HistoryFetch, type RecordedTx } from "../src/history.js";
 import { REPO_ROOT } from "../src/infra.js";
 import { instanceLogPath, loadInstanceLog, sealInstanceLog, type InstanceLog } from "../src/instance-log.js";
 import { infoOf } from "../src/live.js";
 import { parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
-import { scenario } from "./helpers.js";
+import { quorumOnly, scenario } from "./helpers.js";
 
 const made: string[] = [];
 after(() => {
@@ -349,7 +349,7 @@ async function verifyWith(argv: string[], fetch: HistoryFetch, tx: Transaction, 
   const reader = Object.assign(Object.create(sc.reader) as InstanceReader, { eventArchive: () => ({ file, used }) });
   const { deployTx: _d, grantTx: _g, ...info } = sc.info as InstanceInfo;
   const out: string[] = [];
-  const d: VerifyDeps = { out: (l) => out.push(l), root, env: {}, reader: () => ({ reader, info }), sleep: async () => undefined, historyFetch: fetch };
+  const d: VerifyDeps = { out: (l) => out.push(l), root, env: {}, reader: () => ({ reader, info }), sleep: async () => undefined, historyFetch: fetch, registry: quorumOnly };
   const code = await runVerify(parseVerifyArgs(["--contract", sc.info.contract, "--setup", ...argv]), d);
   return { code, text: out.join("\n") };
 }
@@ -423,4 +423,21 @@ test("live: the SDF's archives confirm every recorded transaction of the referen
   const txs = recordedTransactions(info, archive, log);
   const report = await checkHistory(txs);
   assert.deepEqual(report.results.map((r) => [r.status, r.why]), txs.map(() => ["confirmed", ""]));
+});
+
+test("history: an archive's file that is cut short or is not a stream of records is not read as an empty one", () => {
+  const mark = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32BE(n); return b; };
+  assert.deepEqual(streamOf(gzipSync(Buffer.concat([mark(0x80000004), Buffer.from("abcd")]))).map(String), ["abcd"]);
+  for (const raw of [Buffer.concat([mark(0x80000008), Buffer.from("abcd")]), Buffer.concat([mark(4), Buffer.from("abcd")]), Buffer.concat([mark(0x80000000), mark(0)]), Buffer.from("ab")]) {
+    assert.throws(() => streamOf(gzipSync(raw)), /not a stream of XDR records/);
+  }
+});
+
+test("history: why an archive did not answer is said: no such file, or a server error", async () => {
+  const { token } = (await scenario()).info;
+  const tx = { hash: hashOf(call(token)), ledger: LEDGER, label: "x" };
+  const why = async (status: number) => (await checkHistory([tx], { fetch: async () => new Response("no", { status }) })).results[0]!;
+  assert.equal((await why(404)).status, "unchecked");
+  assert.match(JSON.stringify(await why(404)), /not published yet, or the testnet was reset/);
+  assert.match(JSON.stringify(await why(503)), /HTTP 503/);
 });

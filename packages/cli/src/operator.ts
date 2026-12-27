@@ -79,7 +79,7 @@ import { guardiansFile } from "./update-guardians.js";
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const say = (s = "") => process.stdout.write(`${s}\n`);
 
-const HELP = `Warrant operator (testnet only)
+const HELP = `Countersign operator (testnet only)
   npm run operator -- init [--import-secret-env NAME]
   npm run operator -- deploy --cards <file> [--cards <file> ...] --registry C... --auditor-id N --token C...
                      [--mode v080|bound] [--wasm <path> | --local-build] [--out <instance file>]

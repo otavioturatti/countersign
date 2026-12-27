@@ -69,6 +69,32 @@ test("request: the statement travels at the end of the order text, once, and a d
   assert.throws(() => withStatement(text, s), /already/);
 });
 
+test("request: a statement with a field that is not what it says is refused by name, one field at a time", () => {
+  const cases: [Partial<RequestStatement>, RegExp][] = [
+    [{ contract: ALICE }, /contract and the token/],
+    [{ token: `C${"b".repeat(55)}` }, /contract and the token/],
+    [{ account: "alice" }, /the account is/],
+    [{ from: T0 + 0.5 }, /the period/],
+    [{ from: -1 }, /the period/],
+    [{ to: T0 + 3600.5 }, /the period/],
+    [{ to: T0 }, /the period/],
+    [{ firstLedger: 100.5 }, /ledger range/],
+    [{ lastLedger: 200.5 }, /ledger range/],
+    [{ firstLedger: 201 }, /ledger range/],
+    [{ transfers: 8.5 }, /8\.5 transfers/],
+    [{ transfers: 0, parts: [] }, /0 transfers/],
+    [{ transfers: 17 }, /17 transfers are not 2 part/],
+    [{ parts: [h(0xa1), "A".repeat(64)] }, /own scope hash/],
+    [{ parts: [h(0xa1), h(0xa1)] }, /own scope hash/],
+  ];
+  for (const [over, why] of cases) assert.throws(() => renderStatement(statement(over)), why, JSON.stringify(over));
+});
+
+test("request: a statement in the middle of a line is an error, not an ordinary order", () => {
+  assert.equal(statementIn(renderStatement(statement()))!.statement.transfers, 9, "a text that is only the statement starts on a line of its own");
+  assert.throws(() => statementIn(`As agreed: ${renderStatement(statement())}`), /line of its own/);
+});
+
 test("request: transfers are split in order into parts of at most MAX_ITEMS", () => {
   const xs = Array.from({ length: 2 * MAX_ITEMS + 1 }, (_, i) => i);
   assert.deepEqual(splitRequest(xs).map((p) => p.length), [MAX_ITEMS, MAX_ITEMS, 1]);

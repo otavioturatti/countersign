@@ -134,7 +134,7 @@ export async function runHolder(a: HolderArgs, d: HolderDeps): Promise<number> {
       return 2;
     }
     source = "snapshot";
-    head.push(bold("Warrant holder lookup") + dim(" (recorded snapshot, no network)"));
+    head.push(bold("Countersign holder lookup") + dim(" (recorded snapshot, no network)"));
     head.push(`instance ${s.contract} as recorded at ledger ${s.ledger} (${s.takenAt}) in ${a.snapshot}: worth what that file is worth`);
   } else {
     const r = await resolveInstance(a, d);
@@ -153,7 +153,7 @@ export async function runHolder(a: HolderArgs, d: HolderDeps): Promise<number> {
     if (live) {
       s = live;
       source = "live";
-      head.push(bold("Warrant holder lookup") + dim(" (read-only: testnet RPC, signs nothing)"));
+      head.push(bold("Countersign holder lookup") + dim(" (read-only: testnet RPC, signs nothing)"));
       head.push(`instance ${s.contract} (${r.source}), ledger ${s.ledger} at ${s.takenAt}`);
     } else {
       const rec = recordedSnapshot(d.root, r.info.contract);
@@ -164,7 +164,7 @@ export async function runHolder(a: HolderArgs, d: HolderDeps): Promise<number> {
       }
       s = rec.snapshot;
       source = "recorded";
-      head.push(bold("Warrant holder lookup") + dim(" (recorded data, no network)"));
+      head.push(bold("Countersign holder lookup") + dim(" (recorded data, no network)"));
       if (networkError !== undefined) head.push(yellow(`the testnet could not be read (${networkError}): answering from the record in the repository`));
       head.push(`instance ${s.contract} (${r.source}) as recorded at ledger ${s.ledger} (${s.takenAt}) in ${RECORD_PATH}; a warrant opened after that ledger is not in this answer`);
     }

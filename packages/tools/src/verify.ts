@@ -3,7 +3,8 @@
  *
  *   npm run verify                          the demo instance (.warrant-demo/instance.json) if there is one,
  *                                           else reference/testnet.json: setup and every warrant
- *   npm run verify -- --setup               DKG proofs, K = sum of A_j0, K_i, registry key == K
+ *   npm run verify -- --setup               DKG proofs, K = sum of A_j0, K_i, registry key == K, and who can still
+ *                                           replace that key without the quorum (src/registry-access.ts)
  *   npm run verify -- --warrant <id>        votes, deliveries, scope, publication, violations
  *   npm run verify -- --evidence <file>     an authority's evidence package against the chain
  *   npm run verify -- --reference           the reference instance with the three real guardians
@@ -40,7 +41,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { errorMessage, explorerContract, loadInstance, rawRpc, tokenPins, type Instance, type RawRpc, type TokenPins } from "@warrant/chain";
+import { errorMessage, explorerContract, loadInstance, rawRpc, tokenPins, warrantPins, type Instance, type RawRpc, type TokenPins } from "@warrant/chain";
 
 import { ArchiveTransferLookup, archiveFor, loadArchive } from "../../guardian/src/archive.js";
 import { ATTACKS_RECORD, attackHistory, chainChecks, loadAttackRecord, recordChecks } from "./attacks/record.js";
@@ -53,6 +54,7 @@ import { REPO_ROOT, contractWasmHash, demoDir } from "./infra.js";
 import { loadInstanceLog } from "./instance-log.js";
 import { jointLiveChecks, jointRecordChecks, jointRecordPath, jointTransactions, liveJointReader, readJointRecord, type JointReader } from "./joint-record.js";
 import { LiveReader, infoOf } from "./live.js";
+import { registryLines, type AccessReader } from "./registry-access.js";
 import { partIds, requestChecks, requestTitle, requestsOf, statementChecks } from "./request-checks.js";
 import { readAccountHistory } from "./request-history.js";
 import { parseSnapshot, type Snapshot } from "./snapshot.js";
@@ -104,6 +106,8 @@ export interface VerifyDeps {
   raw?: RawRpc;
   /** The wasm hash a contract runs, for --attacks and --joint (default: read from the testnet). */
   code?: (contract: string) => Promise<string | null>;
+  /** Who holds the roles of a contract's registry (default: read from the testnet). */
+  registry?: AccessReader;
 }
 
 export function parseVerifyArgs(argv: string[]): VerifyArgs {
@@ -206,7 +210,7 @@ export function summary(out: Sink, lines: CheckLine[]): number {
   const t = tally(lines);
   out("");
   out(
-    `${t.ok + t.warn + t.fail} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded, or a superseded build), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}${
+    `${t.ok + t.warn + t.fail} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}${
       t.unchecked ? `; ${bold(yellow(`${t.unchecked} NOT checked`))} (the SKIP lines: the run is incomplete, not a success)` : ""
     }`,
   );
@@ -325,12 +329,12 @@ async function requestSection(s: Snapshot, a: VerifyArgs, live: boolean, d: Veri
  * K, every K_i, the registry key) and the evidence's warrant are always
  * checked too, and the verdict counts them.
  */
-function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned: readonly Pinned[], token: TokenPins, evidenceWarrant?: number): CheckLine[] {
+function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned: readonly Pinned[], token: TokenPins, registry: CheckLine[], evidenceWarrant?: number): CheckLine[] {
   const all: CheckLine[] = [];
   const everything = !a.setup && a.warrants.length === 0 && !a.evidence;
   if (a.setup || everything || a.evidence !== undefined) {
     sectionHead(out, "Setup: guardians, key creation, registry");
-    const l = setupChecks(s, pinned, token);
+    const l = [...setupChecks(s, pinned, token), ...registry];
     printLines(out, l);
     all.push(...l);
   }
@@ -346,6 +350,8 @@ function verifySnapshot(s: Snapshot, a: VerifyArgs, out: Sink, pinned: readonly 
   for (const g of s.gaps) out(dim(`  not available: ${g}`));
   return all;
 }
+
+const buildsOf = (root: string): ReadonlySet<string> => new Set(warrantPins(root).map((p) => p.sha256));
 
 /** The contract reference/testnet.json names under `root`, or null (no file, not deployed yet, unreadable). */
 function referenceContract(root: string): string | null {
@@ -457,7 +463,7 @@ async function watch(info: InstanceInfo, a: VerifyArgs, d: VerifyDeps): Promise<
 /** The record of npm run attacks against itself, then each of its transactions against the testnet. */
 async function verifyAttacks(path: string, history: boolean, d: VerifyDeps): Promise<number> {
   const out = d.out;
-  out(bold("Warrant verifier: recorded attacks") + dim(" (read-only: testnet RPC, signs nothing)"));
+  out(bold("Countersign verifier: recorded attacks") + dim(" (read-only: testnet RPC, signs nothing)"));
   const r = loadAttackRecord(path);
   out(`run ${r.run}, contract ${r.contract}`);
   sectionHead(out, "The record against itself");
@@ -466,6 +472,7 @@ async function verifyAttacks(path: string, history: boolean, d: VerifyDeps): Pro
   sectionHead(out, "Each transaction on the testnet");
   const { lines: chain, gone } = await chainChecks(r, d.raw ?? rawRpc);
   chain.push(...(await liveCodeLines(r.contract, r.wasmSha256, d.code ?? contractWasmHash)));
+  chain.push(...(await registryLines({ contract: r.contract }, buildsOf(REPO_ROOT), d.registry)));
   printLines(out, chain);
   const archives = await recordHistory(attackHistory(r), gone, history, d);
   const uncoded = r.attacks.filter((a) => gone.includes(a.hash)).length;
@@ -478,7 +485,7 @@ async function verifyAttacks(path: string, history: boolean, d: VerifyDeps): Pro
 /** The recorded run with the two joint accounts: from the file, then (unless --offline) against the ledger. */
 async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   const out = d.out;
-  out(bold("Warrant verifier") + dim(a.offline ? " (recorded run, no network)" : " (read-only: testnet RPC, signs nothing)"));
+  out(bold("Countersign verifier") + dim(a.offline ? " (recorded run, no network)" : " (read-only: testnet RPC, signs nothing)"));
   const path = jointRecordPath(d.root);
   if (!existsSync(path)) {
     out(red(`no recorded run at ${path}`));
@@ -495,6 +502,7 @@ async function verifyJoint(a: VerifyArgs, d: VerifyDeps): Promise<number> {
     const { lines: live, gone } = await jointLiveChecks(r, d.joint ?? liveJointReader);
     live.push(...(await liveCodeLines(r.contract, r.wasmSha256, d.code ?? contractWasmHash)));
     if (r.separate) live.push(...(await liveCodeLines(r.separate.contract, r.wasmSha256, d.code ?? contractWasmHash)));
+    for (const x of [{ contract: r.contract }, ...(r.separate ? [{ contract: r.separate.contract, label: "separate processes" }] : [])]) live.push(...(await registryLines(x, buildsOf(d.root), d.registry)));
     printLines(out, live);
     lines.push(...live, ...(await recordHistory(jointTransactions(r), gone, a.history ?? false, d)));
   }
@@ -505,7 +513,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   if (a.joint) return verifyJoint(a, d);
   const out = d.out;
   if (a.attacks !== undefined) return verifyAttacks(a.attacks, a.history ?? false, d);
-  out(bold("Warrant verifier") + dim(a.snapshot ? " (recorded snapshot, no network)" : " (read-only: testnet RPC, signs nothing)"));
+  out(bold("Countersign verifier") + dim(a.snapshot ? " (recorded snapshot, no network)" : " (read-only: testnet RPC, signs nothing)"));
   let ev: Evidence | undefined;
   if (a.evidence) {
     try {
@@ -540,7 +548,9 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   }
   // The builds this repository pins: none outside a checkout of it, and then the code the instance runs is not checked (a SKIP line).
   const token = tokenPins(d.root);
-  const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root), token, ev?.warrant);
+  const setup = a.setup || a.evidence !== undefined || a.warrants.length === 0;
+  const registry: CheckLine[] = !setup ? [] : live ? await registryLines({ contract: s.contract }, buildsOf(d.root), d.registry) : [{ verdict: "info", text: "who can still replace the registry's key is not in a snapshot: npm run verify reads it from the network" }];
+  const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root), token, registry, ev?.warrant);
   lines.push(...(await requestSection(s, a, live !== undefined, d)));
   if (live) lines.push(...(await historySection(live.info, live.reader, a.history ?? false, d)));
   let code = 0;

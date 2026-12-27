@@ -171,7 +171,7 @@ function instanceSection(s: Snapshot): string {
   const p = s.profile;
   const dur = (sec: number) => (sec % 86400 === 0 ? `${sec / 86400} days` : sec % 3600 === 0 ? `${sec / 3600} h` : `${sec} s`);
   const rows: [string, string][] = [
-    ["Warrant contract", `${acctLink(s.contract, s.contract)}`],
+    ["Countersign contract", `${acctLink(s.contract, s.contract)}`],
     ["Wasm (sha256)", s.executable ? esc(`not a plain Wasm hash: it is ${s.executable}`) : s.wasmSha256 ? `${mono(s.wasmSha256)}${s.wasmFrom ? " (from the instance file, not read from the ledger)" : ""}` : "not recorded"],
     ["Deployed", s.deployTx ? `ledger ${s.deployedLedger ?? "?"}, ${txLink(s.deployTx)}` : s.deployedLedger ? `ledger ${s.deployedLedger}` : "not recorded"],
     ["Auditor registry", `${acctLink(s.registry, s.registry)}, auditor id ${s.auditorId}`],
@@ -285,15 +285,15 @@ ${viol}
 <details><summary>What the verifier recomputed for warrant ${w.id} (${lines.length} lines)</summary>${checkList(lines)}</details></article>`;
 }
 
-const GROUP_ORDER = ["Issuer's existing setup (not part of Warrant)", "Adoption by the issuer", "Key creation (guardians)", "Token use (not part of Warrant)", "Warrants", "Other"];
+const GROUP_ORDER = ["Issuer's existing setup (not part of Countersign)", "Adoption by the issuer", "Key creation (guardians)", "Token use (not part of Countersign)", "Warrants", "Other"];
 
 export function costGroup(t: TxJson): string {
   const label = t.label ?? "";
   if (/^(post_dkg|post_dkg_shares|confirm_dkg|complain|finalize_key)$/.test(t.fn)) return "Key creation (guardians)";
   if (t.fn === "grant_role" || ((t.fn === "create contract" || t.fn === "upload wasm") && /warrant/i.test(label))) return "Adoption by the issuer";
   if (/^(propose_authority|approve_authority|open_warrant|approve|reject|deliver|vote_extension|request_extension|extend|challenge_item|reveal_scope|publish_delivery|flag_late)$/.test(t.fn)) return "Warrants";
-  if (/^(register|deposit|merge|confidential_transfer|transfer|withdraw)$/.test(t.fn)) return "Token use (not part of Warrant)";
-  if (/^(create contract|upload wasm|register_key|rotate_key|createAccount.*)$/.test(t.fn)) return "Issuer's existing setup (not part of Warrant)";
+  if (/^(register|deposit|merge|confidential_transfer|transfer|withdraw)$/.test(t.fn)) return "Token use (not part of Countersign)";
+  if (/^(create contract|upload wasm|register_key|rotate_key|createAccount.*)$/.test(t.fn)) return "Issuer's existing setup (not part of Countersign)";
   return "Other";
 }
 
@@ -384,12 +384,12 @@ export function renderReport(s: Snapshot, pinned?: readonly Pinned[], token?: To
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Warrant audit report: ${esc(s.contract)}</title>
+<title>Countersign audit report: ${esc(s.contract)}</title>
 <style>${CSS}</style>
 </head>
 <body>
 <header>
-<p class="kicker">Warrant audit report, Stellar testnet</p>
+<p class="kicker">Countersign audit report, Stellar testnet</p>
 <h1>Instance ${esc(shortAddr(s.contract))}</h1>
 <p class="meta">Read from the chain at ledger ${s.ledger} (${time(s.ledgerTime)}). Every statement below comes from public chain data and was recomputed by the independent verifier (<span class="mono">npm run verify</span>); nothing here needs a secret.</p>
 ${verdictBlock(all)}

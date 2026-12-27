@@ -41,7 +41,8 @@ vote on a notice date extension, or on a replacement of the guardians.
 A review means reading an order, checking that the authority is the one the
 instance names, that the scope matches the order and that the dates fit, then
 voting. For an order by account and period the review compares the scope with the network by itself, for what the
-RPC still keeps (about 7 days). We assume one to three hours of a compliance professional's time per
+RPC still keeps (about 7 days) or, when the guardian adds `--history`, for up to about a day read from history
+archives it then trusts. We assume one to three hours of a compliance professional's time per
 court order. The fee is per order, not per warrant: an order that names an
 account over a long period becomes one warrant per 8 transfers
 ([ISSUERS.md](ISSUERS.md)), but its text is read once. From that assumption:

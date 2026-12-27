@@ -430,7 +430,7 @@ suspended.
 
 | | `V080`, admin kept | `V080`, admin renounced | `Bound` (our #983 proposal) |
 |---|---|---|---|
-| Someone can rotate the key away from the quorum | Yes, the admin: a public `auditor_rotated` event that `npm run verify -- --watch` reports | No | No: the manager's own `rotate_key` failed on testnet ([f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73)) |
+| Someone can rotate the key away from the quorum | Yes, the admin: a public `auditor_rotated` event that `npm run verify -- --watch` reports; `npm run verify` names every account that could | No | No: the manager's own `rotate_key` failed on testnet ([f13099c0...](https://stellar.expert/explorer/testnet/tx/f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73)) |
 | Replace guardians, keeping the key | Yes, a redistribution | Yes, a redistribution | Yes, a redistribution |
 | Recover from two lost shares | Yes, a new instance | No | No, for that id |
 | Undo | | No: `renounce_admin` is final | No: the binding is permanent |

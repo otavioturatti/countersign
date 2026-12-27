@@ -128,7 +128,7 @@ registry's 2-of-3 multisig admin, and a simulated `grant_role`.
 6. Start the daily archive.
 
 With the v0.8.0 registry the admin can still re-grant `manager` and rotate the
-key back; `npm run verify -- --watch` reports it, and the admin can renounce ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)).
+key back; `npm run verify` names who can, and the admin can renounce ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)).
 With the registry from our fix for OpenZeppelin #983
 ([upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)), a
 proposal, not an OpenZeppelin release, the manager instead binds the id to the

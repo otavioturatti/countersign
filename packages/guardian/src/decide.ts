@@ -241,11 +241,13 @@ const WHAT: Record<Command, { en: string; pt: string; enOf: string; ptOf: string
 };
 
 /** The line that tells how to confirm without a terminal. */
-export function confirmLine(command: Command, id: number, c: string, lang: Lang): string {
+export function confirmLine(command: Command, id: number, c: string, lang: Lang, history = false): string {
   const w = WHAT[command];
+  // The code is of a review made with --history: without it approve shows another one.
+  const run = `npm run guardian -- ${command} ${id}${history && command === "approve" ? " --history" : ""} --confirm ${c}`;
   return lang === "pt"
-    ? `Para ${w.pt} depois de ler esta tela, rode: npm run guardian -- ${command} ${id} --confirm ${c} (o código muda se ${w.ptOf} mudar)`
-    : `To ${w.en} after reading this screen, run: npm run guardian -- ${command} ${id} --confirm ${c} (the code changes if ${w.enOf} does)`;
+    ? `Para ${w.pt} depois de ler esta tela, rode: ${run} (o código muda se ${w.ptOf} mudar)`
+    : `To ${w.en} after reading this screen, run: ${run} (the code changes if ${w.enOf} does)`;
 }
 
 /**
@@ -257,7 +259,7 @@ async function confirm(o: { ctx: GuardianContext; shown: Shown; given: string | 
   const pt = o.lang === "pt";
   const { command, id } = o.shown;
   const w = WHAT[command];
-  const showLine = () => o.io.say(confirmLine(command, id, remember(o.ctx, o.shown), o.lang));
+  const showLine = () => o.io.say(confirmLine(command, id, remember(o.ctx, o.shown), o.lang, o.ctx.accountHistory !== undefined));
   if (o.given !== undefined) {
     const given = normalize(o.given);
     if (given !== codeSeam.short(o.shown.digest)) {
@@ -338,7 +340,7 @@ const approvalToDecide = (ctx: GuardianContext, rv: Review): boolean => {
  */
 export function reviewFooter(ctx: GuardianContext, rv: Review, lang: Lang): string[] {
   const out: string[] = [];
-  if (rv.allOk && approvalToDecide(ctx, rv)) out.push(confirmLine("approve", rv.id, remember(ctx, { command: "approve", id: rv.id, digest: approvalDigest(ctx, rv) }), lang));
+  if (rv.allOk && approvalToDecide(ctx, rv)) out.push(confirmLine("approve", rv.id, remember(ctx, { command: "approve", id: rv.id, digest: approvalDigest(ctx, rv) }), lang, ctx.accountHistory !== undefined));
   const x = rv.extension;
   if (x && x.allOk && !x.myVote) out.push(confirmLine("extend", rv.id, remember(ctx, { command: "extend", id: rv.id, digest: extensionDigest(ctx, rv)! }), lang));
   return out;

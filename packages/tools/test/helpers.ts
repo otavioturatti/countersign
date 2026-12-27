@@ -34,6 +34,7 @@ import { collect, type InstanceInfo, type InstanceReader } from "../src/collect.
 import { REPO_ROOT } from "../src/infra.js";
 import { evidenceFromOpening } from "../src/evidence.js";
 import { rogueBundle, type RogueMode } from "../src/demo/rogue.js";
+import { REGISTRY_BUILDS, type AccessReader } from "../src/registry-access.js";
 import { eventRefJson, type Snapshot, type TransferJson } from "../src/snapshot.js";
 
 // Every scenario makes three guardian homes and an authority home; remove them when the test process ends.
@@ -64,6 +65,9 @@ export const tokenWiringOf = (registry: string): TokenWiring => ({
   verifierRoles: [],
   verificationKeys: { ...TOKEN_PINS.verificationKeys },
 });
+
+/** A v0.8.0 registry whose admin renounced and whose only manager is the quorum's contract. */
+export const quorumOnly: AccessReader = async (contract) => ({ registry: "R", auditorId: 0, wasm: Object.keys(REGISTRY_BUILDS).find((k) => REGISTRY_BUILDS[k] === "v0.8.0")!, admin: null, managers: [contract], granters: [], bound: null, contracts: {} });
 
 export interface Scenario {
   chain: MemoryWarrant;

@@ -6,6 +6,9 @@
  */
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { Keypair, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
@@ -13,7 +16,8 @@ import { TESTNET, describeCall, type AccountSigners } from "@warrant/chain";
 import { fromHex } from "@warrant/core";
 
 import { REPO_ROOT } from "../src/infra.js";
-import { jointLiveChecks, jointRecordChecks, jointRecordPath, jointTransactions, readJointRecord, type JointReader, type JointRecord } from "../src/joint-record.js";
+import { keepSeparate, jointLiveChecks, jointRecordChecks, jointRecordPath, jointTransactions, readJointRecord, type JointReader, type JointRecord } from "../src/joint-record.js";
+import { quorumOnly } from "./helpers.js";
 import { INCOMPLETE, parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 
 const recorded = (): JointRecord => readJointRecord(jointRecordPath());
@@ -126,6 +130,7 @@ test("verify --joint: offline reads no network, online adds the ledger, and it t
     },
     sleep: async () => undefined,
     code: async () => r.wasmSha256,
+    registry: quorumOnly,
     joint: { ...reader, signers: (a) => ((reads += 1), reader.signers(a)) },
   };
   assert.equal(await runVerify(parseVerifyArgs(["--joint", "--offline"]), deps), 0);
@@ -159,7 +164,7 @@ test("verify --joint --history asks the archives, and without --history only for
       asked += 1;
       throw new Error("no network in a test");
     };
-    const code = await runVerify(parseVerifyArgs(["--joint", ...argv]), { out: (l: string) => out.push(l), root: REPO_ROOT, joint: ledger(r, envelope ? { envelope } : {}), historyFetch, code: async () => r.wasmSha256 } as unknown as VerifyDeps);
+    const code = await runVerify(parseVerifyArgs(["--joint", ...argv]), { out: (l: string) => out.push(l), root: REPO_ROOT, joint: ledger(r, envelope ? { envelope } : {}), historyFetch, registry: quorumOnly, code: async () => r.wasmSha256 } as unknown as VerifyDeps);
     return { code, asked, text: out.join("\n") };
   };
   const plain = await run([]);
@@ -196,11 +201,121 @@ test("separate processes: every hand-off of register, open, extend and publish i
   assert.equal(failures(amount).length, 1);
 });
 
+test("recording the first run again keeps the separate run of the committed record, or refuses before anything is sent", () => {
+  const committed = recorded();
+  const { separate: _dropped, ...again } = recorded();
+  assert.deepEqual(keepSeparate(committed, committed.wasmSha256)(again).separate, committed.separate);
+  assert.equal(keepSeparate(null, committed.wasmSha256)(again).separate, undefined, "no committed record: nothing to keep");
+  assert.equal(keepSeparate(again, "ab".repeat(32))(again).separate, undefined);
+  assert.throws(() => keepSeparate(committed, "ab".repeat(32)), /separate part.*another build.*--separate/);
+});
+
 test("separate processes, live: a notice date nobody moved, or a trail not published, fails", async () => {
   const r = recorded();
   for (const o of [{ noticeAt: 5 }, { published: [1] }]) {
     const bad = (await jointLiveChecks(r, ledger(r, o))).lines.filter((l) => l.verdict === "fail").map((l) => l.text);
     assert.equal(bad.length, 1);
     assert.match(bad[0]!, /NOT/);
+  }
+});
+
+/** Every claim of the record changed alone: the line that states it fails, and only by that claim. */
+test("joint record: each claim of a co-signed transaction, changed alone, fails its line", () => {
+  const extra = (envelope: string, change: (tx: Transaction) => void) => {
+    const tx = TransactionBuilder.fromXDR(envelope, TESTNET.passphrase) as Transaction;
+    change(tx);
+    return tx.toXDR();
+  };
+  const other = "ab".repeat(32);
+  const cases: [string, (r: JointRecord) => void, RegExp][] = [
+    ["hash", (r) => (openOf(r).hash = r.warrant.openTx = other), /open_warrant of warrant.*is NOT that transaction/],
+    ["contract", (r) => (r.contract = r.separate!.contract), /open_warrant of warrant.*is NOT that transaction/],
+    ["method", (r) => (r.separate!.transactions[0]!.method = "approve"), /separate processes: approve.*is NOT that transaction/],
+    ["a stranger's signature besides the two", (r) => (openOf(r).envelope = extra(openOf(r).envelope!, (tx) => tx.sign(Keypair.random()))), /open_warrant of warrant.*carries 2 valid/],
+    ["one signature that is enough by weight", (r) => {
+      r.authority.thresholds.medium = 1;
+      openOf(r).envelope = extra(openOf(r).envelope!, (tx) => void tx.signatures.pop());
+    }, /open_warrant of warrant.*carries 1 valid/],
+    ["two signatures that are not enough by weight", (r) => (r.authority.thresholds.medium = 3), /open_warrant of warrant.*carries 2 valid/],
+    ["no envelope", (r) => delete openOf(r).envelope, /open_warrant.*no envelope/],
+    ["keys that together never reach the threshold", (r) => (r.authority.thresholds = { low: 9, medium: 9, high: 9 }), /authority account .*no signer alone reaches/],
+    ["the master key's weight", (r) => (r.organisation.masterWeight = 2), /organisation account.*its master key weighs 2/],
+    ["the opened balance", (r) => (r.warrant.openedSenderBalance = "1"), /recorded opening by guardians/],
+    ["the order of the hand-offs", (r) => void r.separate!.transactions.reverse(), /holds the hand-offs/],
+    ["the account", (r) => (r.authority.account = r.organisation.account), /open_warrant of warrant.*is NOT that transaction/],
+    ["the method of a hand-off", (r) => (r.separate!.transactions[0]!.method = "approve"), /holds the hand-offs/],
+    ["another open_warrant", (r) => (r.separate!.warrant.openTx = other), /holds the hand-offs/],
+    ["another request_extension", (r) => (r.separate!.warrant.extensionTx = other), /holds the hand-offs/],
+  ];
+  for (const [name, change, why] of cases) {
+    const r = recorded();
+    change(r);
+    assert.match(failures(r).join("\n"), why, name);
+  }
+});
+
+test("joint record: each claim of a refused attempt, changed alone, fails its line", () => {
+  const EXTRA = "AAAAAAAAAGT////2AAAAAA=="; // txBadAuthExtra
+  const cases: [string, (x: JointRecord["refused"][number], r: JointRecord) => void][] = [
+    ["hash", (x) => (x.hash = "ab".repeat(32))],
+    ["contract", (_x, r) => (r.contract = r.separate!.contract)],
+    ["method", (x) => (x.method = "approve")],
+    ["account", (x, r) => (r[x.account].account = r.separate!.authority.account)],
+    ["the key that signed", (x, r) => (x.signedBy = r.organisation.signers[0]!.key)],
+    ["a stranger's signature", (x) => {
+      const tx = TransactionBuilder.fromXDR(x.envelope, TESTNET.passphrase) as Transaction;
+      tx.sign(Keypair.random());
+      x.envelope = tx.toXDR();
+    }],
+    ["a key that was enough", (_x, r) => (r.authority.thresholds.medium = 1)],
+    ["status", (x) => (x.status = "PENDING")],
+    ["code", (x) => (x.code = "txBadSeq")],
+    ["another refusal", (x) => Object.assign(x, { errorResultXdr: EXTRA, code: "txBadAuthExtra" })],
+    ["a sequence number used", (x) => (x.sequenceAfter = String(BigInt(x.sequenceAfter) + 1n))],
+  ];
+  for (const [name, change] of cases) {
+    const r = recorded();
+    const x = r.refused[0]!;
+    change(x, r);
+    assert.ok(failures(r).some((l) => l.startsWith(`${x.what}: `)), name);
+  }
+});
+
+test("joint record, live: each thing the contract says otherwise fails its line", async () => {
+  type W = NonNullable<Awaited<ReturnType<JointReader["warrant"]>>>;
+  const run = async (which: "first" | "separate", change: (w: W, r: JointRecord) => W | null) => {
+    const r = recorded();
+    const base = ledger(r);
+    const reader: JointReader = { ...base, warrant: async (c, id) => { const w = (await base.warrant(c, id))!; return (c === r.contract) === (which === "first") ? change(w, r) : w; } };
+    return (await jointLiveChecks(r, reader)).lines.filter((l) => l.verdict === "fail").map((l) => l.text);
+  };
+  const zero = new Uint8Array(32);
+  for (const [which, change, why] of [
+    ["first", () => null, /is not on the contract/],
+    ["first", (w, r) => ({ ...w, authority: r.organisation.account }), /opened by the joint authority/],
+    ["first", (w) => ({ ...w, scopeHash: zero }), /opened by the joint authority/],
+    ["first", (w) => ({ ...w, delivered: [1] }), /delivered by \[1\]/],
+    ["separate", () => null, /was opened by that account/],
+    ["separate", (w, r) => ({ ...w, authority: r.organisation.account }), /was opened by that account/],
+    ["separate", (w) => ({ ...w, scopeHash: zero }), /was opened by that account/],
+    ["separate", (w) => ({ ...w, revealedAt: null }), /its trail is NOT/],
+    ["separate", (w) => ({ ...w, delivered: [1], published: [1] }), /its trail is NOT/],
+    ["separate", (w, r) => ((r.separate!.warrant.newNoticeAt += 1), w), /its notice date is NOT/],
+    ["separate", (w, r) => ((r.separate!.warrant.newNoticeAt += 1), { ...w, noticeAt: r.separate!.warrant.newNoticeAt }), /its notice date is NOT/],
+  ] as ["first" | "separate", (w: W, r: JointRecord) => W | null, RegExp][]) {
+    assert.match((await run(which, change)).join("\n"), why);
+  }
+});
+
+test("joint record: a file that is not a recorded run of this version for the testnet is refused", () => {
+  const dir = mkdtempSync(join(tmpdir(), "warrant-joint-record-"));
+  try {
+    for (const over of [{ kind: "x" }, { version: 2 }, { network: "public" }]) {
+      const path = join(dir, "r.json");
+      writeFileSync(path, JSON.stringify({ ...recorded(), ...over }));
+      assert.throws(() => readJointRecord(path), /not a recorded run/, JSON.stringify(over));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

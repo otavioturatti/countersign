@@ -62,6 +62,6 @@ const HEX_KEY = /^[0-9a-f]{64}$/;
 /** A data key from its hex form, as the keychain and the Secret Service keep it. */
 export function keyFromHex(text: string, backend: ProtectorName): Buffer {
   const t = text.trim();
-  if (!HEX_KEY.test(t)) throw new KeystoreUnavailableError(`${backend}: the stored item is not a Warrant data key`);
+  if (!HEX_KEY.test(t)) throw new KeystoreUnavailableError(`${backend}: the stored item is not a Countersign data key`);
   return Buffer.from(t, "hex");
 }

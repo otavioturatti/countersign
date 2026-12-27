@@ -14,7 +14,7 @@ import { confirmCode, hashesIn, holdsSecret } from "../src/machines/command.js";
 import { noteProblem, setupProblem } from "../src/machines/guardian-machine.js";
 import { checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, parseRecord, readMachinesRecord, summaryMarkdown, type MachinesPort, type MachinesRecord } from "../src/machines/record.js";
 import { ADVICE, ARRIVAL_MINUTES, allArrived, arrivalMs } from "../src/machines/arrivals.js";
-import { Stop, until } from "../src/machines/wait.js";
+import { Stop, again, until } from "../src/machines/wait.js";
 
 const G = [1, 2, 3].map((n) => Keypair.fromRawEd25519Seed(Buffer.alloc(32, n)).publicKey());
 const COORDINATOR = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 9)).publicKey();
@@ -219,6 +219,85 @@ test("machines: transactions the RPC forgot are asked of the history archives, a
   assert.equal(exitCode(await checkMachines(r, port(r, { ...gone, history: async () => { throw new Error("down"); } }))), 3);
   const wrong = port(r, { ...gone, history: async (txs) => ({ bytes: 1, results: txs.map((tx) => ({ tx, status: "contradicted" as const, why: "sent by another", archives: ["a", "b"], unavailable: [] })) }) });
   assert.equal(exitCode(await checkMachines(r, wrong)), 1);
+});
+
+test("machines: each field of a record that is not in its form is refused by what is wrong with it", () => {
+  const cases: [(r: any) => void, RegExp][] = [
+    [(r) => (r.machines.version = 2), /not a record of a three-machines run/],
+    [(r) => delete r.machines, /not a record of a three-machines run/],
+    [(r) => (r.machines.run.jobs = [{ name: "<b>", url: `${r.machines.run.url.replace(/\/attempts.*/, "")}/job/1` }]), /a job is not one/],
+    [(r) => (r.machines.run.jobs = [{ name: "verify", url: `${r.machines.run.url.replace(/\/attempts.*/, "")}/job/1?x` }]), /a job is not one/],
+    [(r) => Object.assign(r.machines.run, { url: null, jobs: [{ name: "verify", url: "/job/1" }] }), /a job is not one/],
+    [(r) => (r.machines.systems = { length: 3 }), /not three machines/],
+    [(r) => (r.machines.systems[1].index = 3), /machine 2 is not guardian 2/],
+    [(r) => (r.machines.systems[1].os = 5), /machine 2 has no plain/],
+    [(r) => (r.machines.systems[1].os = ""), /machine 2 has no plain/],
+    [(r) => (r.machines.warrant = 1.5), /no warrant id/],
+    [(r) => (r.machines.warrant = 0), /no warrant id/],
+    [(r) => (r.machines.coordinator = "x"), /coordinator or the authority/],
+    [(r) => (r.machines.authority = "x"), /coordinator or the authority/],
+    [(r) => (r.machines.transactions = "x"), /no transactions/],
+    [(r) => (r.machines.transactions = []), /no transactions/],
+    ...([["ledger", 1.5], ["source", "x"], ["fn", "a<b>"], ["who", "a<b>"], ["envelope", "a b"]] as const).map(([k, v]): [(r: any) => void, RegExp] => [(r) => (r.machines.transactions[0][k] = v), /not in the form the run writes/]),
+  ];
+  for (const [change, why] of cases) {
+    const r = record();
+    change(r);
+    assert.throws(() => parseRecord(r, "x"), why, String(change));
+  }
+  assert.throws(() => parseRecord({ deployed: false, network: "testnet", contract: null, note: "x", machines: record().machines }, "x"), /x: /);
+});
+
+test("machines: two guardians, no more and no fewer, prove possession and decide, and the opening is the wallet's", () => {
+  const fails = (change: (r: MachinesRecord) => unknown) => {
+    const r = record();
+    change(r);
+    return machinesRecordChecks(r).filter((l) => l.verdict === "fail").map((l) => l.text).join("\n");
+  };
+  const add = (r: MachinesRecord, i: number, ...fns: string[]) => fns.forEach((fn) => r.machines.transactions.push({ ...r.machines.transactions[0]!, who: `guardian ${i}`, source: G[i - 1]!, fn }));
+  const drop = (r: MachinesRecord, who: string, ...fns: string[]) => (r.machines.transactions = r.machines.transactions.filter((t) => t.who !== who || !fns.includes(t.fn)));
+  const POP = /does not show two guardians proving possession/;
+  assert.doesNotMatch(fails(() => undefined), POP);
+  assert.match(fails((r) => add(r, 2, "pop_commit", "pop_respond")), POP);
+  assert.match(fails((r) => drop(r, "guardian 3", "pop_respond")), POP);
+  assert.match(fails((r) => add(r, 1, "approve", "deliver")), /not two guardians that did both/);
+  assert.match(fails((r) => (r.machines.opened.senderBalance = "1")), /not what the sender's wallet says/);
+});
+
+test("machines: a transaction the RPC shows as another call is refused; four addresses are not three", async () => {
+  const r = record();
+  const p = port(r, { tx: async (h) => ({ ...(await port(r).tx(h))!, fn: "reject" }) });
+  assert.equal((await failsOf(r, p)).filter((t) => /is reject on/.test(t)).length, r.machines.transactions.length);
+  assert.throws(() => parseExpected([...G, G[0]].join(",")), /three/);
+});
+
+test("machines: a step is tried again after a failure, never after a refusal, and not for ever", async () => {
+  const run = async (fail: (n: number) => Error | null, attempts = 3) => {
+    let n = 0;
+    try {
+      return { value: await again("the step", async () => { const e = fail((n += 1)); if (e) throw e; return "done"; }, () => {}, attempts, 0), n };
+    } catch (err) {
+      return { err: err as Error, n };
+    }
+  };
+  const refused = await run(() => new Stop("not ours"));
+  assert.deepEqual([refused.n, refused.err instanceof Stop], [1, true]);
+  const down = await run(() => new Error("HTTP 503"), 1);
+  assert.equal(down.n, 1);
+  assert.match(down.err!.message, /the step: HTTP 503 \(after 1 attempts\)/);
+  assert.equal((await run((n) => (n === 1 ? new Error("HTTP 503") : null))).value, "done");
+});
+
+test("machines: a machine that arrived is not asked for again, and a refusal while looking stops the wait at once", async () => {
+  let t = 0;
+  const o = { timeoutMs: 600_000, startedAt: 0, everyMs: 5000, say: () => {}, now: () => t, sleep: async (ms: number) => void (t += ms) };
+  const asked: string[] = [];
+  await allArrived(["guardian 1", "guardian 2"], async (r) => (asked.push(r), r === "guardian 1" || t >= 10_000 ? r : null), o);
+  assert.equal(asked.filter((r) => r === "guardian 1").length, 1);
+  t = 0;
+  await assert.rejects(allArrived(["guardian 1"], async () => { throw new Stop("announced for another run"); }, o), /announced for another run/);
+  assert.equal(t, 0);
+  assert.throws(() => decodeBlob(Buffer.alloc(36), []), /no usable length/);
 });
 
 test("machines: a record that is not one is refused", () => {

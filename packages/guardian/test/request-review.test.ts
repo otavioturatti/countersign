@@ -19,7 +19,7 @@ import { pointFromBytes, pointToBytes, renderStatement, toHex, type RequestRead 
 import { MemoryTransfers, MemoryWarrant, syntheticTransfer } from "../../chain/testing/memory.js";
 import { createAuthority, openWarrant, recordOpened, registerAuthority, type OpenedWarrant } from "../../cli/src/authority-core.js";
 import { dateUtc, openRequest, prepareRequest, preparedFromJson, preparedToJson, type PreparedRequest } from "../../cli/src/request.js";
-import { approvalCode, decideApproval } from "../src/decide.js";
+import { approvalCode, decideApproval, reviewFooter } from "../src/decide.js";
 import { approveAndDeliver, dkgStep, guardianContext, reviewWarrant, type GuardianContext } from "../src/guardian.js";
 import { initIdentity } from "../src/identity.js";
 import { printReview } from "../src/screens.js";
@@ -198,6 +198,146 @@ test("request, guardian: a verdict that changes after the screen changes its cod
   assert.notEqual(approvalCode(ctx, await reviewWarrant(down, 1)), seen);
   const said: string[] = [];
   assert.equal((await decideApproval(ctx, 1, "en", { tty: false, ask: async () => false, say: (l = "") => said.push(l) })).act, false);
+});
+
+/** The history archives' answer, as readAccountHistory gives it: transactions, no event index. */
+const archives = (s: Awaited<ReturnType<typeof setup>>, change: (r: RequestRead) => RequestRead = (r) => r) => {
+  const asked: { firstLedger: number; lastLedger: number }[] = [];
+  const accountHistory = async (q: AccountQuery & { firstLedger: number; lastLedger: number }) => {
+    asked.push({ firstLedger: q.firstLedger, lastLedger: q.lastLedger });
+    const list = (await s.readOf(ALICE, 100, 200)).map((t) => ({ ...t, eventIndex: 0 }));
+    return { read: change({ source: "history", firstLedger: q.firstLedger, lastLedger: q.lastLedger, startKnown: true, endKnown: true, transfers: list, bySpender: [], undecided: [] }), archives: ["SDF 1", "SDF 2"], bytes: 1 };
+  };
+  return { asked, accountHistory };
+};
+
+test("request, guardian: with --history a period the RPC no longer covers is read from the history archives, and the screen says whom that trusts", async () => {
+  const s = await setup();
+  await s.open(prepareRequest(s.query, await s.network(s.query)));
+  // The RPC forgot the first ledgers, and the transfers themselves.
+  const forgot = async (q: AccountQuery): Promise<RequestRead> => ({ ...(await s.network(q)), firstLedger: 150, startKnown: false, transfers: [] });
+  const old = { ...s.ctxs[0]!, accountTransfers: forgot };
+  const without = await reviewWarrant(old, 1);
+  assert.equal(without.request?.verdict, "cannot-tell");
+  assert.match(screen(without), /--history/, "the note names the option");
+  const { asked, accountHistory } = archives(s);
+  const ctx = { ...old, accountHistory };
+  const rv = await reviewWarrant(ctx, 1);
+  assert.deepEqual(asked, [{ firstLedger: 100, lastLedger: 199 }]);
+  assert.equal(rv.request?.verdict, "complete", JSON.stringify(rv.checks.filter((c) => !c.ok)));
+  assert.match(screen(rv), /history archives[\s\S]*trusts/);
+  assert.match(screen(rv, "pt"), /arquivos de histórico[\s\S]*confia/);
+  // The code belongs to the screen with the option, and its line says so.
+  assert.notEqual(approvalCode(ctx, rv), approvalCode(old, without));
+  assert.match(reviewFooter(ctx, rv, "en").join("\n"), /approve 1 --history --confirm [0-9a-f]{8}/);
+  assert.doesNotMatch(reviewFooter(old, without, "en").join("\n"), /--history/);
+});
+
+test("request, guardian: the archives refuse a transfer left out, are not asked while the RPC covers the period, and their failure is no answer", async () => {
+  const s = await setup();
+  const all = await s.readOf(ALICE, 100, 200);
+  await s.open(await s.claimed(() => all.slice(1)));
+  const forgot = async (q: AccountQuery): Promise<RequestRead> => ({ ...(await s.network(q)), firstLedger: 150, startKnown: false, transfers: [] });
+  const wrong = await reviewWarrant({ ...s.ctxs[0]!, accountTransfers: forgot, accountHistory: archives(s).accountHistory }, 1);
+  assert.equal(wrong.allOk, false);
+  assert.match(failures(wrong), /leaves out 1 transfer/);
+  const h = archives(s);
+  await reviewWarrant({ ...s.ctxs[0]!, accountHistory: h.accountHistory }, 1);
+  assert.deepEqual(h.asked, []);
+  const honest = await setup();
+  await honest.open(prepareRequest(honest.query, await honest.network(honest.query)));
+  const down = await reviewWarrant({ ...honest.ctxs[0]!, accountTransfers: forgot, accountHistory: async () => Promise.reject(new Error("the archives disagree")) }, 1);
+  assert.equal(down.request?.verdict, "cannot-tell");
+  assert.match(screen(down), /CANNOT TELL[\s\S]*the archives disagree/);
+  const part = await reviewWarrant({ ...honest.ctxs[0]!, accountTransfers: forgot, accountHistory: archives(honest, (r) => ({ ...r, startKnown: false })).accountHistory }, 1);
+  assert.equal(part.request?.verdict, "cannot-tell", "a range that is not the whole period is not complete");
+});
+
+test("request, guardian: another authority's warrant with a part's scope hash is not that part", async () => {
+  const s = await setup();
+  const p = prepareRequest(s.query, await s.network(s.query));
+  await assert.rejects(openRequest(s.chain, s.auth, p, { legalText: LEGAL, noticeIn: 240, expiresIn: 200 }, (w) => {
+    s.file(w);
+    throw new Error("stop");
+  }));
+  // The scope hash is public once it is on chain: anyone registered can open a warrant that carries it.
+  const other = createAuthority(fresh(), "Someone else");
+  await registerAuthority(s.chain, other);
+  const theirs = await openWarrant(s.chain, other, { items: p.parts[1]!.items, scopeSalt: p.parts[1]!.salt, legalText: `${LEGAL}\n\n${renderStatement(p.statement)}`, noticeIn: 240, expiresIn: 200 });
+  const again = parseInstance(recordOpened(s.instance.file, other, theirs), "memory") as DeployedInstance;
+  Object.assign(s.instance, { labels: again.labels, sealedDocuments: again.sealedDocuments, file: again.file });
+  const rv = await reviewWarrant(s.ctxs[0]!, 1);
+  assert.deepEqual(rv.request?.warrants, [1, null]);
+  assert.equal(rv.request?.verdict, "cannot-tell");
+});
+
+test("request, guardian: a sibling part whose own order does not carry the same statement is refused by name", async () => {
+  const s = await setup();
+  const p = prepareRequest(s.query, await s.network(s.query));
+  await assert.rejects(openRequest(s.chain, s.auth, p, { legalText: LEGAL, noticeIn: 240, expiresIn: 200 }, (w) => {
+    s.file(w);
+    throw new Error("stop");
+  }));
+  s.file(await openWarrant(s.chain, s.auth, { items: p.parts[1]!.items, scopeSalt: p.parts[1]!.salt, legalText: LEGAL, noticeIn: 240, expiresIn: 200 }));
+  const rv = await reviewWarrant(s.ctxs[0]!, 1);
+  assert.equal(rv.allOk, false);
+  assert.equal(rv.request?.verdict, "wrong");
+  assert.match(failures(rv), /warrant 2 is part 2 of this statement, but its own order does not carry the same statement/);
+});
+
+test("request, guardian: a statement about another instance of the same token is refused", async () => {
+  const s = await setup();
+  const p = prepareRequest(s.query, await s.network(s.query));
+  const theirs = renderStatement({ ...p.statement, contract: TOKEN });
+  const w = await openWarrant(s.chain, s.auth, { items: p.parts[0]!.items, scopeSalt: p.parts[0]!.salt, legalText: `${LEGAL}\n\n${theirs}`, noticeIn: 240, expiresIn: 200 });
+  s.file(w);
+  assert.match(failures(await reviewWarrant(s.ctxs[0]!, w.id)), /another instance/);
+});
+
+test("request, guardian: the authority's other warrants are not parts, and a part opened twice is the one under review, or the first that opens", async () => {
+  const s = await setup();
+  const p = prepareRequest(s.query, await s.network(s.query));
+  await s.open(p);
+  const again = async (k: number) => s.file(await openWarrant(s.chain, s.auth, { items: p.parts[k]!.items, scopeSalt: p.parts[k]!.salt, legalText: `${LEGAL}\n\n${renderStatement(p.statement)}`, noticeIn: 240, expiresIn: 200 }));
+  s.file(await openWarrant(s.chain, s.auth, { items: p.parts[1]!.items, legalText: LEGAL, noticeIn: 240, expiresIn: 200 }));
+  await again(0);
+  await again(1);
+  const rv = await reviewWarrant(s.ctxs[0]!, 1);
+  assert.equal(failures(rv), "");
+  assert.deepEqual([rv.request?.verdict, rv.request?.warrants], ["complete", [1, 2]]);
+  assert.deepEqual((await reviewWarrant(s.ctxs[0]!, 4)).request?.warrants, [4, 2]);
+  // A warrant the network no longer has is no part either.
+  const real = s.chain.warrant.bind(s.chain);
+  s.chain.warrant = async (id) => (id === 3 ? null : real(id));
+  assert.equal((await reviewWarrant(s.ctxs[0]!, 1)).request?.verdict, "complete");
+});
+
+test("request, guardian: a statement whose count or whose ledgers are not the request's own is refused", async () => {
+  for (const [change, why] of [[{ transfers: 10 }, /says 10 transfers and its parts name 9/], [{ firstLedger: 101 }, /whole period is ledgers 101 to 199, and it is ledgers 100 to 199/]] as const) {
+    const s = await setup();
+    const p = prepareRequest(s.query, await s.network(s.query));
+    Object.assign(p.statement, change);
+    await s.open(p);
+    const rv = await reviewWarrant(s.ctxs[0]!, 1);
+    assert.match(failures(rv), why);
+    assert.equal(rv.allOk, false);
+  }
+});
+
+test("request, guardian: what keeps a request from being called complete is named: a spender's transfers, a call not judged, a transfer not placed", async () => {
+  const s = await setup();
+  await s.open(prepareRequest(s.query, await s.network(s.query)));
+  const cases: [(r: RequestRead) => RequestRead, RegExp][] = [
+    [(r) => ({ ...r, bySpender: ["ab".repeat(32)] }), /1 transfer\(s\) made through a spender/],
+    [(r) => ({ ...r, undecided: ["ab".repeat(32)] }), /1 transaction\(s\) could not be judged/],
+    [(r) => ({ ...r, startKnown: false, firstLedger: 111, transfers: r.transfers.slice(1) }), /1 transfer\(s\) it names could not be placed in the period/],
+  ];
+  for (const [change, why] of cases) {
+    const rv = await reviewWarrant({ ...s.ctxs[0]!, accountTransfers: async (q) => change(await s.network(q)) }, 1);
+    assert.equal(rv.request?.verdict, "cannot-tell");
+    assert.match(screen(rv), why);
+  }
+  assert.doesNotMatch(screen(await reviewWarrant({ ...s.ctxs[0]!, accountTransfers: async (q) => cases[0]![0](await s.network(q)) }, 1)), /could not be (placed|judged)/, "only the reason that holds is named");
 });
 
 for (const [name, part, change, why] of [
