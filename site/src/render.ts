@@ -42,26 +42,26 @@ export type LiveState =
 // ---------------------------------------------------------------- small pieces
 
 /** A transaction link; `context` says what the transaction did, for screen readers. */
-const tx = (hash: string | null | undefined, label?: string, context?: string): Child => {
+export const tx = (hash: string | null | undefined, label?: string, context?: string): Child => {
   if (!hash) return null;
   const text = label ?? `tx ${hash.slice(0, 8)}`;
   return h("a", { class: "tx", href: explorerTx(hash), rel: "noopener", target: "_blank", "aria-label": context ? `${text}, transaction: ${context}` : `${text}, transaction ${hash.slice(0, 8)}` }, text);
 };
 
-const account = (address: string, label?: string | null): Child =>
+export const account = (address: string, label?: string | null): Child =>
   h("a", { class: "addr", href: explorerAccount(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
 
 const contractLink = (id: string): Child => h("a", { class: "addr", href: explorerContract(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
 
 const hash = (value: string | null, title: string): Child => (value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read"));
 
-const when = (t: number | null): Child => (t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1000).toISOString() }, utc(t)));
+export const when = (t: number | null): Child => (t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1000).toISOString() }, utc(t)));
 
 /**
  * One spelling for the fictional requester of the demonstrations: two runs wrote its label two ways. The reference
  * instance's authority is shown exactly as it declared its name (its hash is on chain).
  */
-const requester = (label: string | null, role: Entry["role"]): string | null =>
+export const requester = (label: string | null, role: Entry["role"]): string | null =>
   label === null ? null : role === "reference" ? label : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
 
 const andList = (xs: (number | string)[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
@@ -85,7 +85,7 @@ export const VIOLATION_WORDS: Record<string, string> = {
   OutOfScope: "delivered outside the warrant",
   BadProof: "sent an invalid proof",
 };
-const violationWords = (kind: string): string => VIOLATION_WORDS[kind] ?? kind;
+export const violationWords = (kind: string): string => VIOLATION_WORDS[kind] ?? kind;
 
 /** An outcome in words, in the colour of what it says: green published and checked, amber late or a warning, red wrong, ink the rest. */
 function stamp(text: string, tone: Tone, title?: string): HTMLElement {

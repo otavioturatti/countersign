@@ -65,6 +65,9 @@ export class FakeElement extends FakeNode {
     return this.attrs.get(k) ?? null;
   }
 
+  /** What an input holds. */
+  value = "";
+
   private readonly listeners: [string, (ev: unknown) => void][] = [];
 
   addEventListener(type: string, f: (ev: unknown) => void): void {
@@ -75,6 +78,11 @@ export class FakeElement extends FakeNode {
   click(): void {
     if (this.attrs.has("disabled")) throw new Error(`the button "${this.textContent}" is disabled`);
     for (const [type, f] of this.listeners) if (type === "click") f({});
+  }
+
+  /** Any other event, a form's submit for one. */
+  dispatch(type: string, ev: unknown = {}): void {
+    for (const [t, f] of this.listeners) if (t === type) f(ev);
   }
 
   get id(): string {

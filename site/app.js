@@ -3141,40 +3141,108 @@
   var revealedScopeJson = (s2) => ({ items: s2.items.map(scopeItemJson), salt: hex(s2.salt), revealedAt: s2.revealedAt });
   var violationJson = (v) => ({ guardian: v.guardian, kind: v.kind, event: eventRefJson(v.event), slot: v.slot, recordedAt: v.recordedAt });
 
-  // site/src/merge.ts
-  function withEvents(r, events, eventsFrom) {
-    if (r.snapshot) return { ...r, eventsFrom, snapshot: { ...r.snapshot, events } };
-    return { ...r, eventsFrom, events };
+  // packages/tools/src/holder.ts
+  function seats(s2, w) {
+    const generation = s2.generations?.find((g) => g.generation === (w.warrant.generation ?? 1));
+    const list2 = s2.generations ? generation?.guardians ?? [] : s2.guardians;
+    const labels = /* @__PURE__ */ new Map();
+    for (const g of [...s2.guardians, ...list2]) if (g.label) labels.set(g.address, g.label);
+    return (index) => {
+      const g = list2.find((x) => x.index === index);
+      return { index, address: g?.address ?? null, label: g ? labels.get(g.address) ?? null : null };
+    };
   }
-  function mergeRecord(prev, fresh) {
-    if (!prev) return { record: fresh, conflicts: [] };
-    const cmp = compareRecords(prev, fresh);
-    const conflicts = [...cmp.differences];
-    const older = eventsOf(prev).filter((e) => e.ledger < fresh.eventsFrom);
-    const events = [...older, ...eventsOf(fresh)];
-    const eventsFrom = older.length > 0 || prev.eventsFrom < fresh.eventsFrom ? Math.min(prev.eventsFrom, fresh.eventsFrom) : fresh.eventsFrom;
-    if (fresh.format === "unreadable" && prev.format !== "unreadable") {
-      const kept = {
-        ...prev,
-        readAt: fresh.readAt,
-        liveUntilLedger: null,
-        stateFrom: prev.stateFrom ?? prev.readAt.iso,
-        gaps: [.../* @__PURE__ */ new Set([...prev.gaps.filter((g) => !g.startsWith("the instance entry")), `the instance entry is no longer live on the ledger; its state is the one read on ${prev.stateFrom ?? prev.readAt.iso}`])]
-      };
-      return { record: withEvents(kept, events, eventsFrom), conflicts };
-    }
-    let record = withEvents(fresh, events, eventsFrom);
-    if (record.snapshot && prev.snapshot && prev.snapshot.token === record.snapshot.token) {
-      const have = new Set(record.snapshot.transfers.map((t) => eventKey(t.event)));
-      const keep = prev.snapshot.transfers.filter((t) => !have.has(eventKey(t.event)));
-      if (keep.length > 0) {
-        const transfers = [...record.snapshot.transfers, ...keep];
-        const kept = new Set(keep.map((t) => eventKey(t.event)));
-        const gaps = record.snapshot.gaps.filter((g) => ![...kept].some((k) => g.includes(k)));
-        record = { ...record, snapshot: { ...record.snapshot, transfers, gaps } };
+  function sealedWhy(s2, w) {
+    if (w.status.state === "Rejected") return "refused";
+    if (w.status.state === "Expired") return "expired";
+    return s2.ledgerTime < w.warrant.noticeAt ? "before-notice" : "after-notice";
+  }
+  function holderLookup(s2, account2) {
+    const a = { account: account2, contract: s2.contract, token: s2.token, ledger: s2.ledger, ledgerTime: s2.ledgerTime, takenAt: s2.takenAt, warrants: s2.warrants.length, revealed: 0, named: [], sealed: [], unread: [], notNamed: [] };
+    const transfers = new Map(s2.transfers.map((t) => [eventKey(t.event), t]));
+    const authorityLabel = (address) => s2.authorities.find((x) => x.address === address)?.label ?? s2.labels?.[address] ?? null;
+    for (const w of s2.warrants) {
+      if (!w.scope) {
+        a.sealed.push({ id: w.id, state: w.status.state, why: sealedWhy(s2, w), authority: w.warrant.authority, openedAt: w.warrant.openedAt, noticeAt: w.warrant.noticeAt, delivered: [...w.warrant.delivered] });
+        continue;
       }
+      a.revealed += 1;
+      const mine = [];
+      const missing = [];
+      for (const item of w.scope.items) {
+        const t = transfers.get(eventKey(item.event));
+        if (!t) {
+          missing.push(eventKey(item.event));
+          continue;
+        }
+        const { from, to } = t.transfer;
+        if (from !== account2 && to !== account2) continue;
+        const role = from === account2 && to === account2 ? "sender and receiver" : from === account2 ? "sender" : "receiver";
+        mine.push({ txHash: item.event.txHash, eventIndex: item.event.eventIndex, ledger: t.ledger, role, from, to, counterpartLabel: s2.labels?.[from === account2 ? to : from] ?? null, rEMatches: t.transfer.rE === item.rE });
+      }
+      if (mine.length === 0) {
+        if (missing.length > 0) a.unread.push({ id: w.id, state: w.status.state, items: w.scope.items.length, missing });
+        else a.notNamed.push(w.id);
+        continue;
+      }
+      const seat = seats(s2, w);
+      a.named.push({
+        id: w.id,
+        state: w.status.state,
+        authority: w.warrant.authority,
+        authorityLabel: authorityLabel(w.warrant.authority),
+        openedAt: w.warrant.openedAt,
+        noticeAt: w.warrant.noticeAt,
+        originalNoticeAt: w.warrant.originalNoticeAt,
+        revealedAt: w.scope.revealedAt,
+        scopeItems: w.scope.items.length,
+        unreadItems: missing.length,
+        transfers: mine,
+        approvals: w.warrant.approvals.map(seat),
+        rejections: w.warrant.rejections.map(seat),
+        delivered: w.warrant.delivered.map(seat),
+        published: w.warrant.published.map(seat),
+        lateFlaggedAt: w.warrant.lateFlaggedAt,
+        late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
+        violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt }))
+      });
     }
-    return { record, conflicts };
+    return a;
+  }
+  var utc = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  var shortAccount = (a) => a.length > 16 ? `${a.slice(0, 8)}...${a.slice(-6)}` : a;
+  var and = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var plural = (n2, one, many) => n2 === 1 ? one : many;
+  var seatText = (g) => `${g.index}${g.label ? ` (${g.label})` : g.address ? ` (${shortAccount(g.address)})` : ""}`;
+  var guardiansText = (gs) => gs.length === 0 ? "no guardian" : `${plural(gs.length, "guardian", "guardians")} ${and(gs.map(seatText))}`;
+  var CANNOT = (n2, tense) => `this lookup cannot tell whether ${plural(n2, "it", "they")} ${tense === "named" ? "named" : plural(n2, "names", "name")} this account`;
+  function sealedSentences(sealed) {
+    const count2 = (why) => sealed.filter((x) => x.why === why).length;
+    const out = [];
+    const before = count2("before-notice");
+    if (before) out.push(`${before} ${plural(before, "warrant is still sealed until its notice date", "warrants are still sealed until their notice date")}; ${CANNOT(before, "name")}`);
+    const after = count2("after-notice");
+    if (after) out.push(`${after} ${plural(after, "warrant is past its notice date and its scope has not been revealed", "warrants are past their notice date and their scopes have not been revealed")}; ${CANNOT(after, "name")}`);
+    const refused = count2("refused");
+    if (refused) out.push(`${refused} ${plural(refused, "warrant was refused and its scope was not revealed", "warrants were refused and their scopes were not revealed")}; ${CANNOT(refused, "named")}`);
+    const expired = count2("expired");
+    if (expired) out.push(`${expired} ${plural(expired, "warrant expired without approval and its scope was not revealed", "warrants expired without approval and their scopes were not revealed")}; ${CANNOT(expired, "named")}`);
+    return out;
+  }
+  function transferSentence(t) {
+    const other = (address) => `${address}${t.counterpartLabel ? ` (${t.counterpartLabel})` : ""}`;
+    if (t.role === "sender and receiver") return "this account is the sender and the receiver";
+    return t.role === "sender" ? `this account is the sender; the receiver is ${other(t.to)}` : `this account is the receiver; the sender is ${other(t.from)}`;
+  }
+  var R_E_CAUTION = "the R_e in the scope is not this transfer's: npm run verify reports it";
+  function lateText(w) {
+    if (!w.late) return "no LATE recorded";
+    return w.lateFlaggedAt !== null ? `LATE recorded on ${utc(w.lateFlaggedAt)}: nothing was published by the notice date plus its grace` : "LATE: nothing was published by the notice date plus its grace";
+  }
+  function deliveredText(w) {
+    if (w.delivered.length === 0) return "no guardian: nothing can be opened";
+    const enough = w.delivered.length >= 2 ? "two deliveries are enough for the authority to open the amount of each transfer the warrant names" : "one delivery alone opens nothing";
+    return `${guardiansText(w.delivered)}; ${enough}; published by ${guardiansText(w.published)}`;
   }
 
   // packages/chain/src/network.ts
@@ -3792,9 +3860,9 @@
   var enumName = (v) => Array.isArray(v) && typeof v[0] === "string" ? v[0] : typeof v === "string" ? v : null;
   var topicId = (e) => n(e.topics[0]);
   var shortHash = (h2) => h2.length > 16 ? `${h2.slice(0, 8)}...${h2.slice(-6)}` : h2;
-  var utc = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
-  var and = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var guardians = (xs) => xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${and(xs)}`;
+  var utc2 = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  var and2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var guardians = (xs) => xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${and2(xs)}`;
   var VIOLATION_TEXT = {
     WrongPoint: "an item labelled as a transfer of the scope but computed on another transfer's point: a partial of a transfer the warrant does not name",
     OutOfScope: "an item for a transfer outside the warrant's scope",
@@ -3846,7 +3914,7 @@
       case "authority_active":
         return { text: `${names.authority(String(e.topics[0]))} is active: endorsed by ${guardians(list(d2.approvers))}`, tone: "neutral" };
       case "warrant_opened":
-        return { text: `${typeof d2.authority === "string" ? names.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc(n(d2.notice_at)) : "?"}`, tone: "neutral" };
+        return { text: `${typeof d2.authority === "string" ? names.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc2(n(d2.notice_at)) : "?"}`, tone: "neutral" };
       case "warrant_vote":
         return d2.approve === false ? { text: `Guardian ${g ?? "?"} votes to reject`, tone: "neutral" } : { text: `Guardian ${g ?? "?"} votes to approve`, tone: "neutral" };
       case "warrant_approved":
@@ -3872,11 +3940,11 @@
       case "delivery_committed":
         return { text: `Guardian ${g ?? "?"} delivers its encrypted partial and commits to it (commitment ${typeof d2.bundle_hash === "string" ? shortHash(d2.bundle_hash) : "?"})`, tone: "neutral" };
       case "extension_requested":
-        return { text: `The authority asks to move the notice date to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"} under a new order (its hash is on chain)`, tone: "neutral" };
+        return { text: `The authority asks to move the notice date to ${n(d2.new_notice_at) !== null ? utc2(n(d2.new_notice_at)) : "?"} under a new order (its hash is on chain)`, tone: "neutral" };
       case "extension_vote":
         return { text: `Guardian ${g ?? "?"} votes to move the notice date`, tone: "neutral" };
       case "notice_extended":
-        return { text: `Notice date moved from ${n(d2.previous_notice_at) !== null ? utc(n(d2.previous_notice_at)) : "?"} to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"}, approved by ${guardians(list(d2.approvers))}`, tone: "neutral" };
+        return { text: `Notice date moved from ${n(d2.previous_notice_at) !== null ? utc2(n(d2.previous_notice_at)) : "?"} to ${n(d2.new_notice_at) !== null ? utc2(n(d2.new_notice_at)) : "?"}, approved by ${guardians(list(d2.approvers))}`, tone: "neutral" };
       case "warrant_late": {
         const un = list(d2.unpublished);
         const nd = list(d2.undelivered);
@@ -4195,12 +4263,12 @@
     const lastWrites = (reshareFields.generations?.length ?? 0) > 1 ? await reader.lastWrites?.(config.registry, config.auditorId) : void 0;
     const { events, gaps: eventGaps } = await reader.events(info2.deployedLedger);
     gaps.push(...eventGaps);
-    const count = await chain.warrantCount();
+    const count2 = await chain.warrantCount();
     const warrants = [];
     const authorityAddrs = new Set(events.filter((e) => e.name === "authority_proposed").map((e) => String(e.topics[0])));
     const wantTransfers = /* @__PURE__ */ new Map();
     for (const t of opts.transfers ?? []) wantTransfers.set(eventKey(t.event), t);
-    for (let id = 1; id <= count; id += 1) {
+    for (let id = 1; id <= count2; id += 1) {
       const w = await chain.warrant(id);
       authorityAddrs.add(w.authority);
       const status = await chain.status(id);
@@ -4335,349 +4403,896 @@
     return { generations, reshares, ...Object.keys(departed).length > 0 ? { departed } : {} };
   }
 
-  // packages/chain/src/errors.ts
-  var ERROR_NAMES = {
-    1: "NotGuardian",
-    2: "AlreadyPosted",
-    3: "DkgIncomplete",
-    4: "InvalidPoint",
-    5: "KeyNotSet",
-    6: "UnknownWarrant",
-    7: "AlreadyVoted",
-    8: "NotApproved",
-    9: "NotApprover",
-    10: "AlreadyDelivered",
-    11: "BadProof",
-    12: "KeyAlreadySet",
-    13: "BadGuardians",
-    14: "WrongEpoch",
-    15: "DkgClosed",
-    16: "NotPosted",
-    17: "AlreadyConfirmed",
-    18: "BadShares",
-    19: "UnknownAuthority",
-    20: "AuthorityExists",
-    21: "AuthorityNotApproved",
-    22: "Suspended",
-    23: "BadTimes",
-    24: "Expired",
-    25: "AlreadyDecided",
-    26: "NoticeNotReached",
-    27: "ExtensionNotAllowed",
-    28: "AlreadyRevealed",
-    29: "ScopeMismatch",
-    30: "TooManyItems",
-    31: "ScopeNotRevealed",
-    32: "NoDelivery",
-    33: "AlreadyPublished",
-    34: "BundleMismatch",
-    35: "NoPublicTrail",
-    36: "EnvelopeTooLarge",
-    37: "NotLate",
-    38: "BadProfile",
-    39: "AuthorityActive",
-    40: "AlreadyFlagged",
-    41: "ExtensionNotRequested",
-    42: "NoSuchItem",
-    43: "AlreadyChallenged",
-    44: "BadTtl",
-    45: "AlreadyComplained",
-    46: "NoComplaint",
-    47: "AnswerWindowOpen",
-    48: "ComplaintOpen",
-    49: "WrongMode",
-    50: "PopNotOpen",
-    51: "NotSigner",
-    52: "NonceReused",
-    53: "Blamed",
-    54: "PopSessionActive",
-    55: "NoPopProof",
-    56: "DkgActive",
-    57: "Disqualified",
-    58: "BadX25519",
-    63: "UnknownGeneration",
-    64: "ReshareActive",
-    65: "WarrantsPending",
-    66: "UnknownReshare",
-    67: "ReshareClosed",
-    68: "BadDealing",
-    69: "BadDealerSet",
-    70: "NotNewGuardian",
-    71: "ReshareWindowOpen",
-    72: "KeyMismatch",
-    73: "ReshareNotApproved",
-    74: "EarlierGeneration",
-    75: "ReshareCooldown",
-    76: "CardsMismatch"
-  };
-
-  // site/src/shim/stellar-sdk.ts
-  var unavailable2 = (what) => () => {
-    throw new Error(`${what} is not part of the transparency page`);
-  };
-  var Address = new Proxy(unavailable2("Address"), { get: () => unavailable2("Address") });
-  var nativeToScVal = unavailable2("nativeToScVal");
-  var scValToNative = unavailable2("scValToNative");
-  var xdr = new Proxy({}, { get: () => new Proxy(unavailable2("xdr"), { get: () => unavailable2("xdr") }) });
-
-  // packages/chain/src/scval.ts
-  var QUICKNET = {
-    chainHash: new Uint8Array(HexBuffer.from("52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971", "hex")),
-    genesis: 1692803367,
-    period: 3
-  };
-  var bytes = (v) => {
-    if (v instanceof Uint8Array) return new Uint8Array(v);
-    throw new Error(`expected bytes, got ${typeof v}`);
-  };
-  var num = (v) => {
-    if (typeof v === "number") return v;
-    if (typeof v === "bigint") return Number(v);
-    throw new Error(`expected a number, got ${typeof v}`);
-  };
-  var opt = (v, f) => v === null || v === void 0 ? null : f(v);
-  var nums = (v) => v.map(num);
-  var enumName2 = (v) => {
-    if (Array.isArray(v) && typeof v[0] === "string") return v[0];
-    if (typeof v === "string") return v;
-    throw new Error(`expected an enum, got ${JSON.stringify(v)}`);
-  };
-  var obj = (v) => {
-    if (v === null || typeof v !== "object") throw new Error("expected a struct");
-    return v;
-  };
-  var toEventRef = (v) => {
-    const o = obj(v);
-    return { txHash: bytes(o.tx_hash), eventIndex: num(o.event_index) };
-  };
-  var toScopeItem = (v) => {
-    const o = obj(v);
-    return { event: toEventRef(o.event), rE: bytes(o.r_e) };
-  };
-  var toDeliveryItem = (v) => {
-    const o = obj(v);
-    return { event: toEventRef(o.event), rE: bytes(o.r_e), u: bytes(o.u), v: bytes(o.v), proof: bytes(o.proof) };
-  };
-  var generationOf = (o) => o.generation === void 0 ? 1 : num(o.generation);
-  function toGuardians(v) {
-    return v.map((g, i) => {
-      const o = obj(g);
-      return { index: i + 1, address: String(o.address), x25519: bytes(o.x25519), suspended: Boolean(o.suspended), suspendedIn: opt(o.suspended_in, num) };
-    });
-  }
-  function toConfig(v) {
-    const o = obj(v);
-    const p = obj(o.profile);
-    const t = obj(o.ttl);
-    return {
-      registry: String(o.registry),
-      auditorId: num(o.auditor_id),
-      profile: {
-        name: String(p.name),
-        minNotice: num(p.min_notice),
-        maxNotice: num(p.max_notice),
-        maxExtension: num(p.max_extension),
-        grace: num(p.grace),
-        sunset: "Forbidden",
-        publicTrail: Boolean(p.public_trail)
+  // site/src/runs.ts
+  var REPO_URL = "https://github.com/otavioturatti/warrant";
+  var doc2 = (path, anchor = "") => `${REPO_URL}/blob/main/${path}${anchor ? `#${anchor}` : ""}`;
+  var ONE_COMPUTER = "Three guardian accounts on one computer";
+  var RUNS = [
+    {
+      contract: "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
+      token: "CAOPNE72G5FWYVXKYCDZSMLBNDOYOWNA5TOWIJQ2DBIB27LWUOSUH7M4",
+      name: "Full demo, Dec 20",
+      title: "The recorded npm run demo -- --full, on the current build warrant-dec20",
+      summary: "One warrant for one real confidential transfer, with the text of each court order sealed to the guardians until its notice date. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE while the scope is still sealed; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
+      date: "2026-12-20",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 17", href: doc2("docs/EVIDENCE.md", "17-dec-20-the-current-build-warrant-dec20") },
+        { label: "fixtures/demo", href: doc2("fixtures/demo/README.md") }
+      ],
+      labels: { GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2: "Example Court (testnet fiction)" },
+      transferLabels: {
+        "07470316cf2d37303432795068f1bd716d9cf1d6b60247e6e4670dc02ed36beb#0": "transfer 1 (Alice to Bob, 25 XLM)",
+        "4bc7474d35a3e4e6ecaab13afa776699c6106d46b3e411bf09460677dd563f3c#0": "transfer 2 (Alice to Bob, 17.5 XLM)",
+        "38b647d70acbd7f5913af862d7e98d2468198b8860b4e79fef65d91a0b0dad92#0": "transfer 3 (Carol, institutional, to Bob, 9.9 XLM)"
       },
-      mode: enumName2(o.mode),
-      ttl: { trail: num(t.trail), working: num(t.working) }
-    };
-  }
-  function toDkgStatus(v) {
-    const o = obj(v);
-    return {
-      epoch: num(o.epoch),
-      phase: enumName2(o.phase),
-      posted: nums(o.posted),
-      shared: nums(o.shared),
-      confirmed: nums(o.confirmed),
-      complaints: o.complaints.map(toComplaint),
-      disqualified: nums(o.disqualified),
-      updatedAt: num(o.updated_at)
-    };
-  }
-  function toComplaint(v) {
-    const o = obj(v);
-    return { by: num(o.by), against: num(o.against), filedAt: num(o.filed_at), outcome: enumName2(o.outcome), share: opt(o.share, bytes) };
-  }
-  function toDealing(v) {
-    const o = obj(v);
-    return {
-      a0: bytes(o.a0),
-      a1: bytes(o.a1),
-      pok: bytes(o.pok),
-      shares: o.shares.map((s2) => ({ to: num(obj(s2).to), ciphertext: bytes(obj(s2).ciphertext) }))
-    };
-  }
-  function toGroupKey(v) {
-    const o = obj(v);
-    return { epoch: num(o.epoch), key: bytes(o.key), verification: o.verification.map(bytes), inRegistry: Boolean(o.in_registry), rotated: Boolean(o.rotated) };
-  }
-  function toAuthority(v) {
-    const o = obj(v);
-    return { key: bytes(o.key), x25519: bytes(o.x25519), labelHash: bytes(o.label_hash), state: enumName2(o.state), approvals: nums(o.approvals), generation: generationOf(o) };
-  }
-  function toWarrant(v) {
-    const o = obj(v);
-    return {
-      authority: String(o.authority),
-      epoch: num(o.epoch),
-      generation: generationOf(o),
-      scopeHash: bytes(o.scope_hash),
-      legalBasisHash: bytes(o.legal_basis_hash),
-      openedAt: num(o.opened_at),
-      expiresAt: num(o.expires_at),
-      originalNoticeAt: num(o.original_notice_at),
-      noticeAt: num(o.notice_at),
-      sunsetAt: opt(o.sunset_at, num),
-      approvals: nums(o.approvals),
-      rejections: nums(o.rejections),
-      decision: enumName2(o.decision),
-      delivered: nums(o.delivered),
-      published: nums(o.published),
-      revealedAt: opt(o.revealed_at, num),
-      lateFlaggedAt: opt(o.late_flagged_at, num)
-    };
-  }
-  function toWarrantStatus(v) {
-    const o = obj(v);
-    return {
-      id: num(o.id),
-      state: enumName2(o.state),
-      decision: enumName2(o.decision),
-      noticeAt: num(o.notice_at),
-      lateAfter: opt(o.late_after, num),
-      sunsetAt: opt(o.sunset_at, num),
-      approvals: nums(o.approvals),
-      rejections: nums(o.rejections),
-      delivered: nums(o.delivered),
-      published: nums(o.published),
-      unpublished: nums(o.unpublished),
-      extensions: num(o.extensions),
-      violations: num(o.violations)
-    };
-  }
-  function toDelivery(v) {
-    const o = obj(v);
-    return { bundleHash: bytes(o.bundle_hash), envelope: bytes(o.envelope), deliveredAt: num(o.delivered_at) };
-  }
-  function toRevealedScope(v) {
-    const o = obj(v);
-    return { items: o.items.map(toScopeItem), salt: bytes(o.salt), revealedAt: num(o.revealed_at) };
-  }
-  var toDeliveryItems = (v) => v.map(toDeliveryItem);
-  function toViolations(v) {
-    return v.map((x) => {
-      const o = obj(x);
-      return { guardian: num(o.guardian), kind: enumName2(o.kind), event: toEventRef(o.event), slot: num(o.slot), recordedAt: num(o.recorded_at) };
-    });
-  }
-  function toGenerationInfo(v) {
-    const o = obj(v);
-    return {
-      generation: num(o.generation),
-      guardians: toGuardians(o.guardians),
-      verification: o.verification.map(bytes),
-      startedAt: num(o.started_at),
-      endedAt: opt(o.ended_at, num),
-      reshare: opt(o.reshare, num),
-      dealers: nums(o.dealers)
-    };
-  }
-  function toReshareState(v) {
-    const o = obj(v);
-    return {
-      id: num(o.id),
-      generation: num(o.generation),
-      newGuardians: o.new_guardians.map((c) => ({ address: String(obj(c).address), x25519: bytes(obj(c).x25519) })),
-      phase: enumName2(o.phase),
-      approvals: nums(o.approvals),
-      held: o.held === true,
-      dealt: nums(o.dealt),
-      dealers: nums(o.dealers),
-      confirmed: nums(o.confirmed),
-      proposedAt: num(o.proposed_at),
-      updatedAt: num(o.updated_at),
-      verification: o.verification === void 0 ? [] : o.verification.map(bytes)
-    };
-  }
-  function toReshareDealing(v) {
-    const o = obj(v);
-    return { b0: bytes(o.b0), b1: bytes(o.b1), shares: o.shares.map((s2) => ({ to: num(obj(s2).to), ciphertext: bytes(obj(s2).ciphertext) })) };
-  }
-
-  // site/src/rpc.ts
-  var TESTNET_RPC = "https://soroban-testnet.stellar.org";
-  var RpcError = class extends Error {
-    constructor(message, code = null, transient = false) {
-      super(message);
-      this.code = code;
-      this.transient = transient;
-      this.name = "RpcError";
-    }
-    code;
-    transient;
-  };
-  var BUSY = /queue (is )?full|busy|try again|retry later|timed? ?out|rate limit|too many/i;
-  function makeRpc(o = {}) {
-    const url = o.url ?? TESTNET_RPC;
-    const doFetch = o.fetch ?? ((...a) => fetch(...a));
-    const attempts = o.attempts ?? 4;
-    const timeoutMs = o.timeoutMs ?? 2e4;
-    const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
-    let id = 0;
-    const once = async (method, params) => {
-      const ctl = typeof AbortController === "function" ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
-      let res;
-      try {
-        res = await doFetch(url, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: id += 1, method, ...params ? { params } : {} }),
-          ...ctl ? { signal: ctl.signal } : {}
-        });
-      } catch (err) {
-        throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
-      const body = await res.json();
-      if (body.error !== void 0) {
-        const msg = body.error.message ?? JSON.stringify(body.error);
-        throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
-      }
-      return body.result;
-    };
-    return async (method, params) => {
-      let last;
-      for (let a = 1; a <= attempts; a += 1) {
-        try {
-          return await once(method, params);
-        } catch (err) {
-          last = err;
-          if (!(err instanceof RpcError) || !err.transient || a === attempts) throw err;
-          await sleep(Math.min(8e3, 500 * 2 ** (a - 1)));
+      sealedDocuments: {
+        "ddae68b0a409cb8515671c837f2c28bdea19c1fd994c567afb8e58d2045a02e8": {
+          "kind": "legal-basis",
+          "authority": "GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2",
+          "boxes": {
+            "0": "3a57737ee32484c8f1510b1b4380cbb508903f621c721464a2af0681faddd5211aae6bb83ddec5cc757a75e0ee3b8fae17390a3f0c1e760a0ab7911136b43d34dc16cbacd3360556e11668a58ecc9e769ea5c2a2cb352bb26c623aa643e1889312258af8eda9c071e51093ab3a6691569bd7487cff95fe839eb0b4a2db9d36eb256efbc9d9bc8e56c8367d8c4e6bcbcd103e4ac24e5506667aae18b7dd30ea95a1c2db4e1f81c65e4bf38dc34b8fd8aa579a346b5d8f2f570b86093afa4925ee9414f6a72cfd9c9b5cc8a83b93fd83b6c42ff940b1818faa3afacf8b1d6738281e4ce87e943de741e33ec08c709a3c7a349f9eaa9054d5d53fc42ba1c274a02e9956d96f084e81c649ba448e0520abc180c6131e3f0dab819f2e437ee30ccad0a30ee863e5fd35c87f5c3482ff5f86ffdd4788bd44431c500d578650",
+            "1": "c25071a262929c31729dfe79924a63d6834c57e23ee5e4e8d6bdacd9bacb7728c48b1e669cb2e260f485d6300c58c641c1f11a82bc96f0cdef5766c4b9412032b180f68cba5371c0cb40ee1663c0418d4c6f3df9fd4ae5b33e5d8ecb544fe2b3af17869881c411c63607c0b91a2a38e75a293b168b65a56b2553f5ab6e3fc3a31f3f18c1d90434e14a08c32fe39a67859d5861e3e2f0af3517acf9f9707fc5f66eb96198652d767db3a2149a8bfcf9972cfe322fd6dbf3f29257e6b7270c4d54a4aefb809596c64ae5462d24993e45bba0cf0cf66c9e7cf487e3617c0a48067039f4a7b4fd8d3e1ef5812a0c7bb86949462fdadc2f64da5922ca1b7b35dde19e2b34bbfb601b4a3b64671cb8d4217d64d566886c40e98cdbc0d8876631d13c941a52dfe8218c8b5efc30af965c7cd1846d381594a5d676cad3ef2690",
+            "2": "04c82f92127e8f0869a8efa8f8dde68c9b6b45f6a287b34100ac9dcbf8089a2a42abab32b19f0303a98d1d7613dba54155bd9aab9f4610cb188bd7685bfba2be05fd92c58dcfe77f221b91ebdacbe265e63a64e7ede6edde56968cb96aebd1eb5db5cdba862659566d9d9fac377742576c26d8c4e0cfb0d750550156c1e33a803489d64796c543c5d56b7d8ec4c04d2d040f41386aec24c8143ce30e07d1dde95906bda8567b97b0edecf8cd1ccd03b7d2160b3b73e3f04f6cca5454ea075a2af593016eaaab1cc2aeee634139f993f91e7a33e11717b9ff6f29b601ab98470d16b95d8dab1246e015bdc3c0f9675cb9a5fc0327b6d720964e24fe675ef0c5e684261cd2145c3276ea231a40d662ace609c3df7392ae794aadaf0a475e8d2924b1cf415753741ace17250aff672337a9facb90ffa421229655d227aa",
+            "3": "e3095f420375844c69e2c6dfa307800b56a0cb2175d90b246bade2c366005d72ede8c083e1485ec97b2ea487abb40459b63c6762a170ccafc32cf6864b8405bf8e74ab2b0b239a2ef3437e5e66badddddab766ffef97e5b69bfad433dca3cdee7f2a889c5faaf3c18bcbd29f3800c523161fc09bbda3cc9905b475569a5362b34879e41382fcc37c38a1f7507266c0a22ceb274d26c298629f1300b06dbd4774ed6c1de84a2b26e6217970048c97431e8e773e3e662833e6c07351941ba22d73b383d41a9d42bdff3112f1f82759207a7e3878623b021ecb41b6d2b5ec11a5b5c7e78966cb50be8f0e9a258b42c187dfa774da25ec968641fcdfd745092a6b1a523c0a2e11973ab969ee73070be7e69469525a7d3a9f5401ddeff5774e8bb1dcb7c6660cc02f5c517a39471614160284e75e929e016588be25f144d2"
+          }
+        },
+        "1f8c86377a6c868d8a7b8cc9bb074eac36c47490c282901e50f729f9c3f619bd": {
+          "kind": "extension-order",
+          "authority": "GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2",
+          "boxes": {
+            "0": "8594fb56a8575457e44ed2a0e9adccf1d838edfd8161e65a1032e2fdefe9ba2fcb721e4ff3735d6fb9457501b35b0972bbb2406e7ecf5394ab3b5b1e60b9c787913db799ba33c7ce534478087217689bdc3ff238f16a2b6fefaa5a259990cbd57b989c8cd8a113a1f2694747dfca530112627100a89a04ebe5e6dba697409c62dd4fe432cef7065a6b0b79d26bf385d3eea5186893becbd4faddd5a3d31ebd860e03116eb6575f833458da5a61724ca65b9e776c328238a6d827bfc569fdd890458b258bd38bbb0093780c6fefad44e87736e0e979cccf79179fccad30c40c47a9cba579a9bcf63341005f121ce453461762ba860df3372e7040bca3bd6166dee8f8118fbb172a9473417a0497081da00349eeb41505872fbafacc9164e90322a1683700ffb011a02bec0a7555202fa8be4f870f3a098dcf802f1f11",
+            "1": "d18ec90490d1f18767354b64b189a8e374ca7c76df7ebae09ff980d47beeb005b8065feea40ec10779a92dd3b4b47bdf43596aa43133ea9ae92d019d856abf0093d2f99d2dde4044f5c4ca9508fbdb90f3228e3b107bc5fcbd3a763036fdccddfd5fb6d63034632af512e23b50a51aefb30f03abfb3aea6a19131e2458d18a9333e939560dcc4604bc99dbb2fac5bcd5de55a7af4fd9c6ea784ac39eb8144640bd8a71337e0443936c6434f51b47dbb59e34569e50409cecb39879c21742f7c68cba6446b6997e5c178c3ec5d0e51799d28a4eea8e9058caccb511617cf330be0fe3e47ec3d37b98c89fd26ede163efec105c33c357b34fc1d1e24e66d2a59613b2242691d75c4254243ee17f3541a8b39a3d070b7fb164f94efa951bd7a16d686c1b4eba494a262c7317a3d43ac78d0b762ac524b6205d30289a78a",
+            "2": "ddfd673d19eb1982bf9ba57def6427921910fe00bb7c9fd457b6126e76574c4b37d7405945a1ff6508ac60a8ebe22999c2798792c53a43deb51a5078107a759b893355444d1ad5cfcc3f8aeb35159770ad7e2741f433b034dbc57de3312d74196184aa0659c6835a568b0ba4aee3d0ebf4ba17f403ac3bb385c034dd79213f8b3b7bdf958ff8f900f2df2e46477970da325205ecd70a3a601027c0979bffd0e7c93f62d015d5f2c8697f2270cf1ea6bbcbf6e40e281d6775b4b89d3e5d20b69a4cb904a6ebc7a674b1d57bfc63c2d0a1eb5ff72e9b9e3df5a7d5d216558027e567485113d3f65ff7836a439e18b91024c67a72723cde5d4353aacf22f6134e6ee3de2a7be8489ea2a8c5c56c83babf8f9b95e9df8fab2ba1a0f23db408fcc1b84da1a52b34f84794808af0ee5d57577882398ee44fca6831366aaf73",
+            "3": "ea0a11a1b7a09d8424bd5a4bc03144a4f46b2c0be7bf8cd3ab64f2287957102b2dff15e8249128f39a47b0299c5e26b602f18f6ae1ef303e862786e8a5fe8247717e49dcadcb102d41955c4375938651024b8676409ae6901fcf4fb7a19a791f2f65ed69257b098d086b5e85697ebe6fce3a04bd2f25285a20184bf476c866fb74a2c605d875120fe360034244463f2747cc18b4c151790c8ff4b10637370a26fe57e6ead55468bd4e1aea91763dd42b6bcd40459c8c31bbfeb0fbe332009bc6c8eb94085ac32ae3df6b3b628567e015ad08f04d28bca5c6e21d03725efb9a864ef00d994cdea26a1264883b83e7c4c72eb5bfda6934fb03cbdbf5464d656d1ac9a1e9d2289c0ac8767f3efc5c59ac4143fbdb62f4235241325e8ebd6f9258cdbc6884b230cc9e73d3709d095ce97c76cc1f068bc7c095a8dc451689"
+          }
         }
-      }
-      throw last;
-    };
+      },
+      publishedDocuments: {
+        "ddae68b0a409cb8515671c837f2c28bdea19c1fd994c567afb8e58d2045a02e8": {
+          "text": "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.",
+          "salt": "7328850ac911bed552fb6d1f9cc8297fac2f12c4779765829a711f2e84408686"
+        },
+        "1f8c86377a6c868d8a7b8cc9bb074eac36c47490c282901e50f729f9c3f619bd": {
+          "text": "Example Court (testnet fiction), order 0002/2026: the investigation continues; the notice date of warrant 1 moves later. Demo only, not a real order.",
+          "salt": "3836622cc87c1d95fa9b9a015326f7dc490fc13136afee70793c444991e99a71"
+        }
+      },
+      recordedTxs: [
+        { hash: "1c629217640192ef8da57b580f0a74492590f5e8e2536bede4deee56cd37ae01", what: "The issuer deploys the Warrant contract (no admin; three guardians, two needed)" },
+        { hash: "d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7", what: "The issuer grants the contract the registry's manager role, its only signature" }
+      ]
+    },
+    {
+      contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
+      token: "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M",
+      name: "Full demo, Dec 16",
+      title: "The npm run demo -- --full recorded on Dec 16, on the build warrant-phase4",
+      summary: "One warrant for one real confidential transfer. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 5", href: doc2("docs/EVIDENCE.md", "5-dec-16-the-recorded-npm-run-demo------full-on-warrant-phase4") },
+        { label: "contracts/warrant/evidence/testnet-demo-live-dec16.json", href: doc2("contracts/warrant/evidence/testnet-demo-live-dec16.json") }
+      ],
+      labels: { GCLQL24F55WG2AUXJEAYY76EQ5DLZTK2OUTHK367DTJL43C66AUOPVBZ: "Example Court (testnet fiction)" },
+      transferLabels: {
+        "4d5e71ebb2819512c9d5db99eb5d90dff255334e7c356e0862b964fd5fc1b053#0": "transfer 1 (Alice to Bob, 25 XLM)",
+        "ba4a02b1a94bfdbd40393e2adf0ee568f7f81774760a8d20b152c4e40a190174#0": "transfer 2 (Alice to Bob, 17.5 XLM)",
+        "bb90b5742e6f978eb7eda44523e665fb37b0021eb27f26116a265721db599a7c#0": "transfer 3 (Carol, institutional, to Bob, 9.9 XLM)"
+      },
+      documents: {
+        "23737ec6b67edbcd2235dc4f7ee955d4745a56dec87e5504e52545ff1d67d25f": "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order."
+      },
+      recordedTxs: [
+        { hash: "fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54", what: "The issuer deploys the Warrant contract (no admin; three guardians, two needed)" },
+        { hash: "62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c", what: "The issuer grants the contract the registry's manager role, its only signature" }
+      ]
+    },
+    {
+      contract: "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
+      name: "Proof of possession",
+      title: "npm run demo:pop on the registry of the #983 fix",
+      summary: "The registry binds auditor id 0 to this contract. In the threshold proof of possession guardian 2 sends a wrong partial on purpose and is blamed; guardians 1 and 3 finish and the registry accepts the key. The registry's manager then fails to rotate the key on its own. One warrant follows, with a synthetic scope.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, driven by one script`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 4", href: doc2("docs/EVIDENCE.md", "4-dec-16-warrant-phase4-with-the-983-registry-npm-run-demopop") },
+        { label: "contracts/warrant/evidence/testnet-pop.json", href: doc2("contracts/warrant/evidence/testnet-pop.json") }
+      ],
+      recordedTxs: [
+        { hash: "cdf4b2971027c5da0961de7c5ebd2c6da96f103df40b5502bc1559a9cb35f022", what: "The issuer deploys the Warrant contract in Bound mode" },
+        { hash: "d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c", what: "The registry's manager binds auditor id 0 to the contract (bind_auditor)" },
+        { hash: "f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73", what: "The registry's manager tries rotate_key on id 0 with a key of its own: fails on chain" }
+      ]
+    },
+    {
+      contract: "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
+      token: "CCTVBSRX6M7BVNA3WSKWOZPXT2X5LKLOJNMJZ7QDK7YILGHOSZ35Z52F",
+      name: "Guardian guides",
+      title: "The guardian guides in Portuguese on the build with the binding factors of RFC 9591",
+      summary: "The build warrant-rfc9591, whose threshold proof of possession uses the binding factors of RFC 9591. Three guardian processes, each with its own state folder, run the commands of both guardian guides in Portuguese: the key ceremony and the proof of possession on the registry of the #983 fix, a real confidential transfer under the key, warrant 1 approved and delivered by guardians 1 and 2, warrant 2 rejected by guardians 2 and 3, and the trail of warrant 1 published at its notice date.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 8", href: doc2("docs/EVIDENCE.md", "8-dec-16-the-build-with-the-binding-factors-of-rfc-9591") },
+        { label: "contracts/warrant/evidence/testnet-guide-cycle-rfc9591.json", href: doc2("contracts/warrant/evidence/testnet-guide-cycle-rfc9591.json") }
+      ],
+      labels: { GAYE5AJ7Q5CR2KC2PEW6HV2EONKU4ZYPTX77KGI5FJ7O4GZOABU4I6RL: "Example Court, testnet fiction" },
+      transferLabels: { "d925ba72d0724792fa881b53014d199e7dc9baa34f5ebe66c5d5237a7911d147#0": "the guide cycle transfer (5.5 XLM)" },
+      documents: {
+        "44b8df805e7dbd5e52fca2e2fe7546ed559306d0d16420ba24ebde9966e85c9f": "Example Court, testnet fiction: order 2026-12-16/guide-1",
+        "5e88d0a23cf3fff48e0e7a448ef9cb5ef145694b21a52e334b10ae60bb48b474": "Example Court, testnet fiction: order 2026-12-16/guide-2"
+      },
+      recordedTxs: [
+        { hash: "2152a8c561cdf14a056c9ffad0c0f1d99c69dadaa0777483d0ea06a7a9ab6bb1", what: "npm run operator -- deploy --mode bound deploys the contract" },
+        { hash: "177792f9bc931914567eb00b317cbb861bd4406bbe7e2989d6ab539b30fcce50", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
+      ]
+    },
+    {
+      contract: "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
+      token: "CAJLRWHX4RVEHITRZZ6KEUF7DEPQ2J4MDKH3DMOD4K5JTLWE5CNSBUAF",
+      name: "Sealed orders",
+      title: "The guardian guides with each court order sealed to the guardians until its notice date",
+      summary: "The build warrant-rfc9591, with the text of each court order sealed to each guardian: on chain and in the instance file only a salted commitment and the sealed copies. The authority reads each text from a file. Three guardian processes run the commands of both guardian guides in Portuguese; a leaked copy of the text is refused, and an entry that does not open its commitment is set aside. Warrant 1 is approved, delivered and extended under a new sealed order; at the notice date its trail is published, and the authority publishes its texts with their salts, checked against the commitments. Warrant 2 is refused: its text stays sealed after its notice date. Warrant 3 is opened with a notice date 30 days away: its text stays sealed.",
+      date: "2026-12-17",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 11", href: doc2("docs/EVIDENCE.md", "11-dec-17-the-court-order-texts-sealed-to-each-guardian") },
+        { label: "contracts/warrant/evidence/testnet-guide-cycle-tipoff.json", href: doc2("contracts/warrant/evidence/testnet-guide-cycle-tipoff.json") }
+      ],
+      labels: { GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK: "Example Court, testnet fiction" },
+      transferLabels: { "ec0b566870a1dd0961289bcc2fa22a804520f94e3b8608ddc52de4b75984862f#0": "the sealed-orders cycle transfer (5.5 XLM)" },
+      sealedDocuments: {
+        "4a24c20506a2a6a427ab937ffa5f8d125ac980bc19db4502053623143c388842": {
+          "kind": "legal-basis",
+          "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
+          "boxes": {
+            "0": "1fda54e29712a06dc9fda9f148949a82350f2251570517f7cbd58176aa0d9a54bf7fbc5a8ce5cb9f229f5d3eefa01a91bd13f159ebcb73233197dcdbf83e749d8df435fa489547d1f6e9165a84f862181c84f4975db264a33c3ae0adf9b41752eed47d88d3584439c57f04859b58b5194a9b62914249fd4e1a853ad707b71c48987c763a681e610ae6d322067e30973ec6eb008d9df0aa3594a80acf8d33c1ca06583bf7ebc84f5b7851ce1dd006bd6d63399119c032bed24b62eaaee822ff2a8a06357f1000b17bbe3c4ea615fad9d9b12eab65a0004108c728bfb955aafedebfa78f70a184c5e6e9699be3a9ed026d6e64eabc5d2e7090308eb4bffdc8c658ad4ae43f15a39e0b3639d02252653f3316d090747c9d336d47006296a89f9a1549b92d2b8c6797c7cb63e00333a6449d200e462c4a7a352211ea7f80",
+            "1": "634e77d1f1fab7dd3d9197843e209802095ccc3d09247fada8f6d9621245cb40ac7df5a106c9e92e4240cd6edbbb3aa3c6824f0c1ab1add2c521b036c74dffee072ce508f26dbbdd03bda117345a08514453d8431659795fc64299f16ae3d10f99b62b14b9969064bd328d3dc614fb25669921c7db01befa00804735236bdba15d8b09230c872ac4dad589873c86b261f98ab3fef1dae23b28156250badfe1822e3e0544e5eb80874ab4bf49036a17905b3d31b849b2dc38dcc991ce65bdde1233a0ad393e6b407b3e2231fea79d490e40b1b97b9138a4da78516960a8bd15a76b820be8241c6f0a5a47df78fe78c746a8abe622b25353581a11550fcd5000e72170f4cfeb0e96a33a88b6774c64c424d363f08bf47fe356b4a22071c0a2834a106cb378c995f3368a427486d279d89bc543279c69aa7a9b31289a61",
+            "2": "2a58f7fde349140f8cb63f8be536b99d633b652b47d370342e200d406e078722142ad8048155d282cb728494783d13ecf6ba047018281e8bb42d66a072ef3f4b2fc609d706f2b33efb56a1541119b5782ae8fb729901b96e41caee4463583aa1ccca5e1e2c4363ea0ed9818339227710ce399c941f92203b02a0d2d7b7b3791a4f8545e81458280292dcf34aa843d176c7cb3d6d448b7b7fd0c4ea71d812b2daf888eaeed558b8475fe1c0bd22278a3dec68ea9e9fa9a35f389667cdfcd267c542c6e104c693dbdaed683adc3a73bf20124e80ae3979d115509c8ab721a8ad538266e4c5311b38100e46e88e6f71512be5a8a6149b41e0b145febab5a1c04ba4d3f0946773f7b0ce0e79b0a1fa012e5ea837bef8ed95b436dce703d01de5d5ed376f3eab8150de0683ffaf1815301722c6d607134e2bf992d36980ac",
+            "3": "782ee75ebe3b36374a56b8ae42068147a50db4b66f1104300f25b6bde46dea25cf84825ab5dece5898e322aae3c05f01c400e831134e431009ddbd0a11457f94ad976f18fa6225adabfe5060cb071566723a6c3ba187fc1de9ecb9a3d5b84ee3d918a664ed8037b071a56c1db22c564b1e152d7fafadc2054f6b75b39fa2710b1944d84cce307565e18fc40686c861245410296c14fd2157471f71ff0f1e582603ae4d4e2edce4280c4ea7a9ab502e6141f9bf130da83db2a1f65f9ae2297254187dd7b0fb319146cfb24981814db791d15face2fae988040ef055c4395f50d82366450816e17e4ca0ec41ddf7097932d550ce495aabdf027b27f73cd68b0b1cc7f49c0cb17fa7687595cc6c928acd73990e0874ac5130e4aff36f99cf82f739f350bcd103c145190efb04782dbd2a8500946b4ce983f556a3a30e86"
+          }
+        },
+        "531bac4831eb9c0a5e60594e339fcc13222b0b4f0c87039a7df7d3b932f69f2d": {
+          "kind": "legal-basis",
+          "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
+          "boxes": {
+            "0": "71331faa5066754ab0cf6156ae2ca1ad992635bef0c0af247c85fcfa68bf816fd584ef5dfbf67db0621ed0b1667ba1a00822acf9d36b73a1cf1d87756b1ddb22fa5d96e8d5d08dbdac16e19e57bd1c340da9311a4005c8d93826610bcd181912dd1be0a3d3ed6f77fc796bdf1f1f0e37bb69521cfaeaa2c82bcc79fbed05739b077c2dd2cda02444ee44b631bb071aed836d2944466bf7063a43d174c46e5532edca57224c871375566dc8b6878fdc18d802aeaa27a88385c8166b44d921eca8fc1c097c6ce1e309ddb57ea6c0dabb5a89d9b1f2c030255373ee28af7204effed4b0e5057da84d38bed972619938bc834e524e30bcc189df59dc4934a0872b5c7235f2e020f2f1e1fe369dd97fb9a6695ff30ee8b27f1b82a1a5d60e1ccfe4c6930e44fe462425c645174cdd59f1a24ef01ab4d8a500bb898682cc22",
+            "1": "c6ab8c875c8418c5d67c714b8e0bdfbf5137f505027ebc911f1d1b6a2f7f795dd9b6aaf215def1913a10f92792457fc8202f5557d7fa1bb127dbaf5c7204c680a32210e15cc1a55aaca1f5e97444d53b2794f3c772d71271fa3805643ddd41d74073c212b71c92854bfc5df512f5081f6ad4625ca9064d8ac44c592b28831708d94fdea67276135b6eb3c8c1cafda1cfa88a996766f9154b48a2433377d06d1c070c9d8408ff9c6c45feb9cb1c365d8a009c586425f550aa82a573d6f52a3da5ee38dbbc9f9cd2be600f122e727ff4cb759bf02dc0d94662fb48ce5661196014eda0f7839426c996135d11031954a4896941c8f7bea973a62c8a4e9f80dd40b02ea9c2fd729a265d85fbd5ff5bd5182e990ea01b2a2d5efd4389f0055b458fb12de54a2a14acf9c6d447047a8fc960d900b01734c599614432049aec",
+            "2": "5b2d5e18fddeb679c03a3f487f6ebb7d4cf09fe1e8003dcbd99b1c8c4029c0161093372dbf970099a6362a99e05fe449593526f6fc74d2a915b480b7b779eccf5b4777bcb8875e65b88d73956ff00d704fee211fa9913311982c506d13fa94397d34f984ac04c6f33f02b95afd07be2be691b431168de7c6048a71cd275d3261c2913f81f43de6677b959434b590e30274de50c7dca663d9c77afc735fc6c9ef80d9f504fa7953f8a5b8078dfe2fd04d4b47b0edc34e4d57628bdd3e760de6f75f5faac1c4f88c4422d5ff845f50ecd3c2e4ede70ab84f1ff46a048522097e70de3f6303d5b35c4f5405a4e3f0cd74c909d40144e6c69ef20b8847e89d05ef0fe5520c957f055048cb0cd787e782450d59aa0604aeeaeb0c9b0620196b65f95c4d43477791dbae873309c20b3a9f66e80cb7deddf490715af3b80c00",
+            "3": "dc2c530a037bfe7764ffe9239d1398bc09e254de19851cf6bdb301f99f99de2993bc5ad59a6f9c1f9d560aef798f8f2950bb9c1a26be105e491e04927b6865d734e8ca0cc708914abd6c3e70fa0773ef356cdc82be41e0633c38d0164800afa6964dede6992ee4191711d41808c4e9f1dae0c69ee06628e575270b10727f4b270f7ca1318ef2885e8ebde24913d9dc80e07bb8671c1a976453b2739c0737226cb3614a347b2f8eddf18452bf8a413b0a2649740aa08c78988637dd4c05843999a1947842ece50d1e036efb06c1d612d9cbdc21d71764d76a6a031eccd4b69c54b3fbf37153d82bf10029ca238acf59883811ec432085f95c1953ddb14459fa7b032d01dd511765c7297c1f6b9bd284a34d11bb1e16355583f5314279a7862d1490024dd37f5a945a75fd1a8a3b3a2c7a82ce356144e4ea7d00e6d3ea"
+          }
+        },
+        "9096f3188a40612c01dd7efbf740794e32ac4ca0e7cf4be501d5bf9746a72257": {
+          "kind": "extension-order",
+          "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
+          "boxes": {
+            "0": "63d937cf27898f3a85651cf27033c56a20f26d4e07c8ff354623f17126c24f5d36a07ce045566d31af362c03adf00b43967fcabbf34ad4bfc174e6c4c0107b2bb1406faa02f349abe4cdd6347eedcfa294d048a9e376564beb0e938d1fd18c94096bef6c96807cdcdc08e90ece0cbe38e9823546faa80cef1e96eac5f503d6fae918885d8481f2682b9c3fae06b930cea0d72842dfc664986e5ec84ad3d9e4478fd4c6d3932811e20ba077463ef6cb6ca671b3620d4389e2b706c812eb15f308a7b09cf0d50ddb29a908cbfaefc8c91725e21d2be5f6f55d668697ba805879da11d5432e4f2d6c70640be9c9d1b9bdeba1bf3b6fa24066e8376f99e8e34ad54351471262d385001dbcf79ee914bb6757eb9f7f70dab6f1fe97fc331eb2d4768956e567cb604627ea964f580fee6e3c8487daed88cd0cdc2269286215",
+            "1": "86fb15da4d865ede85c56b0d975590674c4c58cb88de94d2eb0d5a298be34a6eddc029db6546d776d0a613904068678ed7a3420346b565b6cf358ab731ccfabcf3a1359e311d13efe82c4fe341ab664c06437517f9bb018fc93ccac3a539d4ebb505afc8d4478063c73e4d6236e18722dc0d9ab6349796e09134673e54df329df9150c57495b58aa5b531581a8d4d816adf340eda73c1abd08265c6bbebd755173f9ec81b5774f07c4460d3dc41d1c34a00d887ea91992e02d661cc5062a07650ba9875497d9c61b0ae3d7bf0bc652cc8bb83deb25a302b5385ab9dea1fbc777e15afab233888e8d3cb14d40329493186f6b80899eaf6ec6a17993c331220bb7772962afd7f4583e9b3328fbf842c4988602bfc3778da3d61a7ce1d460f33d4bf8660419b31a457a05483c83ee6dac2cb0fb905f79c4eb1a25ec1244",
+            "2": "bf6921db1569057c9cab952420408bc5551fc5d2b9738c61dae1b5738d5cc81f6bf1464bf53346a432a7d563e6c795b1508e1616251c0e3faf91a322fbbcd6c39d8de250c6d2b6907c0253085b736425de3d68b27f464b1a4638c7e083ee7e91814369508a4e6c0347a68a7e83daa403bbf8bc94ae6d8caae01f3d6f38a45256c442b2407d555c6d7fb7c099da3ece5db589e33c664de53adca951bebec31769eac0fb9780cf9b3f873224fa3e59778a54511881b69e0b3b18b66af4bc49a24a11524a7bda222b040a7a06e90628b290d1b7587d2f106d75606522eff0cde6b8951a9ab605b99ccaff33d2b41041b4622491dc6e57c4c9c249c0bf79a5ae23579c30f38f912fabe35d5dcbcaf0349828515b6bc78b3b30311c4ceb9cf49157d8a57d291135b283a05dd461731c42c568ff8298ac12fd024355b0e9fa",
+            "3": "4180de2c973c53050b5efbdcc7530d1276cefc073c689098e2d6fecc0ff5af35e2790262e77dfe9c3de2b77a873f65fa8a8a09f3ed70a4e22f853bea655bad2e96dede2b4fa168f2bca7a4acc14e77578ac5af2706567665f2b56842a7778021c19845f51d42614507d88260d479585828f943d1eab51ab3dd0173011b6413709e0bd264d93d59b77c1fd5f592f3a9ba9648f9711b6a0b09ba953111c22e3e9c901b6eee87dd19e5e46445b2806c5720265dfeff50f4262dc2346714fed568673a27754e71f0a074afaa73d6b16a6263909f08e32da0e8d0f7b3f064b684a43bcbe9a5694b83e309141dc477f7986659220051880fb76f0929e06e76dfec5a4461061c20f105caf7886b5115a32435d79707bb6bc9fb51b90c3238f8bec84ebbd4da0657d50ede8ae8418d72cf901b5410e3de961e957272a07e3f47"
+          }
+        },
+        "330f4a59cc362c6d97d6100618b975c91af6f710e17a1cff25c0b8dd5b524702": {
+          "kind": "legal-basis",
+          "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
+          "boxes": {
+            "0": "bca9ab941accf6e8011b3635e5c9fc5a941a67e2b8c4846ac6069d4f1544131a8d0ec18f22d253a815b7a3b8f1f1c1839659d393d449495646ed87505c7cb38d3ecfac24139484d4c11ba4a90440efb9e14e8a4cbe9bdccb85aaad42b24ae386fd3015781f9bb5aa18d823b024d0e1b2c7d07d32bb0783e998f066380bb142a254e092c10d9fb5fcbd789c4c4699aeb5e3dbfc840f8ac9f0d70fe1878e4d86bff5aa8867091687de21e16330330ac079f21412483bcc81aae3928baab582a9fa82b1722142e7a3f1f3a9a5c51fcebccfd9257a22d1276ed792b975ce2ad281156b28859634cc44823451956831d06cc4567282e489b44789d242195805c92da8ef8e20cb24be99a3849d082bb001e037a8d819d281d4f63eaad3bf39ae708c1f7800929afefef9023b6e35154dfa1382eb1782b551d049a3f5ecf01c",
+            "1": "5a7aa973c2b238d429ddf36eed582e48530999a212ecf27fdb797f3736d3700c0279ac24b3006f5bc26d521459d55550342504af0979b575f999a5877a312b1c8cb9f99eb8d6903fdabeb330073db54178104db27adb455904e74ea5e7bb744bc7c2c94832a968588f5c8a5fe4ae7a14c7181e010178ed53e871d64fc3661e66d7cdd9f3c44613bf8b552aa028130f93da0bf60ed32275b7d14dac5ac5fac137cb0643b3c652516de9114005fe4b2f0b2de3def59359446955efbd478a43afd28c08151ff14d90be1500ca9a00ef2fb7e9c7a55a06de862e3135a8bcfbcea75ddc4c48affbecfa3ff3d7288563bfbb8b16b2854462e2bbe1f7ac2829f7a999dbe7abeca6d8bce5c17582ebd8b09743d54b9f405f79d7ddd6170e005178990f1e2c7d5cd4f1236104a8a0d4a734a3227864394b9d48d94e2e0b42c595",
+            "2": "2063ebf46cc4bf7c6788875174fb596aced52e5b57a5e39a0b94651344f8805334dd279971676b442b5409fa462d8d3d418aca162a67113e4838cdb5399524934b25e648d83015d5b4b3bb2933eb06d142af23cc21bc45183ed80b54552c0e5956a0bafc23e4a7c4edfb768a256a3f76c5386b56026f5b4927db9b49a1f23dbbb2354bc4c58b616f0b0291c3fc5dc19be78ce5c6b73b1ad80fb668b5a7d2bedfc80c6617325e59595af907d5c628f20b7920ae056f3c93073110cff1f3cadb50f50a3aaa87ec13a7969ce3fb3954d94eaf6fd0e4697bb6398df0d54841e751d1f463fd8300e228cfef60f6b1a0a2562b8a34bcd7f3beb3a3e5c2a4d80c674db30b7a49c6b21ed93f7da367fdeaad80c84fbcd6d9506a6a1dcb6d6d89261248d89426ed192bc2b6c24302640909e7e6d6c61903124bbf89007e0f7e32",
+            "3": "518643eb607dc300ca251ec4ede3b4a94a1aa2df42439503f132b4b94cf8a63697ed10b84ddf7173d9fd3ff3e193d9ca267f49c1efbb89bdf98a82c5c5ee37c40f8ef3352f201e05f864d88dee7c7d68109ac52cbc5bdfa7f78d5dcf657aeddf340e1db9711ef7d912ebc95982af639ff08c851d20ccb27ed4bbdf26ce157907da928bfd0dc26dac4767919b2c8f37e638a3980903fdadf63101fc6f0163f583663870c1a1137dada09d836ad61de1b4980a6162435df79dd2b30322063c53020d1c4b808ce08ead5631a5393aff9b02334ef9a227fff4b77848c34b8ac85bd4bb41eb65b27cf1a7dbd6821a62a861de224d0455cd036abfed9073cb9df5d4218e461d0aaf1cbdaff94b389006446bb37843963e71822edf44e7cb30fb56188550a7d802ee609187cbbbc0ab05f9bfcb7964155e094bb2c4d3114102"
+          }
+        }
+      },
+      publishedDocuments: {
+        "4a24c20506a2a6a427ab937ffa5f8d125ac980bc19db4502053623143c388842": {
+          "text": "Example Court, testnet fiction: order 2026-12-17/tipoff-1",
+          "salt": "ca899fbec955ad40f92add581864ed724a58e8c28a3230e879adf332f7d785dd"
+        },
+        "9096f3188a40612c01dd7efbf740794e32ac4ca0e7cf4be501d5bf9746a72257": {
+          "text": "Example Court, testnet fiction: order 2026-12-17/tipoff-1, extension of the notice date",
+          "salt": "cd5b1fb7272afa393c967c04a80c79c6f8a1f43f137113edb31cfefcada5bd72"
+        }
+      },
+      recordedTxs: [
+        { hash: "240298c1cce1d38e2fb1f5e6e9af592878013f6014dce8bf7e73283b529c5a31", what: "npm run operator -- deploy --mode bound deploys the contract" },
+        { hash: "8559db2a67ba5167866c415f9f9914d037608580a97678e1babe73ef63f19f6b", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
+      ]
+    },
+    {
+      contract: "CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI",
+      token: "CCWVFUQLU3BX3ENLGOYTDLH5MU6D3TWVD45BSVHKARBHQ4ZF5FIHDEJ2",
+      name: "Guardians replaced, Dec 20",
+      title: "Guardians replaced, same key, on the current build warrant-dec20",
+      summary: "Three guardian processes make the key with the commands of the guides and prove possession of it to the registry of the #983 fix; a confidential transfer of 6.6 XLM goes under the key. Guardian 1 proposes replacing guardian 3 by guardian 4, guardian 2 approves in Portuguese, its vote naming the new guardians' cards, guardians 1 and 2 deal their shares, and guardians 1, 2 and 4 confirm, each proving it holds its new share: generation 2 starts with the same key and the registry unchanged. A warrant on the transfer from before is approved and delivered by guardians 1 and 4 (indices 1 and 3 of generation 2), and the authority opens it; the run ends there and nobody publishes the trail, so the warrant shows LATE.",
+      date: "2026-12-20",
+      guardians: `${ONE_COMPUTER}, four separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 17", href: doc2("docs/EVIDENCE.md", "17-dec-20-the-current-build-warrant-dec20") },
+        { label: "contracts/warrant/evidence/testnet-reshare-dec20.json", href: doc2("contracts/warrant/evidence/testnet-reshare-dec20.json") }
+      ],
+      transferLabels: { "b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d#0": "the transfer made before the replacement (6.6 XLM)" },
+      recordedTxs: [
+        { hash: "910998dee11237a91bbcf89d0e89273312a77803d399de340806c75268af1699", what: "The operator deploys the contract in Bound mode" },
+        { hash: "c6977445b9e63a2eb873093764a8e4afd320712a94f543ed1ed16f85c946306e", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
+      ]
+    },
+    {
+      contract: "CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7",
+      token: "CCGKGCFCJ5AXPOLOYILH37VIXPOLW33J42RKEGXPYTFFRBKIOFZT3NQI",
+      name: "Guardians replaced, Dec 18",
+      title: "Guardians replaced, same key, on the build pinned as warrant-reshare",
+      summary: "Three guardian processes make the key with the commands of the guides and prove possession of it to the registry of the #983 fix; a confidential transfer of 6.6 XLM goes under the key. Guardian 1 proposes replacing guardian 3 by guardian 4, guardian 2 approves in Portuguese, guardians 1 and 2 deal their shares, and guardians 1, 2 and 4 confirm, each proving it holds its new share: generation 2 starts with the same key and the registry unchanged. A warrant on the transfer from before is approved and delivered by guardians 1 and 4 (indices 1 and 3 of generation 2), and the authority opens it; the run ends there and nobody publishes the trail, so the warrant shows LATE.",
+      date: "2026-12-18",
+      guardians: `${ONE_COMPUTER}, four separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 14", href: doc2("docs/EVIDENCE.md", "14-dec-18-guardians-replaced-same-key") },
+        { label: "contracts/warrant/evidence/testnet-reshare.json", href: doc2("contracts/warrant/evidence/testnet-reshare.json") }
+      ],
+      transferLabels: { "a6a8eaca9983a4babec72ff12bdef0193cfabac81a0e2e8d6c83ad4d46b647d5#0": "the transfer made before the replacement (6.6 XLM)" },
+      recordedTxs: [
+        { hash: "596727f3e47412334b51d139ab5c089e9f778d9d01c763a3ccc35f19fc82251a", what: "The operator deploys the contract in Bound mode" },
+        { hash: "d6e2a51820d0f522520f0d6f172712c38891714fd4b640cf93f34316404c01d9", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
+      ]
+    },
+    {
+      contract: "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
+      name: "Guardian processes",
+      title: "The proof of possession inside the guardian command",
+      summary: "Three guardian processes, each with its own state folder, run the key ceremony and the threshold proof of possession with the commands of the guardian guides; the key is in the registry 101 s after the start. No warrant.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 6", href: doc2("docs/EVIDENCE.md", "6-dec-16-the-proof-of-possession-inside-the-guardian-command") },
+        { label: "contracts/warrant/evidence/testnet-pop-guardians.json", href: doc2("contracts/warrant/evidence/testnet-pop-guardians.json") }
+      ],
+      recordedTxs: [
+        { hash: "73dab67e74aace2ca9c9aaf15354cc681b79fc56b5ce0a740d31ab235ccc37cf", what: "npm run operator -- deploy --mode bound deploys the contract" },
+        { hash: "42d1e8e1e26b17500aa1c34459e9706f81cd7f7b948ac94c86b0abcc1f03129e", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
+      ]
+    },
+    {
+      contract: "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
+      name: "Silent guardian",
+      title: "A guardian goes silent during the proof of possession",
+      summary: "Guardian 2's process commits and is killed. An hour later pop_restart blames it (pop_silent) and guardians 1 and 3 finish. A short-lived instance: its records were set to live about a day on the ledger, so later reads of its state come from this archive. No warrant.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, the proof of possession as separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 7", href: doc2("docs/EVIDENCE.md", "7-dec-16-a-guardian-goes-silent-during-the-proof-of-possession") },
+        { label: "contracts/warrant/evidence/testnet-pop-silent.json", href: doc2("contracts/warrant/evidence/testnet-pop-silent.json") }
+      ],
+      recordedTxs: [{ hash: "974f8a729b436da37c6c04a756c18ff67917e5fb878bb4df66f1a98690602b71", what: "The operator deploys the short-lived contract in Bound mode" }]
+    },
+    {
+      contract: "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC",
+      name: "Phase 2 build",
+      title: "The warrant-phase2 build: the paths the first runs had not reached",
+      summary: "A complaint in the key ceremony, a key written later with finalize_key, a notice date moved by two guardians, an OutOfScope violation at publication, a BadProof violation found by challenge_item, a warrant rejected by two guardians and a LATE flag. The scoped transfers were synthetic.",
+      date: "2026-12-16",
+      guardians: `${ONE_COMPUTER}, the real guardian, authority and operator commands`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 3", href: doc2("docs/EVIDENCE.md", "3-dec-16-the-warrant-phase2-build") },
+        { label: "contracts/warrant/evidence/testnet-phase2.json", href: doc2("contracts/warrant/evidence/testnet-phase2.json") }
+      ],
+      recordedTxs: [
+        { hash: "08f3027483f099e4038f9dda607bb3ee05ce177069d541a95d6e121e7fb01df7", what: "The operator deploys the contract" },
+        { hash: "8464ee82a9139a54c34e0b97cf9bbb72191ee15f8eab198a3a32eb8c1488fb22", what: "The registry admin grants the contract the manager role, after the key ceremony" }
+      ]
+    },
+    {
+      contract: "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN",
+      name: "Guardian command",
+      title: "The guardian command, three processes",
+      summary: "Each guardian is a separate process with its own state folder. Warrant 1 is approved, delivered and published at its notice date; warrant 2 is published only after anyone flagged it LATE; warrant 3 is rejected by two guardians; warrant 4 expires with one approval; for warrant 5 two guardians approve in the command's interactive mode, in Portuguese, and the trail is published.",
+      date: "2026-12-15",
+      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 2", href: doc2("docs/EVIDENCE.md", "2-dec-15-the-guardian-command-three-processes") },
+        { label: "gate/deployments/testnet-guardian-e2e.json", href: doc2("gate/deployments/testnet-guardian-e2e.json") }
+      ],
+      recordedTxs: [{ hash: "361d050fdbef53f78af0095913c58dfdbca9c636dcf4979a98a94c7c61faa24d", what: "npm run operator -- deploy, from three guardian cards" }]
+    },
+    {
+      contract: "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF",
+      name: "Gate cycle",
+      title: "The gate run on the OpenZeppelin contracts",
+      summary: "The first full cycle: a key ceremony with every proof of knowledge checked on chain, a warrant opened, delivered and published, a second warrant flagged LATE, and guardian 2's WrongPoint violation recorded at publication.",
+      date: "2026-12-15",
+      guardians: `${ONE_COMPUTER}, driven by one script`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 1", href: doc2("docs/EVIDENCE.md", "1-dec-15-the-gate-runs-on-the-openzeppelin-contracts") },
+        { label: "gate/deployments/testnet-cycle.json", href: doc2("gate/deployments/testnet-cycle.json") }
+      ],
+      recordedTxs: []
+    }
+  ];
+  var explorerTx2 = (hash2) => `https://stellar.expert/explorer/testnet/tx/${hash2}`;
+  var explorerContract2 = (id) => `https://stellar.expert/explorer/testnet/contract/${id}`;
+  var explorerAccount2 = (id) => `https://stellar.expert/explorer/testnet/account/${id}`;
+  var docLink = doc2;
+
+  // site/src/render.ts
+  var tx = (hash2, label, context) => {
+    if (!hash2) return null;
+    const text = label ?? `tx ${hash2.slice(0, 8)}`;
+    return h("a", { class: "tx", href: explorerTx2(hash2), rel: "noopener", target: "_blank", "aria-label": context ? `${text}, transaction: ${context}` : `${text}, transaction ${hash2.slice(0, 8)}` }, text);
+  };
+  var account = (address, label) => h("a", { class: "addr", href: explorerAccount2(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
+  var contractLink = (id) => h("a", { class: "addr", href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
+  var hash = (value, title) => value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read");
+  var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc2(t));
+  var requester = (label, role) => label === null ? null : role === "reference" ? label : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
+  var andList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var guardiansText2 = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
+  var Guardians = (xs) => xs.length === 1 ? `Guardian ${xs[0]}` : `Guardians ${andList(xs)}`;
+  var STAMP_TEXT = {
+    Open: "Open",
+    Approved: "Approved",
+    Delivered: "Delivered",
+    Rejected: "Refused",
+    Expired: "Expired",
+    Late: "Late",
+    Revealed: "Revealed",
+    Published: "Published"
+  };
+  var VIOLATION_WORDS = {
+    WrongPoint: "delivered a part for the wrong transfer",
+    OutOfScope: "delivered outside the warrant",
+    BadProof: "sent an invalid proof"
+  };
+  var violationWords = (kind) => VIOLATION_WORDS[kind] ?? kind;
+  function stamp(text, tone, title) {
+    return h("span", { class: `tag tag-${tone}`, title: title ?? null }, text);
   }
-  async function pool(tasks, limit) {
-    const out = new Array(tasks.length);
-    let next = 0;
-    const worker = async () => {
-      while (next < tasks.length) {
-        const i = next++;
-        out[i] = await tasks[i]();
-      }
-    };
-    await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+  var stateTone = (state) => state === "Late" || state === "Revealed" ? "warn" : state === "Published" ? "ok" : "neutral";
+  function pending(w) {
+    const g = w.state === "Revealed" ? w.guardians.filter((x) => x.delivered && !x.published).map((x) => x.index) : [];
+    return g.length === 0 ? "" : `, ${guardiansText2(g)} ${g.length === 1 ? "has" : "have"} not published`;
+  }
+  function outcomeParts(w) {
+    const out = [{ text: `${STAMP_TEXT[w.state] ?? w.state}${pending(w)}`, tone: stateTone(w.state) }];
+    if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
+    const byGuardian = /* @__PURE__ */ new Map();
+    for (const v of w.violations) byGuardian.set(v.guardian, [...byGuardian.get(v.guardian) ?? [], v.kind]);
+    for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0]))
+      out.push({ text: `Guardian ${g} caught: ${kinds.map(violationWords).join("; ")}`, tone: "bad", title: kinds.map((k) => `${k}: ${VIOLATION_TEXT[k] ?? k}`).join(". ") });
     return out;
   }
+  function stamps(w) {
+    return outcomeParts(w).map((p, i) => [i ? " " : "", stamp(`${p.text}.`, p.tone, p.title)]);
+  }
+  var SOURCE_TEXT = { archive: "archive only", live: "new, live", both: "archive and live agree" };
+  function marked(e) {
+    if (!e.live) return /* @__PURE__ */ new Map();
+    return new Map([...e.sources].filter(([, s2]) => s2 !== "both"));
+  }
+  function sourceTag(s2) {
+    if (!s2) return null;
+    return h("span", { class: `src src-${s2}`, title: s2 === "archive" ? "Read from the archive in the repository; older than what the RPC still serves, or the page is offline" : s2 === "live" ? "Read live from the testnet; newer than the archive" : "In the archive and on the live testnet, identical" }, SOURCE_TEXT[s2]);
+  }
+  function custody(steps, sources) {
+    return h(
+      "ol",
+      { class: "custody" },
+      steps.map(
+        (s2) => h(
+          "li",
+          { class: `step step-${s2.tone}` },
+          h("time", { class: "mono step-time", datetime: s2.at }, s2.at.replace("T", " ").replace(/Z$/, " UTC")),
+          h("span", { class: "step-text" }, s2.text, " ", h("span", { class: "step-links" }, tx(s2.txHash, void 0, s2.text), sourceTag(sources.get(s2.key))))
+        )
+      )
+    );
+  }
+  function renderSources(archive, live) {
+    const arch = archive ? h("p", null, h("strong", null, "Archive: "), `read from the testnet on ${archive.takenAt.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")} at ledger ${archive.ledger}, kept in the repository as `, h("span", { class: "mono" }, "site/data/archive.js"), ". The public RPC keeps events for about 7 days; the archive keeps them after that.") : h("p", null, h("strong", null, "Archive: "), "not found next to this page (site/data/archive.js). Only the live testnet can be shown.");
+    let liveLine;
+    switch (live.state) {
+      case "off":
+        liveLine = h("p", null, h("strong", null, "Live: "), live.reason);
+        break;
+      case "reading":
+        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `reading the testnet from your browser (${live.detail})...`);
+        break;
+      case "done":
+        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `read from the testnet RPC by your browser at ledger ${live.ledger} (${live.at.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}). Each case file says whether the archive and the chain agree.`);
+        break;
+      case "failed":
+        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `the testnet could not be read (${live.error}). Showing the archive only.`);
+        break;
+    }
+    return h("div", { class: "sources-inner" }, arch, liveLine);
+  }
+  var REFERENCE_NOT_LOADED = "The reference instance could not be loaded: reload the page, or read reference/testnet.json in the repository.";
+  function renderSummary(entries, reference) {
+    const demos = entries.filter((e) => e.role === "demo");
+    const ws = entries.flatMap((e) => e.view.warrants);
+    const violations = ws.reduce((a, w) => a + w.violations.length, 0);
+    const late = ws.filter((w) => w.late).length;
+    const rejected = ws.filter((w) => w.state === "Rejected").length;
+    const parts = [
+      `${demos.length} demonstration instance${demos.length === 1 ? "" : "s"} on the testnet`,
+      `${ws.length} warrant${ws.length === 1 ? "" : "s"}`,
+      `${violations} guardian violation${violations === 1 ? "" : "s"} caught and recorded by the contract`,
+      `${late} warrant${late === 1 ? "" : "s"} recorded late`,
+      `${rejected} warrant${rejected === 1 ? "" : "s"} refused by two guardians`
+    ];
+    return h(
+      "p",
+      { class: "summary" },
+      `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
+      reference === "shown" ? "The reference instance, named in reference/testnet.json, is listed first." : reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED
+    );
+  }
+  function numbered(entries) {
+    const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
+    all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
+    return all.map(({ e, w }, i) => ({ e, w, no: i + 1 }));
+  }
+  function caseOrder(entries, firstRun) {
+    const rank = (e) => e.role === "reference" ? 0 : e.contract === firstRun ? 1 : 2;
+    return entries.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || (b.e.run?.date ?? "").localeCompare(a.e.run?.date ?? "") || a.i - b.i).map((x) => x.e);
+  }
+  function referenceLabels(e, archive) {
+    const out = {};
+    if (e.role !== "reference") return out;
+    const gs = archive?.reference.file.guardians ?? [];
+    for (const g of gs) {
+      const key = namedKeyHex(g.x25519);
+      if (g.label && g.address && key !== "" && e.view.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) out[g.address] = g.label;
+    }
+    return out;
+  }
+  var nameOf = (e, index, labels) => {
+    const g = e.view.guardians.find((x) => x.index === index);
+    return g && labels[g.address] || `Guardian ${index}`;
+  };
+  var xy = (deg, r) => {
+    const a = (deg - 90) * Math.PI / 180;
+    return [Number((150 + r * Math.cos(a)).toFixed(1)), Number((150 + r * Math.sin(a)).toFixed(1))];
+  };
+  var at = (deg, r) => xy(deg, r).join(" ");
+  function drawSeal(id, desc, parts, small, extra = "") {
+    const R = 126;
+    const hatch = `${id}-hatch`;
+    return s(
+      "svg",
+      { class: `seal${small ? " seal-small" : ""}${extra ? ` ${extra}` : ""}`, viewBox: "0 0 300 300", role: "img", "aria-labelledby": `${id}-t` },
+      s("title", { id: `${id}-t` }, desc),
+      s("defs", null, s("pattern", { id: hatch, width: 9, height: 9, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, s("rect", { width: 9, height: 9, class: "hatch-bg" }), s("rect", { width: 4, height: 9, class: "hatch-line" }))),
+      s("circle", { class: "seal-ring", cx: 150, cy: 150, r: 140 }),
+      parts.map((p, i) => {
+        const a0 = i * 120;
+        const [lx, ly] = xy(a0 + 60, R * 0.58);
+        const [bx, by] = xy(a0 + 60, R * 0.92);
+        return s(
+          "g",
+          { class: `seal-part is-${p.look}${p.look === "filled" && i === 1 ? " is-second" : ""}`, style: `--i: ${i}` },
+          s("path", { d: `M150 150 L${at(a0, R)} A${R} ${R} 0 0 1 ${at(a0 + 120, R)} Z`, fill: p.look === "partial" ? `url(#${hatch})` : null }),
+          small ? null : s(
+            "text",
+            { x: lx, y: ly - (p.lines.length - 1) * 7, "text-anchor": "middle" },
+            p.lines.map((line, j) => s("tspan", { class: j === 0 ? "seal-name" : "seal-why", x: lx, dy: j === 0 ? 0 : 14 }, line))
+          ),
+          p.caught ? s(
+            "g",
+            { class: "seal-caught" },
+            s("circle", { cx: bx, cy: by, r: small ? 22 : 12 }),
+            s("path", { d: small ? `M${bx - 9} ${by - 9} L${bx + 9} ${by + 9} M${bx + 9} ${by - 9} L${bx - 9} ${by + 9}` : `M${bx - 5} ${by - 5} L${bx + 5} ${by + 5} M${bx + 5} ${by - 5} L${bx - 5} ${by + 5}` })
+          ) : null
+        );
+      }),
+      [0, 120, 240].map((deg) => {
+        const [x2, y2] = xy(deg, R + 2);
+        return s("line", { class: "seal-crack", x1: 150, y1: 150, x2, y2 });
+      }),
+      s("circle", { class: "seal-hub", cx: 150, cy: 150, r: 28 }),
+      s("circle", { class: "seal-key", cx: 150, cy: 144, r: 6.5 }),
+      s("path", { class: "seal-key", d: "M147 147 h6 l2 14 h-10 z" })
+    );
+  }
+  function currentEpoch(e) {
+    const dkg = (e.live?.snapshot ?? e.archived?.snapshot)?.dkg ?? [];
+    return dkg.reduce((a, d2) => a && a.epoch >= d2.epoch ? a : d2, null);
+  }
+  function keyBeingMade(e) {
+    const cur = currentEpoch(e);
+    return cur !== null && cur.phase === "Collecting" && (e.view.keyEpoch === null || cur.epoch > e.view.keyEpoch);
+  }
+  function keySeal(e, labels, small = false) {
+    const v = e.view;
+    const cur = currentEpoch(e);
+    const parts = [1, 2, 3].map((index) => {
+      const g = v.guardians.find((x) => x.index === index);
+      const name = nameOf(e, index, labels);
+      if (g?.suspended) return { look: "suspended", lines: [name, "suspended"] };
+      if (v.keyEpoch !== null && v.confirmedBy.includes(index)) return { look: "filled", lines: g?.popBlamed ? [name, "proof of possession", "blamed"] : [name, "key confirmed"] };
+      if (g?.popBlamed) return { look: "hollow", lines: [name, "proof of possession", "blamed"] };
+      if (cur?.disqualified.includes(index)) return { look: "hollow", lines: [name, "disqualified"] };
+      if (keyBeingMade(e)) return { look: "waiting", lines: [name, "key being made"] };
+      return { look: "hollow", lines: [name, "not confirmed"] };
+    });
+    const desc = `Key of the reference instance, held in three parts: ${parts.map((p, i) => `${p.lines[0] !== `Guardian ${i + 1}` ? `Guardian ${i + 1}, ` : ""}${p.lines.join(", ")}`).join("; ")}.`;
+    return drawSeal(`key-${small ? "s" : "l"}-${e.contract.slice(0, 8)}`, desc, parts, small);
+  }
+  function warrantPart(w, g, name) {
+    const caught = g.violations.length > 0;
+    const tail = caught ? ["caught by the contract"] : [];
+    if (g.vote === "approved" && g.delivered) return { look: "filled", lines: [name, "delivered its part", ...tail], caught };
+    if (g.vote === "approved") return { look: "partial", lines: [name, "approved, did not", "deliver", ...tail], caught };
+    if (g.vote === "rejected") return { look: "hollow", lines: [name, "refused", ...tail], caught };
+    return { look: "waiting", lines: [name, w.state === "Open" ? "has not voted" : "did not take part", ...tail], caught };
+  }
+  function warrantCaption(w) {
+    const pick = (f) => w.guardians.filter(f).map((g) => g.index);
+    const delivered = pick((g) => g.vote === "approved" && g.delivered);
+    const approved = pick((g) => g.vote === "approved");
+    const onlyApproved = pick((g) => g.vote === "approved" && !g.delivered);
+    const refused = pick((g) => g.vote === "rejected");
+    const none = pick((g) => g.vote === null);
+    const out = [];
+    if (w.openable) {
+      out.push(`opened by ${guardiansText2(delivered)}.`);
+      if (onlyApproved.length) out.push(`${Guardians(onlyApproved)} approved but did not deliver.`);
+      if (refused.length) out.push(`${Guardians(refused)} refused.`);
+    } else if (w.state === "Rejected") {
+      out.push(`refused by ${guardiansText2(refused)}, so nothing can be opened.`);
+      if (approved.length) out.push(`${Guardians(approved)} approved.`);
+    } else {
+      out.push(approved.length ? `approved by ${guardiansText2(approved)}${delivered.length ? `, delivered by ${guardiansText2(delivered)}` : ", with no part delivered"}; not opened.` : "no guardian has approved it; not opened.");
+      if (refused.length) out.push(`${Guardians(refused)} refused.`);
+    }
+    if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? `${none.length === 1 ? "has" : "have"} not voted yet` : "did not take part"}.`);
+    for (const g of w.guardians) if (g.violations.length) out.push(`The contract caught guardian ${g.index}: ${g.violations.map(violationWords).join("; ")}.`);
+    return out.join(" ");
+  }
+  function warrantSeal(e, w, labels) {
+    const parts = [1, 2, 3].map((i) => warrantPart(w, w.guardians.find((g) => g.index === i) ?? { index: i, vote: null, delivered: false, published: false, violations: [] }, nameOf(e, i, labels)));
+    const desc = `Warrant ${w.id}, one part per guardian: ${parts.map((p) => p.lines.join(", ")).join("; ")}.`;
+    return drawSeal(`warrant-${e.contract.slice(0, 8)}-${w.id}`, desc, parts, false);
+  }
+  function keyLine(e) {
+    const v = e.view;
+    const cur = currentEpoch(e);
+    if (keyBeingMade(e) && cur) {
+      const [n2, what] = cur.confirmed.length ? [cur.confirmed.length, "confirmed the key"] : cur.shared.length ? [cur.shared.length, "sent their sealed shares"] : [cur.posted.length, "posted their part"];
+      return `On the reference instance the key ceremony is under way: ${n2} of 3 guardians have ${what}.`;
+    }
+    if (v.keyEpoch !== null) {
+      const made = [...v.ceremony].reverse().find((x) => x.event === "key_set" || x.event === "key_pending") ?? [...v.ceremony].reverse().find((x) => x.event === "dkg_confirmed");
+      return `On the reference instance the group key was made${made ? ` on ${made.at.slice(0, 10)}` : ""}${v.confirmedBy.length ? `, confirmed by ${guardiansText2(v.confirmedBy)}` : ""}.`;
+    }
+    return "The reference instance has no group key yet.";
+  }
+  function renderHero(entries, archive, reference) {
+    const ref = entries.find((e2) => e2.role === "reference") ?? null;
+    const list2 = numbered(entries);
+    const newest = (xs) => xs[xs.length - 1] ?? null;
+    const pickRef = newest(list2.filter((x) => x.e.role === "reference"));
+    const pick = pickRef ?? newest(list2);
+    const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
+    const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : reference === "not deployed" ? h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.") : h("p", { class: "seal-key-line" }, REFERENCE_NOT_LOADED);
+    if (!pick) {
+      return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
+    }
+    const { e, w } = pick;
+    return h(
+      "div",
+      { class: "reference-inner" },
+      warrantSeal(e, w, referenceLabels(e, archive)),
+      h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : e.run?.name ?? "a demonstration"}`), `: ${warrantCaption(w)}`),
+      e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`) : null,
+      rule,
+      refLine
+    );
+  }
+  var VOTE_TEXT = { approved: "approved", rejected: "refused" };
+  function guardianWords(g) {
+    const did = [g.vote ? VOTE_TEXT[g.vote] : "no vote", g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean);
+    return `Guardian ${g.index}: ${did.join(", ")}${g.violations.length ? `; caught: ${g.violations.map(violationWords).join("; ")}` : ""}`;
+  }
+  function dots(w) {
+    return h(
+      "span",
+      { class: "dots", "aria-hidden": "true" },
+      w.guardians.map((g) => h("span", { class: `dot dot-${g.vote ?? "none"}${g.violations.length ? " dot-caught" : ""}`, title: guardianWords(g) }))
+    );
+  }
+  function voteCount(w) {
+    if (w.state === "Rejected") return "refused";
+    const yes = w.guardians.filter((g) => g.vote === "approved").length;
+    const no = w.guardians.filter((g) => g.vote === "rejected").length;
+    return `${yes} of 3 approved${no ? `, ${no} refused` : ""}`;
+  }
+  function renderDocket(entries, archive) {
+    const list2 = numbered(entries);
+    if (list2.length === 0) return h("p", { class: "muted register-empty" }, archive || entries.length ? "No warrant has been opened on any listed instance yet." : "No warrant could be loaded: the archive did not arrive and the testnet was not read.");
+    const allDemo = list2.every((x) => x.e.role === "demo");
+    const rows = list2.map(
+      ({ e, w }) => h(
+        "li",
+        { class: `docket-row state-${w.state.toLowerCase()}` },
+        h("span", { class: "reg-no", title: `warrant ${w.id} of its instance` }, `${w.id}`),
+        h(
+          "div",
+          { class: "reg-case" },
+          h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)),
+          e.role === "demo" && !allDemo ? h("span", { class: "demo-chip" }, "demo") : null,
+          h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel, e.role) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
+        ),
+        h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
+        w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc2(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
+        h("p", { class: "reg-outcome" }, stamps(w))
+      )
+    ).reverse();
+    return h(
+      "div",
+      { class: "register-box" },
+      allDemo ? h("p", { class: "register-note" }, "All warrants below are demonstrations: three guardian accounts on one computer.") : null,
+      h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "Warrant"), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
+      h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first; each numbered by its id on its own instance" }, rows)
+    );
+  }
+  function renderCaseIndex(ordered) {
+    return h(
+      "ol",
+      { class: "case-index" },
+      ordered.map(
+        (e, i) => h(
+          "li",
+          null,
+          h("a", { href: `#case-${e.contract}` }, h("span", { class: "ci-no" }, `${i + 1}`), " ", e.run?.title ?? "The reference instance"),
+          h("span", { class: "ci-meta" }, `${e.role === "reference" ? "Reference instance" : `Demonstration, ${e.run?.date ?? ""}`}; ${e.view.warrants.length ? `${e.view.warrants.length} warrant${e.view.warrants.length === 1 ? "" : "s"}` : "no warrant"}`)
+        )
+      )
+    );
+  }
+  function field(label, ...value) {
+    return [h("dt", null, label), h("dd", null, ...value)];
+  }
+  function modeText(v) {
+    if (v.mode === "Bound")
+      return [
+        "Bound: the registry of the OpenZeppelin #983 fix binds auditor id ",
+        String(v.auditorId ?? "?"),
+        " to this contract, which sets the key only with a proof of possession. ",
+        v.boundToThis === true ? h("span", { class: "yes" }, "Read on chain: the registry binds the id to this contract.") : v.boundToThis === false ? h("span", { class: "no" }, "Read on chain: the registry binds the id to another address.") : null
+      ];
+    if (v.mode === "V080") return ["V080: the contract is a manager of OpenZeppelin's unmodified v0.8.0 auditor registry and writes the key itself (auditor id ", String(v.auditorId ?? "?"), ")."];
+    return h("span", { class: "muted" }, "not read");
+  }
+  function buildCaveat(caveat) {
+    const current = /current build is ([\w.-]+)/.exec(caveat)?.[1];
+    return h("details", { class: "caveat" }, h("summary", null, h("span", { class: "o-warn" }, current ? `Older build, superseded by ${current}` : "Not the current build")), h("p", null, caveat));
+  }
+  function recheckBlock(e, r) {
+    const fails = r.lines.filter((l) => l.verdict === "fail");
+    const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
+    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
+    const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(r.unchecked ? "Not fully checked" : "Rechecked here", r.unchecked ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
+    return h(
+      "details",
+      { class: "recheck" },
+      h("summary", null, head, e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""),
+      h(
+        "ul",
+        { class: "check-lines" },
+        r.lines.map(
+          (l) => h(
+            "li",
+            { class: `check check-${waiting && l.verdict === "fail" ? "wait" : l.verdict}` },
+            h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? waiting ? "waiting" : "failed" : l.verdict === "unchecked" ? "not checked" : "note"),
+            " ",
+            l.text,
+            " ",
+            l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx, void 0, l.text) : null
+          )
+        )
+      )
+    );
+  }
+  function provenance(e) {
+    const v = e.view;
+    const lines = [];
+    if (e.live && e.archived && e.comparison) {
+      const c = e.comparison;
+      if (c.agreement === "differs") {
+        lines.push(h("p", { class: "agree agree-bad" }, stamp("Differs", "bad"), ` The live chain contradicts the archive on ${c.differences.length} point(s):`), h("ul", { class: "diffs" }, c.differences.map((d2) => h("li", null, d2))));
+      } else {
+        const facts = c.factsCompared ? `${c.factsMatched} of ${c.factsCompared} permanent facts` : "no state (the instance entry cannot be read now)";
+        lines.push(
+          h(
+            "p",
+            { class: "agree agree-ok" },
+            stamp("Archive = chain", "ok"),
+            ` ${facts} and ${c.events.matched} event(s) read the same live as in the archive`,
+            c.events.archiveOnly ? `; ${c.events.archiveOnly} older event(s) are past the RPC's window, so only the archive has them` : "",
+            c.events.newSinceArchive ? `; ${c.events.newSinceArchive} event(s) are newer than the archive` : "",
+            "."
+          )
+        );
+      }
+      if (c.changed.length) lines.push(h("p", { class: "muted" }, "Changed since the archive: ", c.changed.join("; "), "."));
+    } else if (e.live && !e.archived) {
+      lines.push(h("p", null, "Read live only: the archive does not hold this instance yet."));
+    } else if (e.archived) {
+      lines.push(h("p", null, `From the archive (state read at ledger ${e.archived.readAt.ledger}, ${e.archived.readAt.iso.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}).`, e.liveError ? ` Live read failed: ${e.liveError}.` : ""));
+    }
+    if (v.stateFrom) lines.push(h("p", { class: "muted" }, `The instance's entries are no longer live on the ledger; its state is the one read on ${v.stateFrom.slice(0, 10)}. The trail of events and the links stay.`));
+    let check;
+    if (e.recheckRunning) check = h("p", { "aria-live": "polite" }, "Rechecking the proofs in your browser...");
+    else if (e.recheck) check = recheckBlock(e, e.recheck);
+    else if (v.format === "older")
+      check = h("p", { class: "muted" }, "The checks of npm run verify read the current contract format, and this build predates it: the page shows its trail and the fields it can read. The run is in docs/EVIDENCE.md.");
+    else check = null;
+    return h("div", { class: "provenance" }, lines, check);
+  }
+  function guardianCopies(v, labels) {
+    return h(
+      "ol",
+      { class: "seats", "aria-label": "Guardians" },
+      v.guardians.map(
+        (g) => h(
+          "li",
+          { class: `seat${g.suspended ? " is-suspended" : ""}` },
+          h("span", { class: "seat-no", "aria-hidden": "true" }, String(g.index)),
+          h(
+            "div",
+            { class: "seat-body" },
+            h("span", { class: "seat-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "seat-label" }, ` ${labels[g.address] ?? g.label}`) : null),
+            account(g.address),
+            g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad") : null,
+            g.popBlamed ? stamp("Blamed in the proof of possession", "warn") : null,
+            !g.suspended && !g.popBlamed ? h("span", { class: "seat-state" }, "in good standing") : null
+          )
+        )
+      )
+    );
+  }
+  function legalBasis(w) {
+    const commitment = hash(w.legalBasisHash, w.legalState === "legacy" ? "SHA-256 of the legal basis (an older run)" : "Salted commitment to the legal basis");
+    const quote = w.legalText !== null ? h("span", { class: "legal-text" }, ` "${w.legalText}"`) : null;
+    switch (w.legalState) {
+      case "sealed":
+        return [commitment, h("span", { class: "muted" }, " (sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public)")];
+      case "published":
+        return [commitment, quote, h("span", { class: "muted" }, " (published at the notice date; with its salt it opens the commitment made at opening)")];
+      case "mismatch":
+        return [commitment, quote, h("span", { class: "o-bad" }, " (this published text does NOT open the commitment on chain)")];
+      case "early":
+        return [commitment, quote, h("span", { class: "o-warn" }, " (public before the notice date: it tips off the target)")];
+      case "legacy":
+        return [commitment, quote, h("span", { class: "muted" }, " (an older run kept the text in the clear; it matches the SHA-256 on chain)")];
+      case "unpublished":
+        return [commitment, h("span", { class: "o-warn" }, " (the warrant was approved and the notice date passed, but the authority has not published the text)")];
+      case "unapproved":
+        return [commitment, h("span", { class: "muted" }, " (the warrant was not approved: its text stays sealed; only this salted commitment is public)")];
+      default:
+        return [commitment, h("span", { class: "muted" }, " (only its hash is on chain; the text stays off chain)")];
+    }
+  }
+  function warrantSection(e, w) {
+    const notice = [when(w.noticeAt)];
+    if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc2(w.originalNoticeAt)})`));
+    const outcome = [];
+    if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
+    if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
+    else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
+    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc2(x.from)} to ${utc2(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, void 0, "notice date moved")));
+    if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc2(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash, void 0, "late recorded")));
+    if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc2(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+    for (const v of w.violations)
+      outcome.push(h("li", { class: "o-bad" }, `Guardian ${v.guardian} caught (${v.kind}), item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash, void 0, `guardian ${v.guardian} caught, ${v.kind}`)));
+    for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash, void 0, `proof of guardian ${c.guardian} checked`)));
+    return h(
+      "section",
+      { class: `warrant tone-${w.tone}`, id: `w-${e.contract}-${w.id}`, "aria-labelledby": `wh-${e.contract}-${w.id}` },
+      h("header", { class: "warrant-head" }, h("h4", { id: `wh-${e.contract}-${w.id}` }, `Warrant ${w.id}`), h("div", { class: "stamps" }, stamps(w))),
+      h(
+        "dl",
+        { class: "fields" },
+        field("Requested by", w.authority ? account(w.authority, requester(w.authorityLabel, e.role)) : h("span", { class: "muted" }, "not read")),
+        field("Legal basis", ...legalBasis(w)),
+        field(
+          "Scope",
+          hash(w.scopeHash, "Scope hash committed at opening"),
+          h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc2(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)")
+        ),
+        field("Opened", when(w.openedAt)),
+        field("Votes and deliveries close", when(w.expiresAt)),
+        field("Notice date", ...notice),
+        w.lateAfter !== null ? field("Late after", when(w.lateAfter)) : null
+      ),
+      h(
+        "table",
+        { class: "votes" },
+        h("caption", { class: "visually-hidden" }, `What each guardian did on warrant ${w.id}`),
+        h("thead", null, h("tr", null, h("th", { scope: "col" }, "Guardian"), h("th", { scope: "col" }, "Vote"), h("th", { scope: "col" }, "Delivered"), h("th", { scope: "col" }, "Published"), h("th", { scope: "col" }, "Violation"))),
+        h(
+          "tbody",
+          null,
+          w.guardians.map(
+            (g) => h(
+              "tr",
+              null,
+              h("th", { scope: "row" }, `Guardian ${g.index}`),
+              h("td", null, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
+              h("td", null, g.delivered ? "yes" : "no"),
+              h("td", null, g.published ? "yes" : "no"),
+              h("td", { class: g.violations.length ? "no" : "", title: g.violations.length ? g.violations.map((k) => VIOLATION_TEXT[k] ?? k).join(". ") : null }, g.violations.length ? g.violations.join(", ") : "none")
+            )
+          )
+        )
+      ),
+      h("ul", { class: "votes-lines", "aria-hidden": "true" }, w.guardians.map((g) => h("li", { class: g.violations.length ? "o-bad" : null }, guardianWords(g)))),
+      h("ul", { class: "outcome-list" }, outcome),
+      h("details", { class: "custody-box", open: w.violations.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e)))
+    );
+  }
+  function renderCase(e, archive, no = null) {
+    const v = e.view;
+    const run = e.run;
+    const guardianLabels = referenceLabels(e, archive);
+    const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1e3).toISOString().slice(0, 10)}), extended by every write` : "not live now";
+    const ws = v.warrants.length;
+    return h(
+      "article",
+      { class: `case case-${e.role}`, id: `case-${e.contract}`, "aria-labelledby": `ch-${e.contract}` },
+      h("p", { class: "case-tab" }, no !== null ? h("span", { class: "case-no" }, `Case file ${no}`) : null, e.role === "reference" ? "Reference instance" : `Demonstration, ${run?.date ?? ""}`),
+      h(
+        "header",
+        { class: "case-head" },
+        e.role === "reference" ? keySeal(e, guardianLabels, true) : null,
+        h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
+        e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
+        run ? h("p", { class: "case-summary" }, run.summary) : null
+      ),
+      guardianCopies(v, guardianLabels),
+      provenance(e),
+      h(
+        "details",
+        { class: "case-more" },
+        h("summary", null, `The full case file: contract, rules, ${ws ? `${ws} warrant${ws === 1 ? "" : "s"}` : "the key ceremony"} and every step on chain`),
+        h(
+          "dl",
+          { class: "fields" },
+          field("Contract", contractLink(v.contract)),
+          field(
+            "Code",
+            v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? buildCaveat(v.build.caveat) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")
+          ),
+          field("Threshold", "2 of 3 guardians, fixed in the contract"),
+          field("Registry", modeText(v)),
+          field(
+            "Auditor key",
+            v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "),
+            tx(v.keySetTx, "key written", "the group key written to the registry")
+          ),
+          v.generations.length ? field(
+            "Guardians",
+            v.generations.map((g) => [
+              h("span", { class: "yes" }, `guardians replaced, same key: generation ${g.generation}`),
+              ` (redistribution ${g.reshare ?? "?"}, dealt by guardians ${g.dealers.join(" and ")}${g.left.length ? `; left: ${g.left.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}; joined: ${g.joined.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}` : "; the same guardians, shares refreshed"}). The group key and the registry's key did not change; earlier transfers stay openable by the new guardians. `,
+              tx(g.txHash, "completed", `redistribution ${g.reshare ?? "?"} completed`)
+            ])
+          ) : null,
+          field(
+            "Public trail",
+            v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; late after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")
+          ),
+          field("Record", `instance entry live until ${liveUntil}.`)
+        ),
+        ws ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
+        h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
+        run && run.recordedTxs.length ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash, void 0, t.what))))) : null,
+        v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
+        run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null
+      )
+    );
+  }
+  var footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("docs/REFERENCE.md", "claims-and-how-to-check-each-one") };
 
   // site/src/xdr.ts
   var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -4774,6 +5389,22 @@
     if (encodeStrKey(body[0], body.subarray(1)) !== s2) throw new Error(`not a canonical strkey: ${s2}`);
     return { version: body[0], payload: body.slice(1) };
   }
+  var isContractId = (s2) => {
+    try {
+      const k = decodeStrKey(s2);
+      return k.version === VERSION.C && k.payload.length === 32;
+    } catch {
+      return false;
+    }
+  };
+  var isAccountId = (s2) => {
+    try {
+      const k = decodeStrKey(s2);
+      return k.version === VERSION.G && k.payload.length === 32;
+    } catch {
+      return false;
+    }
+  };
   var TAGS = ["bool", "void", "error", "u32", "i32", "u64", "i64", "timepoint", "duration", "u128", "i128", "u256", "i256", "bytes", "string", "symbol", "vec", "map", "address", "instance", "instanceKey", "nonceKey"];
   var XdrReader = class {
     constructor(b) {
@@ -5124,6 +5755,531 @@
     return toBase64(w.bytes());
   }
 
+  // site/src/holder-view.ts
+  var count = (n2, one, many) => `${n2} ${n2 === 1 ? one : many}`;
+  var nameOf2 = (e) => e.run?.name ?? "Reference";
+  var warrantLink = (e, id) => h("a", { href: `#w-${e.contract}-${id}` }, `${nameOf2(e)}, warrant ${id}`);
+  function lookup(src, account2) {
+    const out = { named: [], readInFull: 0, unknown: [], oldest: null };
+    const sealed = [];
+    const unread = [];
+    const older = [];
+    for (const e of src.entries()) {
+      const s2 = src.record(e)?.snapshot;
+      if (!s2) {
+        older.push(...e.view.warrants.map((w) => ({ e, id: w.id })));
+        continue;
+      }
+      const a = holderLookup(s2, account2);
+      const labels = referenceLabels(e, src.archive);
+      const named = (gs) => gs.map((g) => ({ ...g, label: g.address && labels[g.address] || null }));
+      for (const w of a.named) out.named.push({ e, w: { ...w, approvals: named(w.approvals), rejections: named(w.rejections), delivered: named(w.delivered), published: named(w.published) } });
+      out.readInFull += a.notNamed.length;
+      sealed.push(...a.sealed.map((x) => ({ e, x })));
+      unread.push(...a.unread.map((u) => ({ e, id: u.id })));
+      if (a.warrants > 0) out.oldest = Math.min(out.oldest ?? Infinity, Date.parse(a.takenAt) / 1e3);
+    }
+    out.named.sort((a, b) => b.w.openedAt - a.w.openedAt);
+    for (const why of ["before-notice", "after-notice", "refused", "expired"]) {
+      const of = sealed.filter(({ x }) => x.why === why);
+      if (of.length) out.unknown.push({ text: sealedSentences(of.map(({ x }) => x)).join(" "), warrants: of.map(({ e, x }) => ({ e, id: x.id })) });
+    }
+    if (unread.length) out.unknown.push({ text: `${count(unread.length, "warrant has a revealed scope, but the page does not hold every transfer it names", "warrants have a revealed scope, but the page does not hold every transfer they name")}`, warrants: unread });
+    if (older.length) out.unknown.push({ text: `${count(older.length, "warrant is on an older build", "warrants are on older builds")}, kept here without the transfers their scopes name`, warrants: older });
+    return out;
+  }
+  function headline(a) {
+    const unknown = a.unknown.reduce((n2, u) => n2 + u.warrants.length, 0);
+    const cannot = unknown ? ` For ${count(unknown, "other warrant", "other warrants")} this lookup cannot tell.` : "";
+    if (a.named.length) return `${count(a.named.length, "warrant names", "warrants name")} a transfer of this account.${cannot}`;
+    if (a.readInFull === 0) return `This page has no revealed scope it could read, so it has no answer for this account.${cannot}`;
+    return `No warrant whose scope this page could read names a transfer of this account (${count(a.readInFull, "scope", "scopes")} read in full).${cannot}`;
+  }
+  var row = (name, ...value) => [h("dt", null, name), h("dd", null, value)];
+  function warrantCard(e, w) {
+    return h(
+      "li",
+      { class: "holder-warrant" },
+      h("h3", null, warrantLink(e, w.id), e.role === "demo" ? h("span", { class: "demo-chip" }, "demo") : null),
+      h(
+        "dl",
+        { class: "fields" },
+        row("State", STAMP_TEXT[w.state] ?? w.state),
+        w.transfers.map((t) => {
+          const text = transferSentence(t);
+          return row("Transfer", `${text[0].toUpperCase()}${text.slice(1)}. `, tx(t.txHash, void 0, "the transfer the warrant names"), t.rEMatches ? null : h("span", { class: "no" }, ` Caution: ${R_E_CAUTION}.`));
+        }),
+        row("Requested by", account(w.authority, requester(w.authorityLabel, e.role))),
+        row("Opened", when(w.openedAt)),
+        row("Notice date", when(w.noticeAt), w.originalNoticeAt !== w.noticeAt ? ` (first set to ${utc2(w.originalNoticeAt)})` : null),
+        row("Scope revealed", when(w.revealedAt), ` (${count(w.scopeItems, "transfer", "transfers")} in the scope${w.unreadItems ? `, ${w.unreadItems} of them not read` : ""})`),
+        row("Approved", guardiansText(w.approvals)),
+        w.rejections.length ? row("Refused", guardiansText(w.rejections)) : null,
+        row("Delivered", deliveredText(w)),
+        row("Late", h("span", { class: w.late ? "o-warn" : null }, lateText(w))),
+        row("Violations", w.violations.length === 0 ? "none recorded" : w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc2(v.recordedAt)}`)))
+      )
+    );
+  }
+  function details(a) {
+    return [
+      a.named.length ? h("ol", { class: "holder-list", "aria-label": "Warrants that name a transfer of this account, the newest first" }, a.named.map(({ e, w }) => warrantCard(e, w))) : null,
+      a.unknown.length ? h(
+        "details",
+        { class: "holder-unknown" },
+        h("summary", null, "What this lookup cannot tell"),
+        h("ul", null, a.unknown.map((u) => h("li", null, `${u.text}: `, u.warrants.map(({ e, id }, i) => [i ? "; " : "", warrantLink(e, id)]), ".")))
+      ) : null,
+      a.oldest !== null ? h("p", { class: "holder-asof" }, `The oldest reading used is of ${utc2(a.oldest)}. A warrant opened, or a scope revealed, after an instance was read is not in this answer.`) : null
+    ];
+  }
+  function exampleAccount(src) {
+    for (const e of src.entries()) {
+      const s2 = src.record(e)?.snapshot;
+      const items = new Set(s2?.warrants.flatMap((w) => w.scope?.items.map((i) => eventKey(i.event)) ?? []));
+      const t = s2?.transfers.find((x) => items.has(eventKey(x.event)));
+      if (t) return t.transfer.from;
+    }
+    return null;
+  }
+  function mountHolder(body, src) {
+    let asked = null;
+    let shown = "";
+    const input = h("input", { id: "holder-account", name: "account", type: "text", class: "mono", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "holder-hint" });
+    const status = h("p", { id: "holder-status", class: "holder-status", role: "status", "aria-live": "polite" });
+    const answer = h("div", { id: "holder-answer" });
+    const show = () => {
+      if (asked === null) return;
+      const a = lookup(src, asked);
+      const key = JSON.stringify([asked, a.named.map(({ e, w }) => [e.contract, w]), a.unknown.map((u) => [u.text, u.warrants.map((x) => [x.e.contract, x.id])]), a.readInFull, a.oldest]);
+      if (key === shown) return;
+      shown = key;
+      const text = headline(a);
+      if (status.textContent !== text) replace(status, text);
+      replace(answer, details(a));
+    };
+    const ask = () => {
+      const typed = input.value.trim().toUpperCase();
+      const valid = isAccountId(typed) || isContractId(typed);
+      input.setAttribute("aria-invalid", String(!valid));
+      if (valid) {
+        asked = typed;
+        show();
+        return;
+      }
+      asked = null;
+      shown = "";
+      replace(status, "This is not a Stellar account: it has 56 characters, starts with G (or C, for a contract), and its last characters check the others.");
+      replace(answer);
+    };
+    const example = exampleAccount(src);
+    replace(
+      body,
+      h(
+        "form",
+        { class: "holder-form", novalidate: true, onsubmit: (ev) => {
+          ev.preventDefault();
+          ask();
+        } },
+        h("label", { for: "holder-account" }, "Stellar account"),
+        h(
+          "div",
+          { class: "holder-ask" },
+          input,
+          h("button", { type: "submit", class: "btn" }, "Look it up"),
+          example ? h("button", { type: "button", class: "btn btn-quiet", onclick: () => {
+            input.value = example;
+            ask();
+          } }, "Try an account from the record") : null
+        ),
+        h("p", { id: "holder-hint", class: "holder-hint" }, "56 characters, starting with G. What you type stays in this browser: the answer comes from the data this page already holds.")
+      ),
+      status,
+      answer
+    );
+    return { refresh: show };
+  }
+
+  // site/src/merge.ts
+  function withEvents(r, events, eventsFrom) {
+    if (r.snapshot) return { ...r, eventsFrom, snapshot: { ...r.snapshot, events } };
+    return { ...r, eventsFrom, events };
+  }
+  function mergeRecord(prev, fresh) {
+    if (!prev) return { record: fresh, conflicts: [] };
+    const cmp = compareRecords(prev, fresh);
+    const conflicts = [...cmp.differences];
+    const older = eventsOf(prev).filter((e) => e.ledger < fresh.eventsFrom);
+    const events = [...older, ...eventsOf(fresh)];
+    const eventsFrom = older.length > 0 || prev.eventsFrom < fresh.eventsFrom ? Math.min(prev.eventsFrom, fresh.eventsFrom) : fresh.eventsFrom;
+    if (fresh.format === "unreadable" && prev.format !== "unreadable") {
+      const kept = {
+        ...prev,
+        readAt: fresh.readAt,
+        liveUntilLedger: null,
+        stateFrom: prev.stateFrom ?? prev.readAt.iso,
+        gaps: [.../* @__PURE__ */ new Set([...prev.gaps.filter((g) => !g.startsWith("the instance entry")), `the instance entry is no longer live on the ledger; its state is the one read on ${prev.stateFrom ?? prev.readAt.iso}`])]
+      };
+      return { record: withEvents(kept, events, eventsFrom), conflicts };
+    }
+    let record = withEvents(fresh, events, eventsFrom);
+    if (record.snapshot && prev.snapshot && prev.snapshot.token === record.snapshot.token) {
+      const have = new Set(record.snapshot.transfers.map((t) => eventKey(t.event)));
+      const keep = prev.snapshot.transfers.filter((t) => !have.has(eventKey(t.event)));
+      if (keep.length > 0) {
+        const transfers = [...record.snapshot.transfers, ...keep];
+        const kept = new Set(keep.map((t) => eventKey(t.event)));
+        const gaps = record.snapshot.gaps.filter((g) => ![...kept].some((k) => g.includes(k)));
+        record = { ...record, snapshot: { ...record.snapshot, transfers, gaps } };
+      }
+    }
+    return { record, conflicts };
+  }
+
+  // packages/chain/src/errors.ts
+  var ERROR_NAMES = {
+    1: "NotGuardian",
+    2: "AlreadyPosted",
+    3: "DkgIncomplete",
+    4: "InvalidPoint",
+    5: "KeyNotSet",
+    6: "UnknownWarrant",
+    7: "AlreadyVoted",
+    8: "NotApproved",
+    9: "NotApprover",
+    10: "AlreadyDelivered",
+    11: "BadProof",
+    12: "KeyAlreadySet",
+    13: "BadGuardians",
+    14: "WrongEpoch",
+    15: "DkgClosed",
+    16: "NotPosted",
+    17: "AlreadyConfirmed",
+    18: "BadShares",
+    19: "UnknownAuthority",
+    20: "AuthorityExists",
+    21: "AuthorityNotApproved",
+    22: "Suspended",
+    23: "BadTimes",
+    24: "Expired",
+    25: "AlreadyDecided",
+    26: "NoticeNotReached",
+    27: "ExtensionNotAllowed",
+    28: "AlreadyRevealed",
+    29: "ScopeMismatch",
+    30: "TooManyItems",
+    31: "ScopeNotRevealed",
+    32: "NoDelivery",
+    33: "AlreadyPublished",
+    34: "BundleMismatch",
+    35: "NoPublicTrail",
+    36: "EnvelopeTooLarge",
+    37: "NotLate",
+    38: "BadProfile",
+    39: "AuthorityActive",
+    40: "AlreadyFlagged",
+    41: "ExtensionNotRequested",
+    42: "NoSuchItem",
+    43: "AlreadyChallenged",
+    44: "BadTtl",
+    45: "AlreadyComplained",
+    46: "NoComplaint",
+    47: "AnswerWindowOpen",
+    48: "ComplaintOpen",
+    49: "WrongMode",
+    50: "PopNotOpen",
+    51: "NotSigner",
+    52: "NonceReused",
+    53: "Blamed",
+    54: "PopSessionActive",
+    55: "NoPopProof",
+    56: "DkgActive",
+    57: "Disqualified",
+    58: "BadX25519",
+    63: "UnknownGeneration",
+    64: "ReshareActive",
+    65: "WarrantsPending",
+    66: "UnknownReshare",
+    67: "ReshareClosed",
+    68: "BadDealing",
+    69: "BadDealerSet",
+    70: "NotNewGuardian",
+    71: "ReshareWindowOpen",
+    72: "KeyMismatch",
+    73: "ReshareNotApproved",
+    74: "EarlierGeneration",
+    75: "ReshareCooldown",
+    76: "CardsMismatch"
+  };
+
+  // site/src/shim/stellar-sdk.ts
+  var unavailable2 = (what) => () => {
+    throw new Error(`${what} is not part of the transparency page`);
+  };
+  var Address = new Proxy(unavailable2("Address"), { get: () => unavailable2("Address") });
+  var nativeToScVal = unavailable2("nativeToScVal");
+  var scValToNative = unavailable2("scValToNative");
+  var xdr = new Proxy({}, { get: () => new Proxy(unavailable2("xdr"), { get: () => unavailable2("xdr") }) });
+
+  // packages/chain/src/scval.ts
+  var QUICKNET = {
+    chainHash: new Uint8Array(HexBuffer.from("52db9ba70e0cc0f6eaf7803dd07447a1f5477735fd3f661792ba94600c84e971", "hex")),
+    genesis: 1692803367,
+    period: 3
+  };
+  var bytes = (v) => {
+    if (v instanceof Uint8Array) return new Uint8Array(v);
+    throw new Error(`expected bytes, got ${typeof v}`);
+  };
+  var num = (v) => {
+    if (typeof v === "number") return v;
+    if (typeof v === "bigint") return Number(v);
+    throw new Error(`expected a number, got ${typeof v}`);
+  };
+  var opt = (v, f) => v === null || v === void 0 ? null : f(v);
+  var nums = (v) => v.map(num);
+  var enumName2 = (v) => {
+    if (Array.isArray(v) && typeof v[0] === "string") return v[0];
+    if (typeof v === "string") return v;
+    throw new Error(`expected an enum, got ${JSON.stringify(v)}`);
+  };
+  var obj = (v) => {
+    if (v === null || typeof v !== "object") throw new Error("expected a struct");
+    return v;
+  };
+  var toEventRef = (v) => {
+    const o = obj(v);
+    return { txHash: bytes(o.tx_hash), eventIndex: num(o.event_index) };
+  };
+  var toScopeItem = (v) => {
+    const o = obj(v);
+    return { event: toEventRef(o.event), rE: bytes(o.r_e) };
+  };
+  var toDeliveryItem = (v) => {
+    const o = obj(v);
+    return { event: toEventRef(o.event), rE: bytes(o.r_e), u: bytes(o.u), v: bytes(o.v), proof: bytes(o.proof) };
+  };
+  var generationOf = (o) => o.generation === void 0 ? 1 : num(o.generation);
+  function toGuardians(v) {
+    return v.map((g, i) => {
+      const o = obj(g);
+      return { index: i + 1, address: String(o.address), x25519: bytes(o.x25519), suspended: Boolean(o.suspended), suspendedIn: opt(o.suspended_in, num) };
+    });
+  }
+  function toConfig(v) {
+    const o = obj(v);
+    const p = obj(o.profile);
+    const t = obj(o.ttl);
+    return {
+      registry: String(o.registry),
+      auditorId: num(o.auditor_id),
+      profile: {
+        name: String(p.name),
+        minNotice: num(p.min_notice),
+        maxNotice: num(p.max_notice),
+        maxExtension: num(p.max_extension),
+        grace: num(p.grace),
+        sunset: "Forbidden",
+        publicTrail: Boolean(p.public_trail)
+      },
+      mode: enumName2(o.mode),
+      ttl: { trail: num(t.trail), working: num(t.working) }
+    };
+  }
+  function toDkgStatus(v) {
+    const o = obj(v);
+    return {
+      epoch: num(o.epoch),
+      phase: enumName2(o.phase),
+      posted: nums(o.posted),
+      shared: nums(o.shared),
+      confirmed: nums(o.confirmed),
+      complaints: o.complaints.map(toComplaint),
+      disqualified: nums(o.disqualified),
+      updatedAt: num(o.updated_at)
+    };
+  }
+  function toComplaint(v) {
+    const o = obj(v);
+    return { by: num(o.by), against: num(o.against), filedAt: num(o.filed_at), outcome: enumName2(o.outcome), share: opt(o.share, bytes) };
+  }
+  function toDealing(v) {
+    const o = obj(v);
+    return {
+      a0: bytes(o.a0),
+      a1: bytes(o.a1),
+      pok: bytes(o.pok),
+      shares: o.shares.map((s2) => ({ to: num(obj(s2).to), ciphertext: bytes(obj(s2).ciphertext) }))
+    };
+  }
+  function toGroupKey(v) {
+    const o = obj(v);
+    return { epoch: num(o.epoch), key: bytes(o.key), verification: o.verification.map(bytes), inRegistry: Boolean(o.in_registry), rotated: Boolean(o.rotated) };
+  }
+  function toAuthority(v) {
+    const o = obj(v);
+    return { key: bytes(o.key), x25519: bytes(o.x25519), labelHash: bytes(o.label_hash), state: enumName2(o.state), approvals: nums(o.approvals), generation: generationOf(o) };
+  }
+  function toWarrant(v) {
+    const o = obj(v);
+    return {
+      authority: String(o.authority),
+      epoch: num(o.epoch),
+      generation: generationOf(o),
+      scopeHash: bytes(o.scope_hash),
+      legalBasisHash: bytes(o.legal_basis_hash),
+      openedAt: num(o.opened_at),
+      expiresAt: num(o.expires_at),
+      originalNoticeAt: num(o.original_notice_at),
+      noticeAt: num(o.notice_at),
+      sunsetAt: opt(o.sunset_at, num),
+      approvals: nums(o.approvals),
+      rejections: nums(o.rejections),
+      decision: enumName2(o.decision),
+      delivered: nums(o.delivered),
+      published: nums(o.published),
+      revealedAt: opt(o.revealed_at, num),
+      lateFlaggedAt: opt(o.late_flagged_at, num)
+    };
+  }
+  function toWarrantStatus(v) {
+    const o = obj(v);
+    return {
+      id: num(o.id),
+      state: enumName2(o.state),
+      decision: enumName2(o.decision),
+      noticeAt: num(o.notice_at),
+      lateAfter: opt(o.late_after, num),
+      sunsetAt: opt(o.sunset_at, num),
+      approvals: nums(o.approvals),
+      rejections: nums(o.rejections),
+      delivered: nums(o.delivered),
+      published: nums(o.published),
+      unpublished: nums(o.unpublished),
+      extensions: num(o.extensions),
+      violations: num(o.violations)
+    };
+  }
+  function toDelivery(v) {
+    const o = obj(v);
+    return { bundleHash: bytes(o.bundle_hash), envelope: bytes(o.envelope), deliveredAt: num(o.delivered_at) };
+  }
+  function toRevealedScope(v) {
+    const o = obj(v);
+    return { items: o.items.map(toScopeItem), salt: bytes(o.salt), revealedAt: num(o.revealed_at) };
+  }
+  var toDeliveryItems = (v) => v.map(toDeliveryItem);
+  function toViolations(v) {
+    return v.map((x) => {
+      const o = obj(x);
+      return { guardian: num(o.guardian), kind: enumName2(o.kind), event: toEventRef(o.event), slot: num(o.slot), recordedAt: num(o.recorded_at) };
+    });
+  }
+  function toGenerationInfo(v) {
+    const o = obj(v);
+    return {
+      generation: num(o.generation),
+      guardians: toGuardians(o.guardians),
+      verification: o.verification.map(bytes),
+      startedAt: num(o.started_at),
+      endedAt: opt(o.ended_at, num),
+      reshare: opt(o.reshare, num),
+      dealers: nums(o.dealers)
+    };
+  }
+  function toReshareState(v) {
+    const o = obj(v);
+    return {
+      id: num(o.id),
+      generation: num(o.generation),
+      newGuardians: o.new_guardians.map((c) => ({ address: String(obj(c).address), x25519: bytes(obj(c).x25519) })),
+      phase: enumName2(o.phase),
+      approvals: nums(o.approvals),
+      held: o.held === true,
+      dealt: nums(o.dealt),
+      dealers: nums(o.dealers),
+      confirmed: nums(o.confirmed),
+      proposedAt: num(o.proposed_at),
+      updatedAt: num(o.updated_at),
+      verification: o.verification === void 0 ? [] : o.verification.map(bytes)
+    };
+  }
+  function toReshareDealing(v) {
+    const o = obj(v);
+    return { b0: bytes(o.b0), b1: bytes(o.b1), shares: o.shares.map((s2) => ({ to: num(obj(s2).to), ciphertext: bytes(obj(s2).ciphertext) })) };
+  }
+
+  // site/src/rpc.ts
+  var TESTNET_RPC = "https://soroban-testnet.stellar.org";
+  var RpcError = class extends Error {
+    constructor(message, code = null, transient = false) {
+      super(message);
+      this.code = code;
+      this.transient = transient;
+      this.name = "RpcError";
+    }
+    code;
+    transient;
+  };
+  var BUSY = /queue (is )?full|busy|try again|retry later|timed? ?out|rate limit|too many/i;
+  function makeRpc(o = {}) {
+    const url = o.url ?? TESTNET_RPC;
+    const doFetch = o.fetch ?? ((...a) => fetch(...a));
+    const attempts = o.attempts ?? 4;
+    const timeoutMs = o.timeoutMs ?? 2e4;
+    const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+    let id = 0;
+    const once = async (method, params) => {
+      const ctl = typeof AbortController === "function" ? new AbortController() : null;
+      const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+      let res;
+      try {
+        res = await doFetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: id += 1, method, ...params ? { params } : {} }),
+          ...ctl ? { signal: ctl.signal } : {}
+        });
+      } catch (err) {
+        throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+      if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
+      const body = await res.json();
+      if (body.error !== void 0) {
+        const msg = body.error.message ?? JSON.stringify(body.error);
+        throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
+      }
+      return body.result;
+    };
+    return async (method, params) => {
+      let last;
+      for (let a = 1; a <= attempts; a += 1) {
+        try {
+          return await once(method, params);
+        } catch (err) {
+          last = err;
+          if (!(err instanceof RpcError) || !err.transient || a === attempts) throw err;
+          await sleep(Math.min(8e3, 500 * 2 ** (a - 1)));
+        }
+      }
+      throw last;
+    };
+  }
+  async function pool(tasks, limit) {
+    const out = new Array(tasks.length);
+    let next = 0;
+    const worker = async () => {
+      while (next < tasks.length) {
+        const i = next++;
+        out[i] = await tasks[i]();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+    return out;
+  }
+
   // site/src/reader.ts
   var ContractFailure = class extends Error {
     constructor(fn, code) {
@@ -5465,9 +6621,9 @@
     const auditorId = numOr(cfg.auditor_id);
     let registryKey = null;
     if (registry && auditorId !== null) registryKey = hexOr(await tryRead(new SimChain(rpc, registry), "get_key", [u32(auditorId)]));
-    const count = numOr(await tryRead(chain, "warrant_count")) ?? 0;
+    const count2 = numOr(await tryRead(chain, "warrant_count")) ?? 0;
     const warrants = [];
-    for (let id = 1; id <= count; id += 1) {
+    for (let id = 1; id <= count2; id += 1) {
       const w = objOr(await tryRead(chain, "warrant", [u32(id)]));
       const st = objOr(await tryRead(chain, "status", [u32(id)]));
       const vs = await tryRead(chain, "violations", [u32(id)]) ?? [];
@@ -6321,900 +7477,9 @@
   function recheck(s2, pinned) {
     const t0 = Date.now();
     const lines = [...setupChecks(s2, pinned && pinned.length > 0 ? pinned : PAGE_PINS, PAGE_TOKEN_PINS), ...s2.warrants.flatMap((w) => warrantChecks(s2, w.id, PAGE_TOKEN_PINS))];
-    const count = (v) => lines.filter((l) => l.verdict === v).length;
-    return { lines, ok: count("ok"), warn: count("warn"), fail: count("fail"), unchecked: count("unchecked"), info: count("info"), ms: Date.now() - t0 };
+    const count2 = (v) => lines.filter((l) => l.verdict === v).length;
+    return { lines, ok: count2("ok"), warn: count2("warn"), fail: count2("fail"), unchecked: count2("unchecked"), info: count2("info"), ms: Date.now() - t0 };
   }
-
-  // site/src/runs.ts
-  var REPO_URL = "https://github.com/otavioturatti/warrant";
-  var doc2 = (path, anchor = "") => `${REPO_URL}/blob/main/${path}${anchor ? `#${anchor}` : ""}`;
-  var ONE_COMPUTER = "Three guardian accounts on one computer";
-  var RUNS = [
-    {
-      contract: "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
-      token: "CAOPNE72G5FWYVXKYCDZSMLBNDOYOWNA5TOWIJQ2DBIB27LWUOSUH7M4",
-      name: "Full demo, Dec 20",
-      title: "The recorded npm run demo -- --full, on the current build warrant-dec20",
-      summary: "One warrant for one real confidential transfer, with the text of each court order sealed to the guardians until its notice date. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE while the scope is still sealed; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
-      date: "2026-12-20",
-      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 17", href: doc2("docs/EVIDENCE.md", "17-dec-20-the-current-build-warrant-dec20") },
-        { label: "fixtures/demo", href: doc2("fixtures/demo/README.md") }
-      ],
-      labels: { GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2: "Example Court (testnet fiction)" },
-      transferLabels: {
-        "07470316cf2d37303432795068f1bd716d9cf1d6b60247e6e4670dc02ed36beb#0": "transfer 1 (Alice to Bob, 25 XLM)",
-        "4bc7474d35a3e4e6ecaab13afa776699c6106d46b3e411bf09460677dd563f3c#0": "transfer 2 (Alice to Bob, 17.5 XLM)",
-        "38b647d70acbd7f5913af862d7e98d2468198b8860b4e79fef65d91a0b0dad92#0": "transfer 3 (Carol, institutional, to Bob, 9.9 XLM)"
-      },
-      sealedDocuments: {
-        "ddae68b0a409cb8515671c837f2c28bdea19c1fd994c567afb8e58d2045a02e8": {
-          "kind": "legal-basis",
-          "authority": "GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2",
-          "boxes": {
-            "0": "3a57737ee32484c8f1510b1b4380cbb508903f621c721464a2af0681faddd5211aae6bb83ddec5cc757a75e0ee3b8fae17390a3f0c1e760a0ab7911136b43d34dc16cbacd3360556e11668a58ecc9e769ea5c2a2cb352bb26c623aa643e1889312258af8eda9c071e51093ab3a6691569bd7487cff95fe839eb0b4a2db9d36eb256efbc9d9bc8e56c8367d8c4e6bcbcd103e4ac24e5506667aae18b7dd30ea95a1c2db4e1f81c65e4bf38dc34b8fd8aa579a346b5d8f2f570b86093afa4925ee9414f6a72cfd9c9b5cc8a83b93fd83b6c42ff940b1818faa3afacf8b1d6738281e4ce87e943de741e33ec08c709a3c7a349f9eaa9054d5d53fc42ba1c274a02e9956d96f084e81c649ba448e0520abc180c6131e3f0dab819f2e437ee30ccad0a30ee863e5fd35c87f5c3482ff5f86ffdd4788bd44431c500d578650",
-            "1": "c25071a262929c31729dfe79924a63d6834c57e23ee5e4e8d6bdacd9bacb7728c48b1e669cb2e260f485d6300c58c641c1f11a82bc96f0cdef5766c4b9412032b180f68cba5371c0cb40ee1663c0418d4c6f3df9fd4ae5b33e5d8ecb544fe2b3af17869881c411c63607c0b91a2a38e75a293b168b65a56b2553f5ab6e3fc3a31f3f18c1d90434e14a08c32fe39a67859d5861e3e2f0af3517acf9f9707fc5f66eb96198652d767db3a2149a8bfcf9972cfe322fd6dbf3f29257e6b7270c4d54a4aefb809596c64ae5462d24993e45bba0cf0cf66c9e7cf487e3617c0a48067039f4a7b4fd8d3e1ef5812a0c7bb86949462fdadc2f64da5922ca1b7b35dde19e2b34bbfb601b4a3b64671cb8d4217d64d566886c40e98cdbc0d8876631d13c941a52dfe8218c8b5efc30af965c7cd1846d381594a5d676cad3ef2690",
-            "2": "04c82f92127e8f0869a8efa8f8dde68c9b6b45f6a287b34100ac9dcbf8089a2a42abab32b19f0303a98d1d7613dba54155bd9aab9f4610cb188bd7685bfba2be05fd92c58dcfe77f221b91ebdacbe265e63a64e7ede6edde56968cb96aebd1eb5db5cdba862659566d9d9fac377742576c26d8c4e0cfb0d750550156c1e33a803489d64796c543c5d56b7d8ec4c04d2d040f41386aec24c8143ce30e07d1dde95906bda8567b97b0edecf8cd1ccd03b7d2160b3b73e3f04f6cca5454ea075a2af593016eaaab1cc2aeee634139f993f91e7a33e11717b9ff6f29b601ab98470d16b95d8dab1246e015bdc3c0f9675cb9a5fc0327b6d720964e24fe675ef0c5e684261cd2145c3276ea231a40d662ace609c3df7392ae794aadaf0a475e8d2924b1cf415753741ace17250aff672337a9facb90ffa421229655d227aa",
-            "3": "e3095f420375844c69e2c6dfa307800b56a0cb2175d90b246bade2c366005d72ede8c083e1485ec97b2ea487abb40459b63c6762a170ccafc32cf6864b8405bf8e74ab2b0b239a2ef3437e5e66badddddab766ffef97e5b69bfad433dca3cdee7f2a889c5faaf3c18bcbd29f3800c523161fc09bbda3cc9905b475569a5362b34879e41382fcc37c38a1f7507266c0a22ceb274d26c298629f1300b06dbd4774ed6c1de84a2b26e6217970048c97431e8e773e3e662833e6c07351941ba22d73b383d41a9d42bdff3112f1f82759207a7e3878623b021ecb41b6d2b5ec11a5b5c7e78966cb50be8f0e9a258b42c187dfa774da25ec968641fcdfd745092a6b1a523c0a2e11973ab969ee73070be7e69469525a7d3a9f5401ddeff5774e8bb1dcb7c6660cc02f5c517a39471614160284e75e929e016588be25f144d2"
-          }
-        },
-        "1f8c86377a6c868d8a7b8cc9bb074eac36c47490c282901e50f729f9c3f619bd": {
-          "kind": "extension-order",
-          "authority": "GAY6IQVAWMD4YKFOL36YGMP75OIRBAXD2X676TG5GYFTMWT4L664CPS2",
-          "boxes": {
-            "0": "8594fb56a8575457e44ed2a0e9adccf1d838edfd8161e65a1032e2fdefe9ba2fcb721e4ff3735d6fb9457501b35b0972bbb2406e7ecf5394ab3b5b1e60b9c787913db799ba33c7ce534478087217689bdc3ff238f16a2b6fefaa5a259990cbd57b989c8cd8a113a1f2694747dfca530112627100a89a04ebe5e6dba697409c62dd4fe432cef7065a6b0b79d26bf385d3eea5186893becbd4faddd5a3d31ebd860e03116eb6575f833458da5a61724ca65b9e776c328238a6d827bfc569fdd890458b258bd38bbb0093780c6fefad44e87736e0e979cccf79179fccad30c40c47a9cba579a9bcf63341005f121ce453461762ba860df3372e7040bca3bd6166dee8f8118fbb172a9473417a0497081da00349eeb41505872fbafacc9164e90322a1683700ffb011a02bec0a7555202fa8be4f870f3a098dcf802f1f11",
-            "1": "d18ec90490d1f18767354b64b189a8e374ca7c76df7ebae09ff980d47beeb005b8065feea40ec10779a92dd3b4b47bdf43596aa43133ea9ae92d019d856abf0093d2f99d2dde4044f5c4ca9508fbdb90f3228e3b107bc5fcbd3a763036fdccddfd5fb6d63034632af512e23b50a51aefb30f03abfb3aea6a19131e2458d18a9333e939560dcc4604bc99dbb2fac5bcd5de55a7af4fd9c6ea784ac39eb8144640bd8a71337e0443936c6434f51b47dbb59e34569e50409cecb39879c21742f7c68cba6446b6997e5c178c3ec5d0e51799d28a4eea8e9058caccb511617cf330be0fe3e47ec3d37b98c89fd26ede163efec105c33c357b34fc1d1e24e66d2a59613b2242691d75c4254243ee17f3541a8b39a3d070b7fb164f94efa951bd7a16d686c1b4eba494a262c7317a3d43ac78d0b762ac524b6205d30289a78a",
-            "2": "ddfd673d19eb1982bf9ba57def6427921910fe00bb7c9fd457b6126e76574c4b37d7405945a1ff6508ac60a8ebe22999c2798792c53a43deb51a5078107a759b893355444d1ad5cfcc3f8aeb35159770ad7e2741f433b034dbc57de3312d74196184aa0659c6835a568b0ba4aee3d0ebf4ba17f403ac3bb385c034dd79213f8b3b7bdf958ff8f900f2df2e46477970da325205ecd70a3a601027c0979bffd0e7c93f62d015d5f2c8697f2270cf1ea6bbcbf6e40e281d6775b4b89d3e5d20b69a4cb904a6ebc7a674b1d57bfc63c2d0a1eb5ff72e9b9e3df5a7d5d216558027e567485113d3f65ff7836a439e18b91024c67a72723cde5d4353aacf22f6134e6ee3de2a7be8489ea2a8c5c56c83babf8f9b95e9df8fab2ba1a0f23db408fcc1b84da1a52b34f84794808af0ee5d57577882398ee44fca6831366aaf73",
-            "3": "ea0a11a1b7a09d8424bd5a4bc03144a4f46b2c0be7bf8cd3ab64f2287957102b2dff15e8249128f39a47b0299c5e26b602f18f6ae1ef303e862786e8a5fe8247717e49dcadcb102d41955c4375938651024b8676409ae6901fcf4fb7a19a791f2f65ed69257b098d086b5e85697ebe6fce3a04bd2f25285a20184bf476c866fb74a2c605d875120fe360034244463f2747cc18b4c151790c8ff4b10637370a26fe57e6ead55468bd4e1aea91763dd42b6bcd40459c8c31bbfeb0fbe332009bc6c8eb94085ac32ae3df6b3b628567e015ad08f04d28bca5c6e21d03725efb9a864ef00d994cdea26a1264883b83e7c4c72eb5bfda6934fb03cbdbf5464d656d1ac9a1e9d2289c0ac8767f3efc5c59ac4143fbdb62f4235241325e8ebd6f9258cdbc6884b230cc9e73d3709d095ce97c76cc1f068bc7c095a8dc451689"
-          }
-        }
-      },
-      publishedDocuments: {
-        "ddae68b0a409cb8515671c837f2c28bdea19c1fd994c567afb8e58d2045a02e8": {
-          "text": "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.",
-          "salt": "7328850ac911bed552fb6d1f9cc8297fac2f12c4779765829a711f2e84408686"
-        },
-        "1f8c86377a6c868d8a7b8cc9bb074eac36c47490c282901e50f729f9c3f619bd": {
-          "text": "Example Court (testnet fiction), order 0002/2026: the investigation continues; the notice date of warrant 1 moves later. Demo only, not a real order.",
-          "salt": "3836622cc87c1d95fa9b9a015326f7dc490fc13136afee70793c444991e99a71"
-        }
-      },
-      recordedTxs: [
-        { hash: "1c629217640192ef8da57b580f0a74492590f5e8e2536bede4deee56cd37ae01", what: "The issuer deploys the Warrant contract (no admin; three guardians, two needed)" },
-        { hash: "d4382bba81bd31c9c5babd8e922db08879798268fb6188fc89a2b4616fbf54c7", what: "The issuer grants the contract the registry's manager role, its only signature" }
-      ]
-    },
-    {
-      contract: "CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW",
-      token: "CBUXL5PPMPQFK43P3EDYLGNNFZZ62BCARPITCNEVTBT62WHZLUEBOI3M",
-      name: "Full demo, Dec 16",
-      title: "The npm run demo -- --full recorded on Dec 16, on the build warrant-phase4",
-      summary: "One warrant for one real confidential transfer. Guardians 1 and 2 approve and deliver; guardian 2 slips in a partial of another transfer on purpose. The notice date moves under a new order two guardians approve, nobody publishes in time and anyone records LATE; at publication the contract records guardian 2's WrongPoint violation and suspends it, then checks one published proof on request.",
-      date: "2026-12-16",
-      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 5", href: doc2("docs/EVIDENCE.md", "5-dec-16-the-recorded-npm-run-demo------full-on-warrant-phase4") },
-        { label: "contracts/warrant/evidence/testnet-demo-live-dec16.json", href: doc2("contracts/warrant/evidence/testnet-demo-live-dec16.json") }
-      ],
-      labels: { GCLQL24F55WG2AUXJEAYY76EQ5DLZTK2OUTHK367DTJL43C66AUOPVBZ: "Example Court (testnet fiction)" },
-      transferLabels: {
-        "4d5e71ebb2819512c9d5db99eb5d90dff255334e7c356e0862b964fd5fc1b053#0": "transfer 1 (Alice to Bob, 25 XLM)",
-        "ba4a02b1a94bfdbd40393e2adf0ee568f7f81774760a8d20b152c4e40a190174#0": "transfer 2 (Alice to Bob, 17.5 XLM)",
-        "bb90b5742e6f978eb7eda44523e665fb37b0021eb27f26116a265721db599a7c#0": "transfer 3 (Carol, institutional, to Bob, 9.9 XLM)"
-      },
-      documents: {
-        "23737ec6b67edbcd2235dc4f7ee955d4745a56dec87e5504e52545ff1d67d25f": "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order."
-      },
-      recordedTxs: [
-        { hash: "fe30b87cd29fdf90ff6d058118e04010778ae32cf741010515c6834b4a2b8b54", what: "The issuer deploys the Warrant contract (no admin; three guardians, two needed)" },
-        { hash: "62ecb027a7175e8a57cbec55cea8656d6750151cc6c5e198bd90673c5e0d054c", what: "The issuer grants the contract the registry's manager role, its only signature" }
-      ]
-    },
-    {
-      contract: "CAX2FGFYRCEFF7M3OW6QZA3UMWXVTHPDMHXKURM6SQXKXMZ2EOFXIBMT",
-      name: "Proof of possession",
-      title: "npm run demo:pop on the registry of the #983 fix",
-      summary: "The registry binds auditor id 0 to this contract. In the threshold proof of possession guardian 2 sends a wrong partial on purpose and is blamed; guardians 1 and 3 finish and the registry accepts the key. The registry's manager then fails to rotate the key on its own. One warrant follows, with a synthetic scope.",
-      date: "2026-12-16",
-      guardians: `${ONE_COMPUTER}, driven by one script`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 4", href: doc2("docs/EVIDENCE.md", "4-dec-16-warrant-phase4-with-the-983-registry-npm-run-demopop") },
-        { label: "contracts/warrant/evidence/testnet-pop.json", href: doc2("contracts/warrant/evidence/testnet-pop.json") }
-      ],
-      recordedTxs: [
-        { hash: "cdf4b2971027c5da0961de7c5ebd2c6da96f103df40b5502bc1559a9cb35f022", what: "The issuer deploys the Warrant contract in Bound mode" },
-        { hash: "d1b3f9c726c888ef5fb112278a5b73060db815dc16d52a391894eb474eca5d0c", what: "The registry's manager binds auditor id 0 to the contract (bind_auditor)" },
-        { hash: "f13099c0a51324b7d28ae2eca0493d876cc12ca1232e2ebf9147be6de4d57b73", what: "The registry's manager tries rotate_key on id 0 with a key of its own: fails on chain" }
-      ]
-    },
-    {
-      contract: "CDHOTIGSIWEIR6DKYYEJYCCKBAKCMZK4Y3XTAYQUOXPEDUNKPDWPOPVF",
-      token: "CCTVBSRX6M7BVNA3WSKWOZPXT2X5LKLOJNMJZ7QDK7YILGHOSZ35Z52F",
-      name: "Guardian guides",
-      title: "The guardian guides in Portuguese on the build with the binding factors of RFC 9591",
-      summary: "The build warrant-rfc9591, whose threshold proof of possession uses the binding factors of RFC 9591. Three guardian processes, each with its own state folder, run the commands of both guardian guides in Portuguese: the key ceremony and the proof of possession on the registry of the #983 fix, a real confidential transfer under the key, warrant 1 approved and delivered by guardians 1 and 2, warrant 2 rejected by guardians 2 and 3, and the trail of warrant 1 published at its notice date.",
-      date: "2026-12-16",
-      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 8", href: doc2("docs/EVIDENCE.md", "8-dec-16-the-build-with-the-binding-factors-of-rfc-9591") },
-        { label: "contracts/warrant/evidence/testnet-guide-cycle-rfc9591.json", href: doc2("contracts/warrant/evidence/testnet-guide-cycle-rfc9591.json") }
-      ],
-      labels: { GAYE5AJ7Q5CR2KC2PEW6HV2EONKU4ZYPTX77KGI5FJ7O4GZOABU4I6RL: "Example Court, testnet fiction" },
-      transferLabels: { "d925ba72d0724792fa881b53014d199e7dc9baa34f5ebe66c5d5237a7911d147#0": "the guide cycle transfer (5.5 XLM)" },
-      documents: {
-        "44b8df805e7dbd5e52fca2e2fe7546ed559306d0d16420ba24ebde9966e85c9f": "Example Court, testnet fiction: order 2026-12-16/guide-1",
-        "5e88d0a23cf3fff48e0e7a448ef9cb5ef145694b21a52e334b10ae60bb48b474": "Example Court, testnet fiction: order 2026-12-16/guide-2"
-      },
-      recordedTxs: [
-        { hash: "2152a8c561cdf14a056c9ffad0c0f1d99c69dadaa0777483d0ea06a7a9ab6bb1", what: "npm run operator -- deploy --mode bound deploys the contract" },
-        { hash: "177792f9bc931914567eb00b317cbb861bd4406bbe7e2989d6ab539b30fcce50", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
-      ]
-    },
-    {
-      contract: "CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2",
-      token: "CAJLRWHX4RVEHITRZZ6KEUF7DEPQ2J4MDKH3DMOD4K5JTLWE5CNSBUAF",
-      name: "Sealed orders",
-      title: "The guardian guides with each court order sealed to the guardians until its notice date",
-      summary: "The build warrant-rfc9591, with the text of each court order sealed to each guardian: on chain and in the instance file only a salted commitment and the sealed copies. The authority reads each text from a file. Three guardian processes run the commands of both guardian guides in Portuguese; a leaked copy of the text is refused, and an entry that does not open its commitment is set aside. Warrant 1 is approved, delivered and extended under a new sealed order; at the notice date its trail is published, and the authority publishes its texts with their salts, checked against the commitments. Warrant 2 is refused: its text stays sealed after its notice date. Warrant 3 is opened with a notice date 30 days away: its text stays sealed.",
-      date: "2026-12-17",
-      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 11", href: doc2("docs/EVIDENCE.md", "11-dec-17-the-court-order-texts-sealed-to-each-guardian") },
-        { label: "contracts/warrant/evidence/testnet-guide-cycle-tipoff.json", href: doc2("contracts/warrant/evidence/testnet-guide-cycle-tipoff.json") }
-      ],
-      labels: { GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK: "Example Court, testnet fiction" },
-      transferLabels: { "ec0b566870a1dd0961289bcc2fa22a804520f94e3b8608ddc52de4b75984862f#0": "the sealed-orders cycle transfer (5.5 XLM)" },
-      sealedDocuments: {
-        "4a24c20506a2a6a427ab937ffa5f8d125ac980bc19db4502053623143c388842": {
-          "kind": "legal-basis",
-          "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
-          "boxes": {
-            "0": "1fda54e29712a06dc9fda9f148949a82350f2251570517f7cbd58176aa0d9a54bf7fbc5a8ce5cb9f229f5d3eefa01a91bd13f159ebcb73233197dcdbf83e749d8df435fa489547d1f6e9165a84f862181c84f4975db264a33c3ae0adf9b41752eed47d88d3584439c57f04859b58b5194a9b62914249fd4e1a853ad707b71c48987c763a681e610ae6d322067e30973ec6eb008d9df0aa3594a80acf8d33c1ca06583bf7ebc84f5b7851ce1dd006bd6d63399119c032bed24b62eaaee822ff2a8a06357f1000b17bbe3c4ea615fad9d9b12eab65a0004108c728bfb955aafedebfa78f70a184c5e6e9699be3a9ed026d6e64eabc5d2e7090308eb4bffdc8c658ad4ae43f15a39e0b3639d02252653f3316d090747c9d336d47006296a89f9a1549b92d2b8c6797c7cb63e00333a6449d200e462c4a7a352211ea7f80",
-            "1": "634e77d1f1fab7dd3d9197843e209802095ccc3d09247fada8f6d9621245cb40ac7df5a106c9e92e4240cd6edbbb3aa3c6824f0c1ab1add2c521b036c74dffee072ce508f26dbbdd03bda117345a08514453d8431659795fc64299f16ae3d10f99b62b14b9969064bd328d3dc614fb25669921c7db01befa00804735236bdba15d8b09230c872ac4dad589873c86b261f98ab3fef1dae23b28156250badfe1822e3e0544e5eb80874ab4bf49036a17905b3d31b849b2dc38dcc991ce65bdde1233a0ad393e6b407b3e2231fea79d490e40b1b97b9138a4da78516960a8bd15a76b820be8241c6f0a5a47df78fe78c746a8abe622b25353581a11550fcd5000e72170f4cfeb0e96a33a88b6774c64c424d363f08bf47fe356b4a22071c0a2834a106cb378c995f3368a427486d279d89bc543279c69aa7a9b31289a61",
-            "2": "2a58f7fde349140f8cb63f8be536b99d633b652b47d370342e200d406e078722142ad8048155d282cb728494783d13ecf6ba047018281e8bb42d66a072ef3f4b2fc609d706f2b33efb56a1541119b5782ae8fb729901b96e41caee4463583aa1ccca5e1e2c4363ea0ed9818339227710ce399c941f92203b02a0d2d7b7b3791a4f8545e81458280292dcf34aa843d176c7cb3d6d448b7b7fd0c4ea71d812b2daf888eaeed558b8475fe1c0bd22278a3dec68ea9e9fa9a35f389667cdfcd267c542c6e104c693dbdaed683adc3a73bf20124e80ae3979d115509c8ab721a8ad538266e4c5311b38100e46e88e6f71512be5a8a6149b41e0b145febab5a1c04ba4d3f0946773f7b0ce0e79b0a1fa012e5ea837bef8ed95b436dce703d01de5d5ed376f3eab8150de0683ffaf1815301722c6d607134e2bf992d36980ac",
-            "3": "782ee75ebe3b36374a56b8ae42068147a50db4b66f1104300f25b6bde46dea25cf84825ab5dece5898e322aae3c05f01c400e831134e431009ddbd0a11457f94ad976f18fa6225adabfe5060cb071566723a6c3ba187fc1de9ecb9a3d5b84ee3d918a664ed8037b071a56c1db22c564b1e152d7fafadc2054f6b75b39fa2710b1944d84cce307565e18fc40686c861245410296c14fd2157471f71ff0f1e582603ae4d4e2edce4280c4ea7a9ab502e6141f9bf130da83db2a1f65f9ae2297254187dd7b0fb319146cfb24981814db791d15face2fae988040ef055c4395f50d82366450816e17e4ca0ec41ddf7097932d550ce495aabdf027b27f73cd68b0b1cc7f49c0cb17fa7687595cc6c928acd73990e0874ac5130e4aff36f99cf82f739f350bcd103c145190efb04782dbd2a8500946b4ce983f556a3a30e86"
-          }
-        },
-        "531bac4831eb9c0a5e60594e339fcc13222b0b4f0c87039a7df7d3b932f69f2d": {
-          "kind": "legal-basis",
-          "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
-          "boxes": {
-            "0": "71331faa5066754ab0cf6156ae2ca1ad992635bef0c0af247c85fcfa68bf816fd584ef5dfbf67db0621ed0b1667ba1a00822acf9d36b73a1cf1d87756b1ddb22fa5d96e8d5d08dbdac16e19e57bd1c340da9311a4005c8d93826610bcd181912dd1be0a3d3ed6f77fc796bdf1f1f0e37bb69521cfaeaa2c82bcc79fbed05739b077c2dd2cda02444ee44b631bb071aed836d2944466bf7063a43d174c46e5532edca57224c871375566dc8b6878fdc18d802aeaa27a88385c8166b44d921eca8fc1c097c6ce1e309ddb57ea6c0dabb5a89d9b1f2c030255373ee28af7204effed4b0e5057da84d38bed972619938bc834e524e30bcc189df59dc4934a0872b5c7235f2e020f2f1e1fe369dd97fb9a6695ff30ee8b27f1b82a1a5d60e1ccfe4c6930e44fe462425c645174cdd59f1a24ef01ab4d8a500bb898682cc22",
-            "1": "c6ab8c875c8418c5d67c714b8e0bdfbf5137f505027ebc911f1d1b6a2f7f795dd9b6aaf215def1913a10f92792457fc8202f5557d7fa1bb127dbaf5c7204c680a32210e15cc1a55aaca1f5e97444d53b2794f3c772d71271fa3805643ddd41d74073c212b71c92854bfc5df512f5081f6ad4625ca9064d8ac44c592b28831708d94fdea67276135b6eb3c8c1cafda1cfa88a996766f9154b48a2433377d06d1c070c9d8408ff9c6c45feb9cb1c365d8a009c586425f550aa82a573d6f52a3da5ee38dbbc9f9cd2be600f122e727ff4cb759bf02dc0d94662fb48ce5661196014eda0f7839426c996135d11031954a4896941c8f7bea973a62c8a4e9f80dd40b02ea9c2fd729a265d85fbd5ff5bd5182e990ea01b2a2d5efd4389f0055b458fb12de54a2a14acf9c6d447047a8fc960d900b01734c599614432049aec",
-            "2": "5b2d5e18fddeb679c03a3f487f6ebb7d4cf09fe1e8003dcbd99b1c8c4029c0161093372dbf970099a6362a99e05fe449593526f6fc74d2a915b480b7b779eccf5b4777bcb8875e65b88d73956ff00d704fee211fa9913311982c506d13fa94397d34f984ac04c6f33f02b95afd07be2be691b431168de7c6048a71cd275d3261c2913f81f43de6677b959434b590e30274de50c7dca663d9c77afc735fc6c9ef80d9f504fa7953f8a5b8078dfe2fd04d4b47b0edc34e4d57628bdd3e760de6f75f5faac1c4f88c4422d5ff845f50ecd3c2e4ede70ab84f1ff46a048522097e70de3f6303d5b35c4f5405a4e3f0cd74c909d40144e6c69ef20b8847e89d05ef0fe5520c957f055048cb0cd787e782450d59aa0604aeeaeb0c9b0620196b65f95c4d43477791dbae873309c20b3a9f66e80cb7deddf490715af3b80c00",
-            "3": "dc2c530a037bfe7764ffe9239d1398bc09e254de19851cf6bdb301f99f99de2993bc5ad59a6f9c1f9d560aef798f8f2950bb9c1a26be105e491e04927b6865d734e8ca0cc708914abd6c3e70fa0773ef356cdc82be41e0633c38d0164800afa6964dede6992ee4191711d41808c4e9f1dae0c69ee06628e575270b10727f4b270f7ca1318ef2885e8ebde24913d9dc80e07bb8671c1a976453b2739c0737226cb3614a347b2f8eddf18452bf8a413b0a2649740aa08c78988637dd4c05843999a1947842ece50d1e036efb06c1d612d9cbdc21d71764d76a6a031eccd4b69c54b3fbf37153d82bf10029ca238acf59883811ec432085f95c1953ddb14459fa7b032d01dd511765c7297c1f6b9bd284a34d11bb1e16355583f5314279a7862d1490024dd37f5a945a75fd1a8a3b3a2c7a82ce356144e4ea7d00e6d3ea"
-          }
-        },
-        "9096f3188a40612c01dd7efbf740794e32ac4ca0e7cf4be501d5bf9746a72257": {
-          "kind": "extension-order",
-          "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
-          "boxes": {
-            "0": "63d937cf27898f3a85651cf27033c56a20f26d4e07c8ff354623f17126c24f5d36a07ce045566d31af362c03adf00b43967fcabbf34ad4bfc174e6c4c0107b2bb1406faa02f349abe4cdd6347eedcfa294d048a9e376564beb0e938d1fd18c94096bef6c96807cdcdc08e90ece0cbe38e9823546faa80cef1e96eac5f503d6fae918885d8481f2682b9c3fae06b930cea0d72842dfc664986e5ec84ad3d9e4478fd4c6d3932811e20ba077463ef6cb6ca671b3620d4389e2b706c812eb15f308a7b09cf0d50ddb29a908cbfaefc8c91725e21d2be5f6f55d668697ba805879da11d5432e4f2d6c70640be9c9d1b9bdeba1bf3b6fa24066e8376f99e8e34ad54351471262d385001dbcf79ee914bb6757eb9f7f70dab6f1fe97fc331eb2d4768956e567cb604627ea964f580fee6e3c8487daed88cd0cdc2269286215",
-            "1": "86fb15da4d865ede85c56b0d975590674c4c58cb88de94d2eb0d5a298be34a6eddc029db6546d776d0a613904068678ed7a3420346b565b6cf358ab731ccfabcf3a1359e311d13efe82c4fe341ab664c06437517f9bb018fc93ccac3a539d4ebb505afc8d4478063c73e4d6236e18722dc0d9ab6349796e09134673e54df329df9150c57495b58aa5b531581a8d4d816adf340eda73c1abd08265c6bbebd755173f9ec81b5774f07c4460d3dc41d1c34a00d887ea91992e02d661cc5062a07650ba9875497d9c61b0ae3d7bf0bc652cc8bb83deb25a302b5385ab9dea1fbc777e15afab233888e8d3cb14d40329493186f6b80899eaf6ec6a17993c331220bb7772962afd7f4583e9b3328fbf842c4988602bfc3778da3d61a7ce1d460f33d4bf8660419b31a457a05483c83ee6dac2cb0fb905f79c4eb1a25ec1244",
-            "2": "bf6921db1569057c9cab952420408bc5551fc5d2b9738c61dae1b5738d5cc81f6bf1464bf53346a432a7d563e6c795b1508e1616251c0e3faf91a322fbbcd6c39d8de250c6d2b6907c0253085b736425de3d68b27f464b1a4638c7e083ee7e91814369508a4e6c0347a68a7e83daa403bbf8bc94ae6d8caae01f3d6f38a45256c442b2407d555c6d7fb7c099da3ece5db589e33c664de53adca951bebec31769eac0fb9780cf9b3f873224fa3e59778a54511881b69e0b3b18b66af4bc49a24a11524a7bda222b040a7a06e90628b290d1b7587d2f106d75606522eff0cde6b8951a9ab605b99ccaff33d2b41041b4622491dc6e57c4c9c249c0bf79a5ae23579c30f38f912fabe35d5dcbcaf0349828515b6bc78b3b30311c4ceb9cf49157d8a57d291135b283a05dd461731c42c568ff8298ac12fd024355b0e9fa",
-            "3": "4180de2c973c53050b5efbdcc7530d1276cefc073c689098e2d6fecc0ff5af35e2790262e77dfe9c3de2b77a873f65fa8a8a09f3ed70a4e22f853bea655bad2e96dede2b4fa168f2bca7a4acc14e77578ac5af2706567665f2b56842a7778021c19845f51d42614507d88260d479585828f943d1eab51ab3dd0173011b6413709e0bd264d93d59b77c1fd5f592f3a9ba9648f9711b6a0b09ba953111c22e3e9c901b6eee87dd19e5e46445b2806c5720265dfeff50f4262dc2346714fed568673a27754e71f0a074afaa73d6b16a6263909f08e32da0e8d0f7b3f064b684a43bcbe9a5694b83e309141dc477f7986659220051880fb76f0929e06e76dfec5a4461061c20f105caf7886b5115a32435d79707bb6bc9fb51b90c3238f8bec84ebbd4da0657d50ede8ae8418d72cf901b5410e3de961e957272a07e3f47"
-          }
-        },
-        "330f4a59cc362c6d97d6100618b975c91af6f710e17a1cff25c0b8dd5b524702": {
-          "kind": "legal-basis",
-          "authority": "GCEH5NIDX77ZT7CTLBJVQB7KYWLUOBIH2PTQONTIEHMM5KQHOSAZUBKK",
-          "boxes": {
-            "0": "bca9ab941accf6e8011b3635e5c9fc5a941a67e2b8c4846ac6069d4f1544131a8d0ec18f22d253a815b7a3b8f1f1c1839659d393d449495646ed87505c7cb38d3ecfac24139484d4c11ba4a90440efb9e14e8a4cbe9bdccb85aaad42b24ae386fd3015781f9bb5aa18d823b024d0e1b2c7d07d32bb0783e998f066380bb142a254e092c10d9fb5fcbd789c4c4699aeb5e3dbfc840f8ac9f0d70fe1878e4d86bff5aa8867091687de21e16330330ac079f21412483bcc81aae3928baab582a9fa82b1722142e7a3f1f3a9a5c51fcebccfd9257a22d1276ed792b975ce2ad281156b28859634cc44823451956831d06cc4567282e489b44789d242195805c92da8ef8e20cb24be99a3849d082bb001e037a8d819d281d4f63eaad3bf39ae708c1f7800929afefef9023b6e35154dfa1382eb1782b551d049a3f5ecf01c",
-            "1": "5a7aa973c2b238d429ddf36eed582e48530999a212ecf27fdb797f3736d3700c0279ac24b3006f5bc26d521459d55550342504af0979b575f999a5877a312b1c8cb9f99eb8d6903fdabeb330073db54178104db27adb455904e74ea5e7bb744bc7c2c94832a968588f5c8a5fe4ae7a14c7181e010178ed53e871d64fc3661e66d7cdd9f3c44613bf8b552aa028130f93da0bf60ed32275b7d14dac5ac5fac137cb0643b3c652516de9114005fe4b2f0b2de3def59359446955efbd478a43afd28c08151ff14d90be1500ca9a00ef2fb7e9c7a55a06de862e3135a8bcfbcea75ddc4c48affbecfa3ff3d7288563bfbb8b16b2854462e2bbe1f7ac2829f7a999dbe7abeca6d8bce5c17582ebd8b09743d54b9f405f79d7ddd6170e005178990f1e2c7d5cd4f1236104a8a0d4a734a3227864394b9d48d94e2e0b42c595",
-            "2": "2063ebf46cc4bf7c6788875174fb596aced52e5b57a5e39a0b94651344f8805334dd279971676b442b5409fa462d8d3d418aca162a67113e4838cdb5399524934b25e648d83015d5b4b3bb2933eb06d142af23cc21bc45183ed80b54552c0e5956a0bafc23e4a7c4edfb768a256a3f76c5386b56026f5b4927db9b49a1f23dbbb2354bc4c58b616f0b0291c3fc5dc19be78ce5c6b73b1ad80fb668b5a7d2bedfc80c6617325e59595af907d5c628f20b7920ae056f3c93073110cff1f3cadb50f50a3aaa87ec13a7969ce3fb3954d94eaf6fd0e4697bb6398df0d54841e751d1f463fd8300e228cfef60f6b1a0a2562b8a34bcd7f3beb3a3e5c2a4d80c674db30b7a49c6b21ed93f7da367fdeaad80c84fbcd6d9506a6a1dcb6d6d89261248d89426ed192bc2b6c24302640909e7e6d6c61903124bbf89007e0f7e32",
-            "3": "518643eb607dc300ca251ec4ede3b4a94a1aa2df42439503f132b4b94cf8a63697ed10b84ddf7173d9fd3ff3e193d9ca267f49c1efbb89bdf98a82c5c5ee37c40f8ef3352f201e05f864d88dee7c7d68109ac52cbc5bdfa7f78d5dcf657aeddf340e1db9711ef7d912ebc95982af639ff08c851d20ccb27ed4bbdf26ce157907da928bfd0dc26dac4767919b2c8f37e638a3980903fdadf63101fc6f0163f583663870c1a1137dada09d836ad61de1b4980a6162435df79dd2b30322063c53020d1c4b808ce08ead5631a5393aff9b02334ef9a227fff4b77848c34b8ac85bd4bb41eb65b27cf1a7dbd6821a62a861de224d0455cd036abfed9073cb9df5d4218e461d0aaf1cbdaff94b389006446bb37843963e71822edf44e7cb30fb56188550a7d802ee609187cbbbc0ab05f9bfcb7964155e094bb2c4d3114102"
-          }
-        }
-      },
-      publishedDocuments: {
-        "4a24c20506a2a6a427ab937ffa5f8d125ac980bc19db4502053623143c388842": {
-          "text": "Example Court, testnet fiction: order 2026-12-17/tipoff-1",
-          "salt": "ca899fbec955ad40f92add581864ed724a58e8c28a3230e879adf332f7d785dd"
-        },
-        "9096f3188a40612c01dd7efbf740794e32ac4ca0e7cf4be501d5bf9746a72257": {
-          "text": "Example Court, testnet fiction: order 2026-12-17/tipoff-1, extension of the notice date",
-          "salt": "cd5b1fb7272afa393c967c04a80c79c6f8a1f43f137113edb31cfefcada5bd72"
-        }
-      },
-      recordedTxs: [
-        { hash: "240298c1cce1d38e2fb1f5e6e9af592878013f6014dce8bf7e73283b529c5a31", what: "npm run operator -- deploy --mode bound deploys the contract" },
-        { hash: "8559db2a67ba5167866c415f9f9914d037608580a97678e1babe73ef63f19f6b", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
-      ]
-    },
-    {
-      contract: "CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI",
-      token: "CCWVFUQLU3BX3ENLGOYTDLH5MU6D3TWVD45BSVHKARBHQ4ZF5FIHDEJ2",
-      name: "Guardians replaced, Dec 20",
-      title: "Guardians replaced, same key, on the current build warrant-dec20",
-      summary: "Three guardian processes make the key with the commands of the guides and prove possession of it to the registry of the #983 fix; a confidential transfer of 6.6 XLM goes under the key. Guardian 1 proposes replacing guardian 3 by guardian 4, guardian 2 approves in Portuguese, its vote naming the new guardians' cards, guardians 1 and 2 deal their shares, and guardians 1, 2 and 4 confirm, each proving it holds its new share: generation 2 starts with the same key and the registry unchanged. A warrant on the transfer from before is approved and delivered by guardians 1 and 4 (indices 1 and 3 of generation 2), and the authority opens it; the run ends there and nobody publishes the trail, so the warrant shows LATE.",
-      date: "2026-12-20",
-      guardians: `${ONE_COMPUTER}, four separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 17", href: doc2("docs/EVIDENCE.md", "17-dec-20-the-current-build-warrant-dec20") },
-        { label: "contracts/warrant/evidence/testnet-reshare-dec20.json", href: doc2("contracts/warrant/evidence/testnet-reshare-dec20.json") }
-      ],
-      transferLabels: { "b0009a39565f43f91d25d08564f202bddcd61396a89838f9bad818eb0dda7d3d#0": "the transfer made before the replacement (6.6 XLM)" },
-      recordedTxs: [
-        { hash: "910998dee11237a91bbcf89d0e89273312a77803d399de340806c75268af1699", what: "The operator deploys the contract in Bound mode" },
-        { hash: "c6977445b9e63a2eb873093764a8e4afd320712a94f543ed1ed16f85c946306e", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
-      ]
-    },
-    {
-      contract: "CBDJIMI5VROWOYCUO4O3LXUXC53TD5ADGGWRULPT7D3FCAHZWI2UZVP7",
-      token: "CCGKGCFCJ5AXPOLOYILH37VIXPOLW33J42RKEGXPYTFFRBKIOFZT3NQI",
-      name: "Guardians replaced, Dec 18",
-      title: "Guardians replaced, same key, on the build pinned as warrant-reshare",
-      summary: "Three guardian processes make the key with the commands of the guides and prove possession of it to the registry of the #983 fix; a confidential transfer of 6.6 XLM goes under the key. Guardian 1 proposes replacing guardian 3 by guardian 4, guardian 2 approves in Portuguese, guardians 1 and 2 deal their shares, and guardians 1, 2 and 4 confirm, each proving it holds its new share: generation 2 starts with the same key and the registry unchanged. A warrant on the transfer from before is approved and delivered by guardians 1 and 4 (indices 1 and 3 of generation 2), and the authority opens it; the run ends there and nobody publishes the trail, so the warrant shows LATE.",
-      date: "2026-12-18",
-      guardians: `${ONE_COMPUTER}, four separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 14", href: doc2("docs/EVIDENCE.md", "14-dec-18-guardians-replaced-same-key") },
-        { label: "contracts/warrant/evidence/testnet-reshare.json", href: doc2("contracts/warrant/evidence/testnet-reshare.json") }
-      ],
-      transferLabels: { "a6a8eaca9983a4babec72ff12bdef0193cfabac81a0e2e8d6c83ad4d46b647d5#0": "the transfer made before the replacement (6.6 XLM)" },
-      recordedTxs: [
-        { hash: "596727f3e47412334b51d139ab5c089e9f778d9d01c763a3ccc35f19fc82251a", what: "The operator deploys the contract in Bound mode" },
-        { hash: "d6e2a51820d0f522520f0d6f172712c38891714fd4b640cf93f34316404c01d9", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
-      ]
-    },
-    {
-      contract: "CBFDC27WDCVCTC62QDWIEKT4CNKBZ7YF6VGW2LWWLS3GPYPQVWJXVACW",
-      name: "Guardian processes",
-      title: "The proof of possession inside the guardian command",
-      summary: "Three guardian processes, each with its own state folder, run the key ceremony and the threshold proof of possession with the commands of the guardian guides; the key is in the registry 101 s after the start. No warrant.",
-      date: "2026-12-16",
-      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 6", href: doc2("docs/EVIDENCE.md", "6-dec-16-the-proof-of-possession-inside-the-guardian-command") },
-        { label: "contracts/warrant/evidence/testnet-pop-guardians.json", href: doc2("contracts/warrant/evidence/testnet-pop-guardians.json") }
-      ],
-      recordedTxs: [
-        { hash: "73dab67e74aace2ca9c9aaf15354cc681b79fc56b5ce0a740d31ab235ccc37cf", what: "npm run operator -- deploy --mode bound deploys the contract" },
-        { hash: "42d1e8e1e26b17500aa1c34459e9706f81cd7f7b948ac94c86b0abcc1f03129e", what: "The registry binds auditor id 0 to the contract (bind_auditor)" }
-      ]
-    },
-    {
-      contract: "CAUKTL2VEDPLQUAEFMOFKVTV54PRS2MGT2ZGYSODKMS53EVHFE5NUZ3I",
-      name: "Silent guardian",
-      title: "A guardian goes silent during the proof of possession",
-      summary: "Guardian 2's process commits and is killed. An hour later pop_restart blames it (pop_silent) and guardians 1 and 3 finish. A short-lived instance: its records were set to live about a day on the ledger, so later reads of its state come from this archive. No warrant.",
-      date: "2026-12-16",
-      guardians: `${ONE_COMPUTER}, the proof of possession as separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 7", href: doc2("docs/EVIDENCE.md", "7-dec-16-a-guardian-goes-silent-during-the-proof-of-possession") },
-        { label: "contracts/warrant/evidence/testnet-pop-silent.json", href: doc2("contracts/warrant/evidence/testnet-pop-silent.json") }
-      ],
-      recordedTxs: [{ hash: "974f8a729b436da37c6c04a756c18ff67917e5fb878bb4df66f1a98690602b71", what: "The operator deploys the short-lived contract in Bound mode" }]
-    },
-    {
-      contract: "CCZYXO4H2QNSSOHCOZ3PMCNP7HUJ7QAJMSE5PNGSZSFZGNJVCAINVVJC",
-      name: "Phase 2 build",
-      title: "The warrant-phase2 build: the paths the first runs had not reached",
-      summary: "A complaint in the key ceremony, a key written later with finalize_key, a notice date moved by two guardians, an OutOfScope violation at publication, a BadProof violation found by challenge_item, a warrant rejected by two guardians and a LATE flag. The scoped transfers were synthetic.",
-      date: "2026-12-16",
-      guardians: `${ONE_COMPUTER}, the real guardian, authority and operator commands`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 3", href: doc2("docs/EVIDENCE.md", "3-dec-16-the-warrant-phase2-build") },
-        { label: "contracts/warrant/evidence/testnet-phase2.json", href: doc2("contracts/warrant/evidence/testnet-phase2.json") }
-      ],
-      recordedTxs: [
-        { hash: "08f3027483f099e4038f9dda607bb3ee05ce177069d541a95d6e121e7fb01df7", what: "The operator deploys the contract" },
-        { hash: "8464ee82a9139a54c34e0b97cf9bbb72191ee15f8eab198a3a32eb8c1488fb22", what: "The registry admin grants the contract the manager role, after the key ceremony" }
-      ]
-    },
-    {
-      contract: "CA5DGMUEXROFKU52SPAPXDVHXDPEBXM6EJW27MWNCZGIHNLB6P5WNFFN",
-      name: "Guardian command",
-      title: "The guardian command, three processes",
-      summary: "Each guardian is a separate process with its own state folder. Warrant 1 is approved, delivered and published at its notice date; warrant 2 is published only after anyone flagged it LATE; warrant 3 is rejected by two guardians; warrant 4 expires with one approval; for warrant 5 two guardians approve in the command's interactive mode, in Portuguese, and the trail is published.",
-      date: "2026-12-15",
-      guardians: `${ONE_COMPUTER}, three separate guardian processes`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 2", href: doc2("docs/EVIDENCE.md", "2-dec-15-the-guardian-command-three-processes") },
-        { label: "gate/deployments/testnet-guardian-e2e.json", href: doc2("gate/deployments/testnet-guardian-e2e.json") }
-      ],
-      recordedTxs: [{ hash: "361d050fdbef53f78af0095913c58dfdbca9c636dcf4979a98a94c7c61faa24d", what: "npm run operator -- deploy, from three guardian cards" }]
-    },
-    {
-      contract: "CAN3VAOH5HXDZZVJRDNJLRWC3G6THOFPAULBQTFYJYUKEGF75KP36TLF",
-      name: "Gate cycle",
-      title: "The gate run on the OpenZeppelin contracts",
-      summary: "The first full cycle: a key ceremony with every proof of knowledge checked on chain, a warrant opened, delivered and published, a second warrant flagged LATE, and guardian 2's WrongPoint violation recorded at publication.",
-      date: "2026-12-15",
-      guardians: `${ONE_COMPUTER}, driven by one script`,
-      evidence: [
-        { label: "docs/EVIDENCE.md, section 1", href: doc2("docs/EVIDENCE.md", "1-dec-15-the-gate-runs-on-the-openzeppelin-contracts") },
-        { label: "gate/deployments/testnet-cycle.json", href: doc2("gate/deployments/testnet-cycle.json") }
-      ],
-      recordedTxs: []
-    }
-  ];
-  var explorerTx2 = (hash2) => `https://stellar.expert/explorer/testnet/tx/${hash2}`;
-  var explorerContract2 = (id) => `https://stellar.expert/explorer/testnet/contract/${id}`;
-  var explorerAccount2 = (id) => `https://stellar.expert/explorer/testnet/account/${id}`;
-  var docLink = doc2;
-
-  // site/src/render.ts
-  var tx = (hash2, label, context) => {
-    if (!hash2) return null;
-    const text = label ?? `tx ${hash2.slice(0, 8)}`;
-    return h("a", { class: "tx", href: explorerTx2(hash2), rel: "noopener", target: "_blank", "aria-label": context ? `${text}, transaction: ${context}` : `${text}, transaction ${hash2.slice(0, 8)}` }, text);
-  };
-  var account = (address, label) => h("a", { class: "addr", href: explorerAccount2(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
-  var contractLink = (id) => h("a", { class: "addr", href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
-  var hash = (value, title) => value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read");
-  var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc(t));
-  var requester = (label, role) => label === null ? null : role === "reference" ? label : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
-  var andList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var guardiansText = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
-  var Guardians = (xs) => xs.length === 1 ? `Guardian ${xs[0]}` : `Guardians ${andList(xs)}`;
-  var STAMP_TEXT = {
-    Open: "Open",
-    Approved: "Approved",
-    Delivered: "Delivered",
-    Rejected: "Refused",
-    Expired: "Expired",
-    Late: "Late",
-    Revealed: "Revealed",
-    Published: "Published"
-  };
-  var VIOLATION_WORDS = {
-    WrongPoint: "delivered a part for the wrong transfer",
-    OutOfScope: "delivered outside the warrant",
-    BadProof: "sent an invalid proof"
-  };
-  var violationWords = (kind) => VIOLATION_WORDS[kind] ?? kind;
-  function stamp(text, tone, title) {
-    return h("span", { class: `tag tag-${tone}`, title: title ?? null }, text);
-  }
-  var stateTone = (state) => state === "Late" || state === "Revealed" ? "warn" : state === "Published" ? "ok" : "neutral";
-  function pending(w) {
-    const g = w.state === "Revealed" ? w.guardians.filter((x) => x.delivered && !x.published).map((x) => x.index) : [];
-    return g.length === 0 ? "" : `, ${guardiansText(g)} ${g.length === 1 ? "has" : "have"} not published`;
-  }
-  function outcomeParts(w) {
-    const out = [{ text: `${STAMP_TEXT[w.state] ?? w.state}${pending(w)}`, tone: stateTone(w.state) }];
-    if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
-    const byGuardian = /* @__PURE__ */ new Map();
-    for (const v of w.violations) byGuardian.set(v.guardian, [...byGuardian.get(v.guardian) ?? [], v.kind]);
-    for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0]))
-      out.push({ text: `Guardian ${g} caught: ${kinds.map(violationWords).join("; ")}`, tone: "bad", title: kinds.map((k) => `${k}: ${VIOLATION_TEXT[k] ?? k}`).join(". ") });
-    return out;
-  }
-  function stamps(w) {
-    return outcomeParts(w).map((p, i) => [i ? " " : "", stamp(`${p.text}.`, p.tone, p.title)]);
-  }
-  var SOURCE_TEXT = { archive: "archive only", live: "new, live", both: "archive and live agree" };
-  function marked(e) {
-    if (!e.live) return /* @__PURE__ */ new Map();
-    return new Map([...e.sources].filter(([, s2]) => s2 !== "both"));
-  }
-  function sourceTag(s2) {
-    if (!s2) return null;
-    return h("span", { class: `src src-${s2}`, title: s2 === "archive" ? "Read from the archive in the repository; older than what the RPC still serves, or the page is offline" : s2 === "live" ? "Read live from the testnet; newer than the archive" : "In the archive and on the live testnet, identical" }, SOURCE_TEXT[s2]);
-  }
-  function custody(steps, sources) {
-    return h(
-      "ol",
-      { class: "custody" },
-      steps.map(
-        (s2) => h(
-          "li",
-          { class: `step step-${s2.tone}` },
-          h("time", { class: "mono step-time", datetime: s2.at }, s2.at.replace("T", " ").replace(/Z$/, " UTC")),
-          h("span", { class: "step-text" }, s2.text, " ", h("span", { class: "step-links" }, tx(s2.txHash, void 0, s2.text), sourceTag(sources.get(s2.key))))
-        )
-      )
-    );
-  }
-  function renderSources(archive, live) {
-    const arch = archive ? h("p", null, h("strong", null, "Archive: "), `read from the testnet on ${archive.takenAt.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")} at ledger ${archive.ledger}, kept in the repository as `, h("span", { class: "mono" }, "site/data/archive.js"), ". The public RPC keeps events for about 7 days; the archive keeps them after that.") : h("p", null, h("strong", null, "Archive: "), "not found next to this page (site/data/archive.js). Only the live testnet can be shown.");
-    let liveLine;
-    switch (live.state) {
-      case "off":
-        liveLine = h("p", null, h("strong", null, "Live: "), live.reason);
-        break;
-      case "reading":
-        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `reading the testnet from your browser (${live.detail})...`);
-        break;
-      case "done":
-        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `read from the testnet RPC by your browser at ledger ${live.ledger} (${live.at.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}). Each case file says whether the archive and the chain agree.`);
-        break;
-      case "failed":
-        liveLine = h("p", { "aria-live": "polite" }, h("strong", null, "Live: "), `the testnet could not be read (${live.error}). Showing the archive only.`);
-        break;
-    }
-    return h("div", { class: "sources-inner" }, arch, liveLine);
-  }
-  var REFERENCE_NOT_LOADED = "The reference instance could not be loaded: reload the page, or read reference/testnet.json in the repository.";
-  function renderSummary(entries, reference) {
-    const demos = entries.filter((e) => e.role === "demo");
-    const ws = entries.flatMap((e) => e.view.warrants);
-    const violations = ws.reduce((a, w) => a + w.violations.length, 0);
-    const late = ws.filter((w) => w.late).length;
-    const rejected = ws.filter((w) => w.state === "Rejected").length;
-    const parts = [
-      `${demos.length} demonstration instance${demos.length === 1 ? "" : "s"} on the testnet`,
-      `${ws.length} warrant${ws.length === 1 ? "" : "s"}`,
-      `${violations} guardian violation${violations === 1 ? "" : "s"} caught and recorded by the contract`,
-      `${late} warrant${late === 1 ? "" : "s"} recorded late`,
-      `${rejected} warrant${rejected === 1 ? "" : "s"} refused by two guardians`
-    ];
-    return h(
-      "p",
-      { class: "summary" },
-      `On this register: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}. `,
-      reference === "shown" ? "The reference instance, named in reference/testnet.json, is listed first." : reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED
-    );
-  }
-  function numbered(entries) {
-    const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
-    all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
-    return all.map(({ e, w }, i) => ({ e, w, no: i + 1 }));
-  }
-  function caseOrder(entries, firstRun) {
-    const rank = (e) => e.role === "reference" ? 0 : e.contract === firstRun ? 1 : 2;
-    return entries.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || (b.e.run?.date ?? "").localeCompare(a.e.run?.date ?? "") || a.i - b.i).map((x) => x.e);
-  }
-  function referenceLabels(e, archive) {
-    const out = {};
-    if (e.role !== "reference") return out;
-    const gs = archive?.reference.file.guardians ?? [];
-    for (const g of gs) {
-      const key = namedKeyHex(g.x25519);
-      if (g.label && g.address && key !== "" && e.view.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) out[g.address] = g.label;
-    }
-    return out;
-  }
-  var nameOf = (e, index, labels) => {
-    const g = e.view.guardians.find((x) => x.index === index);
-    return g && labels[g.address] || `Guardian ${index}`;
-  };
-  var xy = (deg, r) => {
-    const a = (deg - 90) * Math.PI / 180;
-    return [Number((150 + r * Math.cos(a)).toFixed(1)), Number((150 + r * Math.sin(a)).toFixed(1))];
-  };
-  var at = (deg, r) => xy(deg, r).join(" ");
-  function drawSeal(id, desc, parts, small, extra = "") {
-    const R = 126;
-    const hatch = `${id}-hatch`;
-    return s(
-      "svg",
-      { class: `seal${small ? " seal-small" : ""}${extra ? ` ${extra}` : ""}`, viewBox: "0 0 300 300", role: "img", "aria-labelledby": `${id}-t` },
-      s("title", { id: `${id}-t` }, desc),
-      s("defs", null, s("pattern", { id: hatch, width: 9, height: 9, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, s("rect", { width: 9, height: 9, class: "hatch-bg" }), s("rect", { width: 4, height: 9, class: "hatch-line" }))),
-      s("circle", { class: "seal-ring", cx: 150, cy: 150, r: 140 }),
-      parts.map((p, i) => {
-        const a0 = i * 120;
-        const [lx, ly] = xy(a0 + 60, R * 0.58);
-        const [bx, by] = xy(a0 + 60, R * 0.92);
-        return s(
-          "g",
-          { class: `seal-part is-${p.look}${p.look === "filled" && i === 1 ? " is-second" : ""}`, style: `--i: ${i}` },
-          s("path", { d: `M150 150 L${at(a0, R)} A${R} ${R} 0 0 1 ${at(a0 + 120, R)} Z`, fill: p.look === "partial" ? `url(#${hatch})` : null }),
-          small ? null : s(
-            "text",
-            { x: lx, y: ly - (p.lines.length - 1) * 7, "text-anchor": "middle" },
-            p.lines.map((line, j) => s("tspan", { class: j === 0 ? "seal-name" : "seal-why", x: lx, dy: j === 0 ? 0 : 14 }, line))
-          ),
-          p.caught ? s(
-            "g",
-            { class: "seal-caught" },
-            s("circle", { cx: bx, cy: by, r: small ? 22 : 12 }),
-            s("path", { d: small ? `M${bx - 9} ${by - 9} L${bx + 9} ${by + 9} M${bx + 9} ${by - 9} L${bx - 9} ${by + 9}` : `M${bx - 5} ${by - 5} L${bx + 5} ${by + 5} M${bx + 5} ${by - 5} L${bx - 5} ${by + 5}` })
-          ) : null
-        );
-      }),
-      [0, 120, 240].map((deg) => {
-        const [x2, y2] = xy(deg, R + 2);
-        return s("line", { class: "seal-crack", x1: 150, y1: 150, x2, y2 });
-      }),
-      s("circle", { class: "seal-hub", cx: 150, cy: 150, r: 28 }),
-      s("circle", { class: "seal-key", cx: 150, cy: 144, r: 6.5 }),
-      s("path", { class: "seal-key", d: "M147 147 h6 l2 14 h-10 z" })
-    );
-  }
-  function currentEpoch(e) {
-    const dkg = (e.live?.snapshot ?? e.archived?.snapshot)?.dkg ?? [];
-    return dkg.reduce((a, d2) => a && a.epoch >= d2.epoch ? a : d2, null);
-  }
-  function keyBeingMade(e) {
-    const cur = currentEpoch(e);
-    return cur !== null && cur.phase === "Collecting" && (e.view.keyEpoch === null || cur.epoch > e.view.keyEpoch);
-  }
-  function keySeal(e, labels, small = false) {
-    const v = e.view;
-    const cur = currentEpoch(e);
-    const parts = [1, 2, 3].map((index) => {
-      const g = v.guardians.find((x) => x.index === index);
-      const name = nameOf(e, index, labels);
-      if (g?.suspended) return { look: "suspended", lines: [name, "suspended"] };
-      if (v.keyEpoch !== null && v.confirmedBy.includes(index)) return { look: "filled", lines: g?.popBlamed ? [name, "proof of possession", "blamed"] : [name, "key confirmed"] };
-      if (g?.popBlamed) return { look: "hollow", lines: [name, "proof of possession", "blamed"] };
-      if (cur?.disqualified.includes(index)) return { look: "hollow", lines: [name, "disqualified"] };
-      if (keyBeingMade(e)) return { look: "waiting", lines: [name, "key being made"] };
-      return { look: "hollow", lines: [name, "not confirmed"] };
-    });
-    const desc = `Key of the reference instance, held in three parts: ${parts.map((p, i) => `${p.lines[0] !== `Guardian ${i + 1}` ? `Guardian ${i + 1}, ` : ""}${p.lines.join(", ")}`).join("; ")}.`;
-    return drawSeal(`key-${small ? "s" : "l"}-${e.contract.slice(0, 8)}`, desc, parts, small);
-  }
-  function warrantPart(w, g, name) {
-    const caught = g.violations.length > 0;
-    const tail = caught ? ["caught by the contract"] : [];
-    if (g.vote === "approved" && g.delivered) return { look: "filled", lines: [name, "delivered its part", ...tail], caught };
-    if (g.vote === "approved") return { look: "partial", lines: [name, "approved, did not", "deliver", ...tail], caught };
-    if (g.vote === "rejected") return { look: "hollow", lines: [name, "refused", ...tail], caught };
-    return { look: "waiting", lines: [name, w.state === "Open" ? "has not voted" : "did not take part", ...tail], caught };
-  }
-  function warrantCaption(w) {
-    const pick = (f) => w.guardians.filter(f).map((g) => g.index);
-    const delivered = pick((g) => g.vote === "approved" && g.delivered);
-    const approved = pick((g) => g.vote === "approved");
-    const onlyApproved = pick((g) => g.vote === "approved" && !g.delivered);
-    const refused = pick((g) => g.vote === "rejected");
-    const none = pick((g) => g.vote === null);
-    const out = [];
-    if (w.openable) {
-      out.push(`opened by ${guardiansText(delivered)}.`);
-      if (onlyApproved.length) out.push(`${Guardians(onlyApproved)} approved but did not deliver.`);
-      if (refused.length) out.push(`${Guardians(refused)} refused.`);
-    } else if (w.state === "Rejected") {
-      out.push(`refused by ${guardiansText(refused)}, so nothing can be opened.`);
-      if (approved.length) out.push(`${Guardians(approved)} approved.`);
-    } else {
-      out.push(approved.length ? `approved by ${guardiansText(approved)}${delivered.length ? `, delivered by ${guardiansText(delivered)}` : ", with no part delivered"}; not opened.` : "no guardian has approved it; not opened.");
-      if (refused.length) out.push(`${Guardians(refused)} refused.`);
-    }
-    if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? `${none.length === 1 ? "has" : "have"} not voted yet` : "did not take part"}.`);
-    for (const g of w.guardians) if (g.violations.length) out.push(`The contract caught guardian ${g.index}: ${g.violations.map(violationWords).join("; ")}.`);
-    return out.join(" ");
-  }
-  function warrantSeal(e, w, labels) {
-    const parts = [1, 2, 3].map((i) => warrantPart(w, w.guardians.find((g) => g.index === i) ?? { index: i, vote: null, delivered: false, published: false, violations: [] }, nameOf(e, i, labels)));
-    const desc = `Warrant ${w.id}, one part per guardian: ${parts.map((p) => p.lines.join(", ")).join("; ")}.`;
-    return drawSeal(`warrant-${e.contract.slice(0, 8)}-${w.id}`, desc, parts, false);
-  }
-  function keyLine(e) {
-    const v = e.view;
-    const cur = currentEpoch(e);
-    if (keyBeingMade(e) && cur) {
-      const [n2, what] = cur.confirmed.length ? [cur.confirmed.length, "confirmed the key"] : cur.shared.length ? [cur.shared.length, "sent their sealed shares"] : [cur.posted.length, "posted their part"];
-      return `On the reference instance the key ceremony is under way: ${n2} of 3 guardians have ${what}.`;
-    }
-    if (v.keyEpoch !== null) {
-      const made = [...v.ceremony].reverse().find((x) => x.event === "key_set" || x.event === "key_pending") ?? [...v.ceremony].reverse().find((x) => x.event === "dkg_confirmed");
-      return `On the reference instance the group key was made${made ? ` on ${made.at.slice(0, 10)}` : ""}${v.confirmedBy.length ? `, confirmed by ${guardiansText(v.confirmedBy)}` : ""}.`;
-    }
-    return "The reference instance has no group key yet.";
-  }
-  function renderHero(entries, archive, reference) {
-    const ref = entries.find((e2) => e2.role === "reference") ?? null;
-    const list2 = numbered(entries);
-    const newest = (xs) => xs[xs.length - 1] ?? null;
-    const pickRef = newest(list2.filter((x) => x.e.role === "reference"));
-    const pick = pickRef ?? newest(list2);
-    const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
-    const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : reference === "not deployed" ? h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.") : h("p", { class: "seal-key-line" }, REFERENCE_NOT_LOADED);
-    if (!pick) {
-      return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
-    }
-    const { e, w } = pick;
-    return h(
-      "div",
-      { class: "reference-inner" },
-      warrantSeal(e, w, referenceLabels(e, archive)),
-      h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : e.run?.name ?? "a demonstration"}`), `: ${warrantCaption(w)}`),
-      e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`) : null,
-      rule,
-      refLine
-    );
-  }
-  var VOTE_TEXT = { approved: "approved", rejected: "refused" };
-  function guardianWords(g) {
-    const did = [g.vote ? VOTE_TEXT[g.vote] : "no vote", g.delivered ? "delivered" : "", g.published ? "published" : ""].filter(Boolean);
-    return `Guardian ${g.index}: ${did.join(", ")}${g.violations.length ? `; caught: ${g.violations.map(violationWords).join("; ")}` : ""}`;
-  }
-  function dots(w) {
-    return h(
-      "span",
-      { class: "dots", "aria-hidden": "true" },
-      w.guardians.map((g) => h("span", { class: `dot dot-${g.vote ?? "none"}${g.violations.length ? " dot-caught" : ""}`, title: guardianWords(g) }))
-    );
-  }
-  function voteCount(w) {
-    if (w.state === "Rejected") return "refused";
-    const yes = w.guardians.filter((g) => g.vote === "approved").length;
-    const no = w.guardians.filter((g) => g.vote === "rejected").length;
-    return `${yes} of 3 approved${no ? `, ${no} refused` : ""}`;
-  }
-  function renderDocket(entries, archive) {
-    const list2 = numbered(entries);
-    if (list2.length === 0) return h("p", { class: "muted register-empty" }, archive || entries.length ? "No warrant has been opened on any listed instance yet." : "No warrant could be loaded: the archive did not arrive and the testnet was not read.");
-    const allDemo = list2.every((x) => x.e.role === "demo");
-    const rows = list2.map(
-      ({ e, w }) => h(
-        "li",
-        { class: `docket-row state-${w.state.toLowerCase()}` },
-        h("span", { class: "reg-no", title: `warrant ${w.id} of its instance` }, `${w.id}`),
-        h(
-          "div",
-          { class: "reg-case" },
-          h("a", { href: `#w-${e.contract}-${w.id}` }, e.run?.name ?? "Reference", " ", h("span", { class: "nowrap" }, `warrant ${w.id}`)),
-          e.role === "demo" && !allDemo ? h("span", { class: "demo-chip" }, "demo") : null,
-          h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel, e.role) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
-        ),
-        h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
-        w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
-        h("p", { class: "reg-outcome" }, stamps(w))
-      )
-    ).reverse();
-    return h(
-      "div",
-      { class: "register-box" },
-      allDemo ? h("p", { class: "register-note" }, "All warrants below are demonstrations: three guardian accounts on one computer.") : null,
-      h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "Warrant"), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
-      h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first; each numbered by its id on its own instance" }, rows)
-    );
-  }
-  function renderCaseIndex(ordered) {
-    return h(
-      "ol",
-      { class: "case-index" },
-      ordered.map(
-        (e, i) => h(
-          "li",
-          null,
-          h("a", { href: `#case-${e.contract}` }, h("span", { class: "ci-no" }, `${i + 1}`), " ", e.run?.title ?? "The reference instance"),
-          h("span", { class: "ci-meta" }, `${e.role === "reference" ? "Reference instance" : `Demonstration, ${e.run?.date ?? ""}`}; ${e.view.warrants.length ? `${e.view.warrants.length} warrant${e.view.warrants.length === 1 ? "" : "s"}` : "no warrant"}`)
-        )
-      )
-    );
-  }
-  function field(label, ...value) {
-    return [h("dt", null, label), h("dd", null, ...value)];
-  }
-  function modeText(v) {
-    if (v.mode === "Bound")
-      return [
-        "Bound: the registry of the OpenZeppelin #983 fix binds auditor id ",
-        String(v.auditorId ?? "?"),
-        " to this contract, which sets the key only with a proof of possession. ",
-        v.boundToThis === true ? h("span", { class: "yes" }, "Read on chain: the registry binds the id to this contract.") : v.boundToThis === false ? h("span", { class: "no" }, "Read on chain: the registry binds the id to another address.") : null
-      ];
-    if (v.mode === "V080") return ["V080: the contract is a manager of OpenZeppelin's unmodified v0.8.0 auditor registry and writes the key itself (auditor id ", String(v.auditorId ?? "?"), ")."];
-    return h("span", { class: "muted" }, "not read");
-  }
-  function buildCaveat(caveat) {
-    const current = /current build is ([\w.-]+)/.exec(caveat)?.[1];
-    return h("details", { class: "caveat" }, h("summary", null, h("span", { class: "o-warn" }, current ? `Older build, superseded by ${current}` : "Not the current build")), h("p", null, caveat));
-  }
-  function recheckBlock(e, r) {
-    const fails = r.lines.filter((l) => l.verdict === "fail");
-    const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
-    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour the contract recorded)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
-    const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(r.unchecked ? "Not fully checked" : "Rechecked here", r.unchecked ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
-    return h(
-      "details",
-      { class: "recheck" },
-      h("summary", null, head, e.recheckTransfersFromArchive ? " The transfers' points come from the archive: the browser does not read the token." : ""),
-      h(
-        "ul",
-        { class: "check-lines" },
-        r.lines.map(
-          (l) => h(
-            "li",
-            { class: `check check-${waiting && l.verdict === "fail" ? "wait" : l.verdict}` },
-            h("span", { class: "verdict" }, l.verdict === "ok" ? "ok" : l.verdict === "warn" ? "warning" : l.verdict === "fail" ? waiting ? "waiting" : "failed" : l.verdict === "unchecked" ? "not checked" : "note"),
-            " ",
-            l.text,
-            " ",
-            l.tx && /^[0-9a-f]{64}$/.test(l.tx) ? tx(l.tx, void 0, l.text) : null
-          )
-        )
-      )
-    );
-  }
-  function provenance(e) {
-    const v = e.view;
-    const lines = [];
-    if (e.live && e.archived && e.comparison) {
-      const c = e.comparison;
-      if (c.agreement === "differs") {
-        lines.push(h("p", { class: "agree agree-bad" }, stamp("Differs", "bad"), ` The live chain contradicts the archive on ${c.differences.length} point(s):`), h("ul", { class: "diffs" }, c.differences.map((d2) => h("li", null, d2))));
-      } else {
-        const facts = c.factsCompared ? `${c.factsMatched} of ${c.factsCompared} permanent facts` : "no state (the instance entry cannot be read now)";
-        lines.push(
-          h(
-            "p",
-            { class: "agree agree-ok" },
-            stamp("Archive = chain", "ok"),
-            ` ${facts} and ${c.events.matched} event(s) read the same live as in the archive`,
-            c.events.archiveOnly ? `; ${c.events.archiveOnly} older event(s) are past the RPC's window, so only the archive has them` : "",
-            c.events.newSinceArchive ? `; ${c.events.newSinceArchive} event(s) are newer than the archive` : "",
-            "."
-          )
-        );
-      }
-      if (c.changed.length) lines.push(h("p", { class: "muted" }, "Changed since the archive: ", c.changed.join("; "), "."));
-    } else if (e.live && !e.archived) {
-      lines.push(h("p", null, "Read live only: the archive does not hold this instance yet."));
-    } else if (e.archived) {
-      lines.push(h("p", null, `From the archive (state read at ledger ${e.archived.readAt.ledger}, ${e.archived.readAt.iso.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")}).`, e.liveError ? ` Live read failed: ${e.liveError}.` : ""));
-    }
-    if (v.stateFrom) lines.push(h("p", { class: "muted" }, `The instance's entries are no longer live on the ledger; its state is the one read on ${v.stateFrom.slice(0, 10)}. The trail of events and the links stay.`));
-    let check;
-    if (e.recheckRunning) check = h("p", { "aria-live": "polite" }, "Rechecking the proofs in your browser...");
-    else if (e.recheck) check = recheckBlock(e, e.recheck);
-    else if (v.format === "older")
-      check = h("p", { class: "muted" }, "The checks of npm run verify read the current contract format, and this build predates it: the page shows its trail and the fields it can read. The run is in docs/EVIDENCE.md.");
-    else check = null;
-    return h("div", { class: "provenance" }, lines, check);
-  }
-  function guardianCopies(v, labels) {
-    return h(
-      "ol",
-      { class: "seats", "aria-label": "Guardians" },
-      v.guardians.map(
-        (g) => h(
-          "li",
-          { class: `seat${g.suspended ? " is-suspended" : ""}` },
-          h("span", { class: "seat-no", "aria-hidden": "true" }, String(g.index)),
-          h(
-            "div",
-            { class: "seat-body" },
-            h("span", { class: "seat-name" }, `Guardian ${g.index}`, labels[g.address] || g.label ? h("span", { class: "seat-label" }, ` ${labels[g.address] ?? g.label}`) : null),
-            account(g.address),
-            g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad") : null,
-            g.popBlamed ? stamp("Blamed in the proof of possession", "warn") : null,
-            !g.suspended && !g.popBlamed ? h("span", { class: "seat-state" }, "in good standing") : null
-          )
-        )
-      )
-    );
-  }
-  function legalBasis(w) {
-    const commitment = hash(w.legalBasisHash, w.legalState === "legacy" ? "SHA-256 of the legal basis (an older run)" : "Salted commitment to the legal basis");
-    const quote = w.legalText !== null ? h("span", { class: "legal-text" }, ` "${w.legalText}"`) : null;
-    switch (w.legalState) {
-      case "sealed":
-        return [commitment, h("span", { class: "muted" }, " (sealed: the text is encrypted to each guardian until the notice date; only this salted commitment is public)")];
-      case "published":
-        return [commitment, quote, h("span", { class: "muted" }, " (published at the notice date; with its salt it opens the commitment made at opening)")];
-      case "mismatch":
-        return [commitment, quote, h("span", { class: "o-bad" }, " (this published text does NOT open the commitment on chain)")];
-      case "early":
-        return [commitment, quote, h("span", { class: "o-warn" }, " (public before the notice date: it tips off the target)")];
-      case "legacy":
-        return [commitment, quote, h("span", { class: "muted" }, " (an older run kept the text in the clear; it matches the SHA-256 on chain)")];
-      case "unpublished":
-        return [commitment, h("span", { class: "o-warn" }, " (the warrant was approved and the notice date passed, but the authority has not published the text)")];
-      case "unapproved":
-        return [commitment, h("span", { class: "muted" }, " (the warrant was not approved: its text stays sealed; only this salted commitment is public)")];
-      default:
-        return [commitment, h("span", { class: "muted" }, " (only its hash is on chain; the text stays off chain)")];
-    }
-  }
-  function warrantSection(e, w) {
-    const notice = [when(w.noticeAt)];
-    if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
-    const outcome = [];
-    if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
-    if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
-    else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
-    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, void 0, "notice date moved")));
-    if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash, void 0, "late recorded")));
-    if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
-    for (const v of w.violations)
-      outcome.push(h("li", { class: "o-bad" }, `Guardian ${v.guardian} caught (${v.kind}), item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash, void 0, `guardian ${v.guardian} caught, ${v.kind}`)));
-    for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash, void 0, `proof of guardian ${c.guardian} checked`)));
-    return h(
-      "section",
-      { class: `warrant tone-${w.tone}`, id: `w-${e.contract}-${w.id}`, "aria-labelledby": `wh-${e.contract}-${w.id}` },
-      h("header", { class: "warrant-head" }, h("h4", { id: `wh-${e.contract}-${w.id}` }, `Warrant ${w.id}`), h("div", { class: "stamps" }, stamps(w))),
-      h(
-        "dl",
-        { class: "fields" },
-        field("Requested by", w.authority ? account(w.authority, requester(w.authorityLabel, e.role)) : h("span", { class: "muted" }, "not read")),
-        field("Legal basis", ...legalBasis(w)),
-        field(
-          "Scope",
-          hash(w.scopeHash, "Scope hash committed at opening"),
-          h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)")
-        ),
-        field("Opened", when(w.openedAt)),
-        field("Votes and deliveries close", when(w.expiresAt)),
-        field("Notice date", ...notice),
-        w.lateAfter !== null ? field("Late after", when(w.lateAfter)) : null
-      ),
-      h(
-        "table",
-        { class: "votes" },
-        h("caption", { class: "visually-hidden" }, `What each guardian did on warrant ${w.id}`),
-        h("thead", null, h("tr", null, h("th", { scope: "col" }, "Guardian"), h("th", { scope: "col" }, "Vote"), h("th", { scope: "col" }, "Delivered"), h("th", { scope: "col" }, "Published"), h("th", { scope: "col" }, "Violation"))),
-        h(
-          "tbody",
-          null,
-          w.guardians.map(
-            (g) => h(
-              "tr",
-              null,
-              h("th", { scope: "row" }, `Guardian ${g.index}`),
-              h("td", null, g.vote ? VOTE_TEXT[g.vote] : "no vote"),
-              h("td", null, g.delivered ? "yes" : "no"),
-              h("td", null, g.published ? "yes" : "no"),
-              h("td", { class: g.violations.length ? "no" : "", title: g.violations.length ? g.violations.map((k) => VIOLATION_TEXT[k] ?? k).join(". ") : null }, g.violations.length ? g.violations.join(", ") : "none")
-            )
-          )
-        )
-      ),
-      h("ul", { class: "votes-lines", "aria-hidden": "true" }, w.guardians.map((g) => h("li", { class: g.violations.length ? "o-bad" : null }, guardianWords(g)))),
-      h("ul", { class: "outcome-list" }, outcome),
-      h("details", { class: "custody-box", open: w.violations.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e)))
-    );
-  }
-  function renderCase(e, archive, no = null) {
-    const v = e.view;
-    const run = e.run;
-    const guardianLabels = referenceLabels(e, archive);
-    const liveUntil = v.liveUntilLedger !== null ? `ledger ${v.liveUntilLedger} (around ${new Date((v.readAt.ledgerTime + (v.liveUntilLedger - v.readAt.ledger) * 5) * 1e3).toISOString().slice(0, 10)}), extended by every write` : "not live now";
-    const ws = v.warrants.length;
-    return h(
-      "article",
-      { class: `case case-${e.role}`, id: `case-${e.contract}`, "aria-labelledby": `ch-${e.contract}` },
-      h("p", { class: "case-tab" }, no !== null ? h("span", { class: "case-no" }, `Case file ${no}`) : null, e.role === "reference" ? "Reference instance" : `Demonstration, ${run?.date ?? ""}`),
-      h(
-        "header",
-        { class: "case-head" },
-        e.role === "reference" ? keySeal(e, guardianLabels, true) : null,
-        h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
-        e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
-        run ? h("p", { class: "case-summary" }, run.summary) : null
-      ),
-      guardianCopies(v, guardianLabels),
-      provenance(e),
-      h(
-        "details",
-        { class: "case-more" },
-        h("summary", null, `The full case file: contract, rules, ${ws ? `${ws} warrant${ws === 1 ? "" : "s"}` : "the key ceremony"} and every step on chain`),
-        h(
-          "dl",
-          { class: "fields" },
-          field("Contract", contractLink(v.contract)),
-          field(
-            "Code",
-            v.build.name ? [`pinned build ${v.build.name}`, h("span", { class: "muted" }, ` (built from commit ${v.build.commit?.slice(0, 7)}; wasm `), hash(v.build.sha256, "SHA-256 of the wasm the instance runs"), h("span", { class: "muted" }, ")"), v.build.caveat ? buildCaveat(v.build.caveat) : null] : v.build.sha256 ? ["wasm ", hash(v.build.sha256, "SHA-256"), h("span", { class: "no" }, " (not a build pinned in deployments/warrant-wasm.json)")] : h("span", { class: "muted" }, "not read")
-          ),
-          field("Threshold", "2 of 3 guardians, fixed in the contract"),
-          field("Registry", modeText(v)),
-          field(
-            "Auditor key",
-            v.registryHoldsGroupKey === true ? h("span", { class: "yes" }, `The registry's key for auditor id ${v.auditorId} is the guardians' group key${v.keyEpoch !== null ? ` (key ceremony epoch ${v.keyEpoch}${v.confirmedBy.length ? `, confirmed by guardians ${v.confirmedBy.join(", ")}` : ""})` : ""}. `) : v.registryHoldsGroupKey === false ? h("span", { class: "no" }, "The registry's key is not the guardians' group key. ") : h("span", { class: "muted" }, "not read. "),
-            tx(v.keySetTx, "key written", "the group key written to the registry")
-          ),
-          v.generations.length ? field(
-            "Guardians",
-            v.generations.map((g) => [
-              h("span", { class: "yes" }, `guardians replaced, same key: generation ${g.generation}`),
-              ` (redistribution ${g.reshare ?? "?"}, dealt by guardians ${g.dealers.join(" and ")}${g.left.length ? `; left: ${g.left.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}; joined: ${g.joined.map((a) => `${a.slice(0, 6)}...${a.slice(-4)}`).join(", ")}` : "; the same guardians, shares refreshed"}). The group key and the registry's key did not change; earlier transfers stay openable by the new guardians. `,
-              tx(g.txHash, "completed", `redistribution ${g.reshare ?? "?"} completed`)
-            ])
-          ) : null,
-          field(
-            "Public trail",
-            v.publicTrail === true ? `On (profile ${v.profileName ?? "?"}): at the notice date the scope and the deliveries become public, and violations are recorded on chain${v.grace !== null ? `; late after ${v.grace} s of grace` : ""}.` : v.publicTrail === false ? `Off (profile ${v.profileName ?? "?"}): nothing is revealed on chain; deviations are seen only by the guardians and the authority.` : h("span", { class: "muted" }, "not read")
-          ),
-          field("Record", `instance entry live until ${liveUntil}.`)
-        ),
-        ws ? h("div", { class: "warrants" }, v.warrants.map((w) => warrantSection(e, w))) : h("p", { class: "no-warrants" }, "No warrant on this instance: it shows the key ceremony and the proof of possession."),
-        h("details", { class: "custody-box" }, h("summary", null, `Key ceremony, proof of possession and authorities: ${v.ceremony.length} step(s)`), custody(v.ceremony, marked(e))),
-        run && run.recordedTxs.length ? h("details", { class: "custody-box" }, h("summary", null, `Transactions the run recorded outside the contract's events: ${run.recordedTxs.length}`), h("ul", { class: "recorded" }, run.recordedTxs.map((t) => h("li", null, t.what, " ", tx(t.hash, void 0, t.what))))) : null,
-        v.gaps.length ? h("p", { class: "muted gaps" }, "Not available: ", v.gaps.join("; "), ".") : null,
-        run ? h("p", { class: "evidence" }, "Recorded in ", run.evidence.map((x, i) => [i ? " and " : "", h("a", { href: x.href, rel: "noopener", target: "_blank" }, x.label)]), ".") : null
-      )
-    );
-  }
-  var footerLinks = { repo: REPO_URL, evidence: docLink("docs/EVIDENCE.md"), verify: docLink("docs/REFERENCE.md", "claims-and-how-to-check-each-one") };
 
   // vendor/confidential-sdk/dist/witness/common.js
   function fieldIn(x) {
@@ -7388,7 +7653,7 @@
       f();
       draw(true);
     };
-    const row = (t, i) => {
+    const row2 = (t, i) => {
       const named = trial.named();
       const result = named === i ? opened : others?.get(i);
       const amount = result?.ok ? h("strong", { class: "try-open" }, shares(result.amount)) : result && others ? h("span", { class: "try-still" }, "Still closed") : h("span", { class: "try-sealed mono", title: "The encrypted amount" }, `${t.sealed.slice(0, 12)}...`);
@@ -7468,7 +7733,7 @@
         h(
           "div",
           { class: "try-grid" },
-          h("ol", { class: "try-list", "aria-label": "Four made-up transfers of a fund's shares" }, trial.transfers.map(row)),
+          h("ol", { class: "try-list", "aria-label": "Four made-up transfers of a fund's shares" }, trial.transfers.map(row2)),
           h("div", { class: "try-desk" }, seal(), steps)
         )
       );
@@ -7584,6 +7849,7 @@
       if (old?.parentNode) old.parentNode.replaceChild(fresh, old);
       reveal();
     };
+    let holder = null;
     const renderAll = () => {
       const state = entries.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
       const sources = el("sources");
@@ -7598,6 +7864,7 @@
       if (index) replace(index, renderCaseIndex(ordered()));
       const cases = el("cases");
       if (cases) replace(cases, ordered().map((e, i) => renderCase(e, archive, i + 1)));
+      holder?.refresh();
       reveal();
     };
     const rechecks = (list2) => new Promise((resolve) => {
@@ -7626,6 +7893,8 @@
     const displayedRecords = /* @__PURE__ */ new Map();
     const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
     renderAll();
+    const holderBody = el("holder-body");
+    if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });
     const page = { entries, live, archive, done: Promise.resolve(), reveal };
     const goLive = async (fetchImpl) => {
       const rpc = makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
