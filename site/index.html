@@ -218,6 +218,8 @@ main { padding-bottom: 3rem; }
 .attack-answer { color: var(--red); overflow-wrap: anywhere; }
 .attack-answer .mono { font-weight: 600; }
 .attack-foot { margin: 0; padding: 0.625rem 1.125rem; font-size: 0.875rem; color: var(--ink-2); border-top: 1px solid var(--rule); }
+.request-asked { margin: 0; padding: 0.75rem 1.125rem; border-bottom: 1px solid var(--rule); }
+.request-asked + .attack-group { border-top: 0; }
 .joint-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .joint-panel { padding: 1.125rem; }
 .joint-panel + .joint-panel { border-left: 1px solid var(--rule); }
@@ -392,7 +394,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
   .reg-case, .reg-votes, .reg-outcome { grid-column: 1 / -1; }
   .attack { grid-template-columns: minmax(0, 1fr) auto; padding: 0.625rem 0; }
   .attack-what { grid-column: 1 / -1; }
-  .attack-group, .attack-foot, .joint-separate { padding-left: 1rem; padding-right: 1rem; }
+  .attack-group, .attack-foot, .joint-separate, .request-asked { padding-left: 1rem; padding-right: 1rem; }
   .joint-panel { padding: 1rem; }
 }
 @media print {
@@ -410,7 +412,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
       <div class="hero-intro">
         <h1>One guardian alone opens nothing.</h1>
         <p class="lede">The auditor key of a confidential token, split among three guardians. An authority needs two votes to open one named transfer, and the request, the votes and the deliveries are written to the chain.</p>
-        <p class="hero-try"><a class="btn" href="#try">Open one transfer yourself</a> <a class="btn btn-quiet" href="#holder">Did a warrant name you?</a> <a class="btn btn-quiet" href="#attacks">18 attacks refused</a> <a class="btn btn-quiet" href="#joint">Two keys to ask</a></p>
+        <p class="hero-try"><a class="btn" href="#try">Open one transfer yourself</a> <a class="btn btn-quiet" href="#holder">Did a warrant name you?</a> <a class="btn btn-quiet" href="#attacks">18 attacks refused</a> <a class="btn btn-quiet" href="#joint">Two keys to ask</a> <a class="btn btn-quiet" href="#request">Ask by account</a></p>
       </div>
       <section id="reference" aria-labelledby="reference-title">
         <h2 id="reference-title">The newest warrant on chain</h2>
@@ -479,6 +481,17 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
       <li>The officers authorize what the seat sends, but one computer still holds the seat's whole key share.</li>
       <li>One computer played every part in both runs, each with its own key.</li>
       <li>The <a href="https://github.com/otavioturatti/warrant/blob/main/reference/joint-testnet.json" rel="noopener" target="_blank">full record</a> keeps the refused attempts and the network's answers, and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat" rel="noopener" target="_blank">the evidence document</a> describes both runs; from a clone, <span class="mono cmd-inline">npm run verify -- --joint --history</span> checks it again.</li>
+    </ul>
+  </section>
+  <section id="request" aria-labelledby="request-title">
+    <div class="section-head">
+      <h2 id="request-title">One request, two warrants</h2>
+      <p>A court asks about a person and a period, not about a transaction. One warrant names at most 8 transfers, so a longer request becomes several warrants, tied by one statement at the end of each one's order. Once they are published, anyone can check that nothing is missing and nothing extra was named.</p>
+    </div>
+    <div id="request-body"></div>
+    <ul class="limits">
+      <li>Complete means what the network shows for one account and one token. The person may hold other accounts.</li>
+      <li>The accounts, the order and the guardians of this run are tests, on one computer. The <a href="https://github.com/otavioturatti/warrant/blob/main/contracts/warrant/evidence/testnet-request-dec27.json" rel="noopener" target="_blank">full record</a> and <a href="https://github.com/otavioturatti/warrant/blob/main/docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants" rel="noopener" target="_blank">the evidence document</a> are in the repository; from a clone, <span class="mono cmd-inline">npm run verify -- --request --history</span> checks it again.</li>
     </ul>
   </section>
   <section aria-labelledby="cases-title">

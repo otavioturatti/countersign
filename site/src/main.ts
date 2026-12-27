@@ -16,7 +16,7 @@ import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { readInstances, type ReadOptions } from "./reader.js";
 import { PAGE_PINS, recheck } from "./recheck.js";
-import { renderAttacks, renderJoint } from "./recorded-view.js";
+import { renderAttacks, renderJoint, renderRequest } from "./recorded-view.js";
 import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, renderSummary, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
 import { makeRpc, type Rpc } from "./rpc.js";
 import { RUNS } from "./runs.js";
@@ -209,11 +209,13 @@ export function boot(o: BootOptions): Page {
   const displayedRecords = new Map<string, InstanceRecord>();
   const displayed = (e: Entry): InstanceRecord | null => displayedRecords.get(e.contract) ?? e.archived;
 
-  // Two sections come from records built into the page: they need neither the archive nor the network, and never change.
+  // Three sections come from records built into the page: they need neither the archive nor the network, and never change.
   const attacksBody = el("attacks-body");
   if (attacksBody) replace(attacksBody, renderAttacks());
   const jointBody = el("joint-body");
   if (jointBody) replace(jointBody, renderJoint());
+  const requestBody = el("request-body");
+  if (requestBody) replace(requestBody, renderRequest());
   renderAll();
   const holderBody = el("holder-body");
   if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });

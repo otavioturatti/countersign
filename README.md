@@ -2,10 +2,10 @@
 
 A court asks for the amount of one transfer. On a confidential token, the key that answers can read every transfer of every holder. **Warrant splits that key among three guardians, and two of them, answering a warrant, open only the transfers it names.**
 
-For example (illustrative), a fund's shares are a confidential token on Stellar. A law firm and an audit firm, two of the three guardians, each check the court's order and approve. That transfer opens, the others stay closed, and the request, the votes and the deliveries stay on the ledger.
+For example (illustrative), a fund's shares are a confidential token on Stellar. A law firm and an audit firm, two of the three guardians, each check the court's order and approve. That transfer opens, the others stay closed, and the request, votes and deliveries stay on the ledger.
 
 - **Why it is needed.** OpenZeppelin's Confidential Tokens encrypt every amount to a single auditor key. Their [specification](https://github.com/OpenZeppelin/stellar-contracts/blob/a3725b841f2209cb686e7597258b71e852c928f1/packages/confidential/docs/selective-disclosure/README.md) says: "The auditor key cannot decrypt one transfer without being able to decrypt all of them."
-- **What the issuer gains.** No single key, stolen or misused, reads every holder, and holders can see on chain how many warrants were filed and how the guardians voted.
+- **What the issuer gains.** No single key, stolen or misused, reads every holder, and holders see on chain how many warrants were filed and how guardians voted.
 - **What it gives up.** Reading those accounts at will, and seizing funds from them (freezing still works).
 - **What it cannot prevent.** Two guardians who collude can open everything. The key is designed never to be assembled, but nobody can prove from outside that it never was.
 
@@ -24,16 +24,16 @@ npm run verify -- --reference   # read-only: rechecks the instance held by three
                                 # --history: also the network's history archives
 ```
 
-`npm test` runs 855 tests (887 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests (a few skip by system). Commands and claims: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 895 tests (929 with subtests), `npm run test:repo` runs 68 repository checks and `cargo test --release` runs 130 contract tests. Commands and claims: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 
 ## Who it is for
 
-**The issuer of a tokenized real-world asset whose holders are served by regulated intermediaries.** The bank or broker knows its customers' transfers, so courts usually ask it. The token still has a key that reads everyone: Warrant decides who holds it, and answers when the intermediary cannot ([why](docs/MARKET.md#why-not-ask-the-intermediary)). An issuer that must see every balance should use OpenZeppelin's permissioned profile instead ([docs/MARKET.md](docs/MARKET.md#where-openzeppelin-points-the-other-way)).
+**The issuer of a tokenized real-world asset whose holders are served by regulated intermediaries.** The bank or broker knows its customers' transfers, so courts usually ask it. The token still has a key that reads everyone: Warrant decides who holds it, and answers when the intermediary cannot ([why](docs/MARKET.md#why-not-ask-the-intermediary)). An issuer that must see every balance should use OpenZeppelin's permissioned profile ([docs/MARKET.md](docs/MARKET.md#where-openzeppelin-points-the-other-way)).
 
 - **To adopt it:** one role grant on the auditor registry, no change to the token's contracts, and three guardians from outside the issuer's team, such as a law firm, an audit firm and a university lab ([docs/ADOPTION.md](docs/ADOPTION.md), [proposed terms](docs/GUARDIAN-TERMS.md), signed by nobody yet). Accounts are assigned by auditor id: an account cannot change id later, and a rule on who may pick which id needs a hook in the token that Warrant does not ship.
-- **What it costs:** by the ranges we propose, US$18,000 to 72,000 a year for three seats, plus US$600 to 3,000 per court order. The network adds an estimated 1.85 to 1.98 XLM per warrant on mainnet; rent varies: one testnet setup transaction paid 707.25 XLM ([a year, itemized](docs/MARKET.md#what-a-year-costs), [docs/COSTS.md](docs/COSTS.md)).
+- **What it costs:** by the ranges we propose, US$18,000 to 72,000 a year for three seats, plus US$600 to 3,000 per court order. The network adds about 1.85 to 1.98 XLM per warrant on mainnet; rent varies: one testnet setup transaction paid 707.25 XLM ([a year, itemized](docs/MARKET.md#what-a-year-costs), [docs/COSTS.md](docs/COSTS.md)).
 
 **Why now.** SDF's meeting notes summarize Alex Voto's view, SDF's senior product manager of privacy ([Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the auditor key should "only answer scoped requests when a regulator compels one". Warrant makes that scope part of the opening. Today's market is small: Remura's pilot, the only public mainnet deployment we found of these contracts, had two confidential transfers on Dec 11, 2026.
 
@@ -46,10 +46,10 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only.
 What is new in Warrant is the deployment, not the cryptography. The techniques are known, and another Full Orbit entry, also named Warrant, combines them ([how the two differ](docs/PRIOR_ART.md#the-other-warrant)). Ours:
 
 - **A quorum as the auditor key of OpenZeppelin's Confidential Tokens**, with openings identical to the SDK's and no change to the token.
-- **One warrant, one scope.** A guardian that slips another transfer into its official delivery is recorded on chain and suspended once that delivery is published.
+- **One warrant, one scope.** An authority can ask by account and period, and [anyone can check the request is complete](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants). A guardian that slips another transfer into its official delivery is recorded on chain and suspended once that delivery is published.
 - **Joint accounts.** The authority can be a two-key account of requester and court; a guardian seat, an organisation's account ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Guardians replaced, same key.** [It happened on the reference instance](#guardians).
-- **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md) of the same contract.
+- **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
 [Closest relatives](docs/PRIOR_ART.md).
 

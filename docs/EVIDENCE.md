@@ -26,7 +26,8 @@ In every run below but sections 15, 18 and 19, the three guardians were three ac
 driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
 (sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`; in
-sections 23 and 24 one script plays every part. That shows the protocol, not
+sections 23 and 24 one script plays every part, and in section 25 one
+script starts every command. That shows the protocol, not
 separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 `npm run costs` recomputes 112 of their transactions and prices them for the
 mainnet, in
@@ -889,3 +890,49 @@ the call trapped, so later the codes rest on the committed record alone. The
 transfers in the scopes are synthetic, since the contract does not read the
 token. After the run the script that sends the attacks was moved to another
 folder (its imports and one comment changed), and the run was not repeated.
+
+## 25. Dec 27: a request by account and period, in two warrants
+
+`npm run request-run`, on the current build, contract
+`CAJ3XNVCFIAAOM4IBE2MXR75IHU7JVSHNBSLCIRYSZ3X7M6ES5QLZ6J6`, with
+fresh accounts, 1,325 seconds. The authority named an account and a period, not
+transactions. Each guardian, authority and verify command ran as its own process,
+all on one computer. Record:
+[contracts/warrant/evidence/testnet-request-dec27.json](../contracts/warrant/evidence/testnet-request-dec27.json);
+instance [reference/request.json](../reference/request.json), snapshot
+[reference/request-snapshot.json](../reference/request-snapshot.json).
+
+The run made 13 confidential transfers, in 112 seconds. The request, Alice's
+account from 2026-12-27 18:11:31 UTC until 18:12:56 UTC, names nine.
+
+| What | Transaction |
+|---|---|
+| Alice to Bob before the period: left out | [3786834e...](https://stellar.expert/explorer/testnet/tx/3786834ef9402e62583084a169170bbb6b7a850936f8ccaa27df28a51c93c184) |
+| Alice to Bob in the period, seven | [67cadd97...](https://stellar.expert/explorer/testnet/tx/67cadd97c96317c5eca96a6a6d1f7a79de078a2fb006b7b55f2bbb51a555b4ed), [43061238...](https://stellar.expert/explorer/testnet/tx/43061238216b1f44798a8388c31ad86690120a9f2618c6d75776806fa56b4762), [eda75249...](https://stellar.expert/explorer/testnet/tx/eda75249dc724e6f3d2cbf171e6ff7f7b7170c06cb3f99adf4fd6cdc9329b886), [1871fec2...](https://stellar.expert/explorer/testnet/tx/1871fec259e4f13607b859c17ea6e657d666e6d34ebf4adad546e9a6fa18ce81), [d699a102...](https://stellar.expert/explorer/testnet/tx/d699a102ed96485494164f99abdc9ed7b3bc8a8ef1998c3ac229d9413feacf01), [cd6292b3...](https://stellar.expert/explorer/testnet/tx/cd6292b33eb7b0d714936ac476ad7b2d6938c08f49144d6b8337e8c9cd1bea67), [82751197...](https://stellar.expert/explorer/testnet/tx/8275119780824f6434b87a6177e4b5e57103e8dc808661ee2ae8f710f88893ff) |
+| Bob to Alice in the period, two | [27fa27d2...](https://stellar.expert/explorer/testnet/tx/27fa27d2540dd55f9fc48816bf820cd86e0c62a27e6fcafb9639a9adfd751676), [2678787a...](https://stellar.expert/explorer/testnet/tx/2678787aa4f02720372978ca16e34e46ef855b54a836acafe130f83867dea224) |
+| Carol to Bob in the period, two, another account: left out | [e4bda04b...](https://stellar.expert/explorer/testnet/tx/e4bda04bc32aa7cba25ddcde07bbdffb3195cc204a58f9a431cbf9422322cc67), [446f522b...](https://stellar.expert/explorer/testnet/tx/446f522b7a7f1721a027d5d435ce1a4a1774eb9e65590f68234889a2e84f2a2b) |
+| Alice to Bob after the period: left out | [de33c18b...](https://stellar.expert/explorer/testnet/tx/de33c18b7b612c60efa5ae309a3567bea34f9278b3be007dcff03bab12cd0152) |
+| Warrant 1 opened: part 1 of 2, 8 transfers | [67b84b30...](https://stellar.expert/explorer/testnet/tx/67b84b304f983586bb1ed200d99515ceded37dc247b7924d5d787a66ca204611) |
+| Warrant 2 opened: part 2 of 2, 1 transfer | [414a0da0...](https://stellar.expert/explorer/testnet/tx/414a0da05f4b6747cebaedc1e227bfe0396e05777550293792e79df5b0409ee1) |
+| Warrant 3 opened by the script: another request for the same account and period, whose statement leaves out eda75249... | [603d8f91...](https://stellar.expert/explorer/testnet/tx/603d8f91710785254aeae497da9e20d49e0c2fcddb0c44ea579187821ede136e) |
+| Guardians 2 and 1 reject warrant 3 | [ebcc451c...](https://stellar.expert/explorer/testnet/tx/ebcc451ca1cc9cfc01378a7fae2d042e58c7d429f06e066e3cdbc4daf669d926), [eb60a99b...](https://stellar.expert/explorer/testnet/tx/eb60a99b1a6003279313fe7841e4b3b18c36c634903e6357b30ae296bbd789af) |
+| Guardians 2 and 1 approve warrant 1, and deliver | [46a25458...](https://stellar.expert/explorer/testnet/tx/46a254582e8b67b1621ffce8423bb464a413b1aa385b182c0e87e0947966ea25), [ede221c5...](https://stellar.expert/explorer/testnet/tx/ede221c5a19a62b605b8c27ea4eee7535b2c44df706967e537b4ac6c0a1b136a); [75e17d75...](https://stellar.expert/explorer/testnet/tx/75e17d75863f5bc4497d4b280308f4721cb887d831a04bcbd163ca58f6c06ab0), [df1627fb...](https://stellar.expert/explorer/testnet/tx/df1627fb442bd9f62153e9f41cb618d07af4caed6b0888ca35af425020c6c853) |
+| Guardians 2 and 1 approve warrant 2, and deliver | [b35f454b...](https://stellar.expert/explorer/testnet/tx/b35f454b741bccbf67eaed1ac86bef04fed7722a874fd565a3f198d23b7c53a2), [081344c4...](https://stellar.expert/explorer/testnet/tx/081344c47bc4be00f1993e11a281a57bdcf944d416368af909db9a30fa05827a); [18fb467a...](https://stellar.expert/explorer/testnet/tx/18fb467a5315df7d7d174c8d82f3e5a764297d537ae08516bb5ceb1145aee9e2), [0766d0be...](https://stellar.expert/explorer/testnet/tx/0766d0be7e36e864e9d2857eb6e7cf88e4ce0100be0c10fad457873f0960c909) |
+| Warrant 1 at its notice date: scope revealed, both deliveries published | [c375dd73...](https://stellar.expert/explorer/testnet/tx/c375dd73979f5522e89c720745e07bc297465783128fa4fd679778641fa86179); [3118e787...](https://stellar.expert/explorer/testnet/tx/3118e787482bbb8f59f799d4ae0f0fc554fab7f4b78f243a9ccee09628663107), [3a70f2d6...](https://stellar.expert/explorer/testnet/tx/3a70f2d66347f73effe0288d3022464ce5addf8d078f944d68d1edb67c243c5b) |
+| Warrant 2 at its notice date: the same | [bda62321...](https://stellar.expert/explorer/testnet/tx/bda623211c5a9199ce1a541297e6b578a09b51bfff14bc7c8156966abd9af2d4); [26610313...](https://stellar.expert/explorer/testnet/tx/26610313957d0b594ff309fb82da8a57ba948f5e746bbec8d0aa1f3d2976b0b3), [20a9b882...](https://stellar.expert/explorer/testnet/tx/20a9b88213b5e867a68795e2bd63b3bb56d34bf0561023f2e7e6bb7eab2970fb) |
+
+The review of warrants 1 and 2 said `COMPLETE`. For warrant 3 it said
+`FAIL request: it leaves out 1 transfer(s) that the network shows for that account and period`
+and named it, and `approve` refused. The authority opened the nine amounts.
+
+`npm run verify -- --request --history` found the request complete twice, from the
+RPC and from two of the network's history archives: 96 facts, all ok, on Dec 27.
+`npm run verify -- --snapshot reference/request-snapshot.json` repeats the
+comparison with no network, against what that file recorded: 70 facts, all ok.
+
+What it does not show: a transfer of another account, one outside the period, one
+named twice and a statement that is not the committed one were refused in tests
+only (`packages/guardian/test/request-review.test.ts`,
+`packages/tools/test/request.test.ts`). A joint authority opened a two-part request
+with `--handoff` and `npm run cosign` once on testnet, by hand, without approvals;
+that run is not recorded here.
