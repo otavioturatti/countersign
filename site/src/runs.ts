@@ -7,6 +7,7 @@
  * operators. The page says so on every one of them.
  */
 
+import type { PeopleArchive, Pin } from "./archive.js";
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
 
 export const REPO_URL = "https://github.com/otavioturatti/countersign";
@@ -34,6 +35,8 @@ export interface Run {
   transferLabels?: Record<string, string>;
   /** The run's confidential token (from its evidence): the transfers are read from it, and a scope R_e counts as checked only against it. */
   token?: string;
+  /** The guardians its instance file names, when the instance comes from its own file (peopleRun): not accounts on one computer. */
+  people?: { index: number; address: string; x25519: string; label?: string }[];
   /** Older runs: legal basis texts by their plain SHA-256, when the run recorded them. */
   documents?: Record<string, string>;
   /** Court orders sealed to the guardians, by their commitment: what the run's instance file holds before the notice date. */
@@ -473,6 +476,46 @@ export const RUNS: Run[] = [
     ],
   },
 ];
+
+/** The demonstration the archive holds with its own instance file, or none. Nothing is said that the file, the record or the run's evidence does not hold. */
+export function peopleRun(p: PeopleArchive, pins: Pin[]): Run {
+  const f = p.file;
+  const build = pins.find((x) => x.sha256 === p.record.wasmSha256)?.name;
+  const warrants = p.record.snapshot?.warrants ?? [];
+  const did = (what: string) => p.recordedTxs.some((t) => t.what === what);
+  return {
+    contract: p.record.contract,
+    name: "Second instance",
+    title: `A second instance${build ? `, on the build ${build}` : ""}`,
+    summary: [
+      "A second contract with a key of its own, named in reference/three-people.json.",
+      did(REGISTRY_CALLS.renounce_role) && did(REGISTRY_CALLS.renounce_admin) ? "The operator gave up its two roles in the registry, manager and admin, with npm run operator -- renounce." : "",
+      warrants.length > 0 && warrants.every((w) => w.checked) ? "The contract checks each part as a guardian posts it, against a point the authority published at opening." : "",
+    ].filter(Boolean).join(" "),
+    date: (p.record.snapshot?.events[0]?.closedAt ?? p.record.readAt.iso).slice(0, 10),
+    guardians: "",
+    people: (f.guardians as Run["people"]) ?? [],
+    evidence: [{ label: "reference/three-people.json", href: doc("reference/three-people.json") }, ...(p.evidence ? [{ label: p.evidence, href: doc(`contracts/warrant/evidence/${p.evidence}`) }] : [])],
+    recordedTxs: p.recordedTxs,
+    ...(f.labels ? { labels: f.labels as Record<string, string> } : {}),
+    ...(typeof f.token === "string" ? { token: f.token } : {}),
+    ...(f.sealedDocuments ? { sealedDocuments: f.sealedDocuments as Record<string, SealedDocument> } : {}),
+    ...(f.publishedDocuments ? { publishedDocuments: f.publishedDocuments as Record<string, PublishedDocument> } : {}),
+  };
+}
+
+/** Every demonstration of a page with this archive: those above, and the three people's second instance once it is recorded. */
+export function runsOf(people: PeopleArchive | undefined, pins: Pin[]): Run[] {
+  return people ? [peopleRun(people, pins), ...RUNS.filter((r) => r.contract !== people.record.contract)] : RUNS;
+}
+
+/** What a run's calls to its registry did, in the page's words. */
+export const REGISTRY_CALLS: Record<"deploy" | "grant_role" | "renounce_role" | "renounce_admin", string> = {
+  deploy: "The operator deploys the auditor registry, as its admin and its only manager",
+  grant_role: "The operator makes the contract a manager of the registry",
+  renounce_role: "The operator gives up its manager role",
+  renounce_admin: "The operator gives up the admin role: the registry has no admin",
+};
 
 export const explorerTx = (hash: string): string => `https://stellar.expert/explorer/testnet/tx/${hash}`;
 export const explorerContract = (id: string): string => `https://stellar.expert/explorer/testnet/contract/${id}`;

@@ -11,6 +11,8 @@
  * field by field.
  */
 
+import type { RecordedTx } from "./runs.js";
+
 import type { EventJson, Snapshot, ViolationJson } from "../../packages/tools/src/snapshot.js";
 
 export const ARCHIVE_KIND = "warrant-transparency-archive";
@@ -85,6 +87,16 @@ export interface Pin {
   lacks?: string;
 }
 
+/** An instance known by its file, not by runs.ts: everything the page says of it comes from here and from the chain. */
+export interface PeopleArchive {
+  /** reference/three-people.json as it was. */
+  file: Record<string, unknown>;
+  record: InstanceRecord;
+  /** The run's record in contracts/warrant/evidence, when it is there, and the transactions it lists outside the contract's events. */
+  evidence: string | null;
+  recordedTxs: RecordedTx[];
+}
+
 export interface Archive {
   kind: typeof ARCHIVE_KIND;
   version: typeof ARCHIVE_VERSION;
@@ -96,6 +108,8 @@ export interface Archive {
   rpcWindow: { oldestLedger: number; latestLedger: number };
   /** reference/testnet.json as it was, and the reference instance when it named a contract. */
   reference: { file: Record<string, unknown>; record: InstanceRecord | null };
+  /** The second instance of the three people, once reference/three-people.json is in the repository (npm run site:snapshot -- --people). */
+  people?: PeopleArchive;
   /** Records of the demonstration runs, by contract. */
   records: Record<string, InstanceRecord>;
   /** The Warrant builds pinned in deployments/warrant-wasm.json. */

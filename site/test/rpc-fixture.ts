@@ -1,8 +1,8 @@
 /**
  * Recorded RPC answers for the tests: record.ts writes them from the
  * testnet, replay() answers the same requests offline. A request is keyed by
- * its method and parameters; getLatestLedger and simulateTransaction answers
- * keep only what the reader reads.
+ * its method and parameters; getLatestLedger, getTransaction and
+ * simulateTransaction answers keep only what the reader reads.
  */
 
 import { readFileSync } from "node:fs";
@@ -29,6 +29,11 @@ export function trim(method: string, result: unknown): unknown {
   if (method === "getLatestLedger") {
     const l = result as { sequence: number; closeTime?: string; protocolVersion?: number };
     return { sequence: l.sequence, closeTime: l.closeTime, protocolVersion: l.protocolVersion };
+  }
+  if (method === "getTransaction") {
+    // The reader takes the envelope and the status; what the call did inside is three times as long.
+    const { resultMetaXdr, diagnosticEventsXdr, ...t } = result as Record<string, unknown>;
+    return t;
   }
   if (method !== "simulateTransaction") return result;
   const r = result as { error?: string; results?: { xdr: string }[]; latestLedger?: number };

@@ -7949,6 +7949,40 @@
       ]
     }
   ];
+  function peopleRun(p, pins) {
+    const f = p.file;
+    const build = pins.find((x) => x.sha256 === p.record.wasmSha256)?.name;
+    const warrants = p.record.snapshot?.warrants ?? [];
+    const did = (what) => p.recordedTxs.some((t) => t.what === what);
+    return {
+      contract: p.record.contract,
+      name: "Second instance",
+      title: `A second instance${build ? `, on the build ${build}` : ""}`,
+      summary: [
+        "A second contract with a key of its own, named in reference/three-people.json.",
+        did(REGISTRY_CALLS.renounce_role) && did(REGISTRY_CALLS.renounce_admin) ? "The operator gave up its two roles in the registry, manager and admin, with npm run operator -- renounce." : "",
+        warrants.length > 0 && warrants.every((w) => w.checked) ? "The contract checks each part as a guardian posts it, against a point the authority published at opening." : ""
+      ].filter(Boolean).join(" "),
+      date: (p.record.snapshot?.events[0]?.closedAt ?? p.record.readAt.iso).slice(0, 10),
+      guardians: "",
+      people: f.guardians ?? [],
+      evidence: [{ label: "reference/three-people.json", href: doc2("reference/three-people.json") }, ...p.evidence ? [{ label: p.evidence, href: doc2(`contracts/warrant/evidence/${p.evidence}`) }] : []],
+      recordedTxs: p.recordedTxs,
+      ...f.labels ? { labels: f.labels } : {},
+      ...typeof f.token === "string" ? { token: f.token } : {},
+      ...f.sealedDocuments ? { sealedDocuments: f.sealedDocuments } : {},
+      ...f.publishedDocuments ? { publishedDocuments: f.publishedDocuments } : {}
+    };
+  }
+  function runsOf(people, pins) {
+    return people ? [peopleRun(people, pins), ...RUNS.filter((r) => r.contract !== people.record.contract)] : RUNS;
+  }
+  var REGISTRY_CALLS = {
+    deploy: "The operator deploys the auditor registry, as its admin and its only manager",
+    grant_role: "The operator makes the contract a manager of the registry",
+    renounce_role: "The operator gives up its manager role",
+    renounce_admin: "The operator gives up the admin role: the registry has no admin"
+  };
   var explorerTx2 = (hash2) => `https://stellar.expert/explorer/testnet/tx/${hash2}`;
   var explorerContract2 = (id) => `https://stellar.expert/explorer/testnet/contract/${id}`;
   var explorerAccount2 = (id) => `https://stellar.expert/explorer/testnet/account/${id}`;
@@ -8084,21 +8118,31 @@
       return note && name ? h("a", { href: note, rel: "noopener", target: "_blank" }, name) : null;
     });
     if (people.length !== 3 || people.some((p) => p === null)) return null;
-    return [h("strong", null, "Three people hold the reference key"), ": ", people[0], ", ", people[1], " and ", people[2], ". Each name opens a note signed with that guardian's key and posted from their own GitHub account."];
+    return [h("strong", null, "Three people hold the reference key"), ": ", people[0], ", ", people[1], " and ", people[2], ". Each name opens a note signed with that guardian's key and posted from their own GitHub account.", secondKey(entries, e)];
   }
+  function secondKey(entries, ref) {
+    const e = entries.find((x) => x.run?.people);
+    if (!e || !sameAccounts(e.view.guardians, ref.view.guardians) || e.view.registryHoldsGroupKey !== true) return null;
+    const ws = e.view.warrants;
+    return [
+      " They also hold the key of ",
+      h("a", { href: `#case-${e.contract}` }, "a second contract"),
+      ws.length && ws.every((w) => w.checked) ? ", with the same accounts: there each part is checked as it is posted." : ", with the same accounts."
+    ];
+  }
+  var sameAccounts = (a, b) => a.length === 3 && b.length === 3 && a.every((x) => b.some((y) => y.address === x.address));
   function numbered(entries) {
     const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
     all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
     return all.map(({ e, w }, i) => ({ e, w, no: i + 1 }));
   }
   function caseOrder(entries, firstRun) {
-    const rank = (e) => e.role === "reference" ? 0 : e.contract === firstRun ? 1 : 2;
+    const rank = (e) => e.role === "reference" ? 0 : e.run?.people ? 1 : e.contract === firstRun ? 2 : 3;
     return entries.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || (b.e.run?.date ?? "").localeCompare(a.e.run?.date ?? "") || a.i - b.i).map((x) => x.e);
   }
   function referenceLabels(e, archive) {
     const out = {};
-    if (e.role !== "reference") return out;
-    const gs = archive?.reference.file.guardians ?? [];
+    const gs = (e.role === "reference" ? archive?.reference.file.guardians : e.run?.people) ?? [];
     for (const g of gs) {
       const key = namedKeyHex(g.x25519);
       if (g.label && g.address && key !== "" && e.view.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) out[g.address] = g.label;
@@ -8253,7 +8297,7 @@
       { class: "reference-inner" },
       warrantSeal(e, w, referenceLabels(e, archive)),
       h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : e.run?.name ?? "a demonstration"}`), `: ${warrantCaption(w)}`),
-      e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`) : null,
+      e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}${e.run?.people ? "" : ", three guardian accounts on one computer"}). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`) : null,
       rule,
       checkedLine,
       refLine
@@ -8301,7 +8345,7 @@
     return h(
       "div",
       { class: "register-box" },
-      allDemo ? h("p", { class: "register-note" }, "All warrants below are demonstrations: three guardian accounts on one computer.") : null,
+      allDemo ? h("p", { class: "register-note" }, `All warrants below are demonstrations${entries.some((x) => x.run?.people) ? "" : ": three guardian accounts on one computer"}.`) : null,
       h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "Warrant"), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
       h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first; each numbered by its id on its own instance" }, rows)
     );
@@ -8505,6 +8549,7 @@
     const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find(keyClosed) : void 0;
     return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0].toUpperCase()}${l.text.slice(1)}.`) : null;
   }
+  var peopleBanner = (guardians2, archive) => sameAccounts(guardians2, archive?.reference.record?.snapshot?.guardians ?? []) ? "Its guardians are the same three accounts as on the reference instance. The notes they posted on GitHub name that contract, not this one." : "Its guardians are the accounts named in reference/three-people.json. They are not the three of the reference instance.";
   var refusalsOpen = /* @__PURE__ */ new Set();
   function refusals(e, refused, lead) {
     const { contract } = e;
@@ -8558,7 +8603,7 @@
         { class: "case-head" },
         e.role === "reference" ? keySeal(e, guardianLabels, true) : null,
         h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
-        e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
+        e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), run?.people ? peopleBanner(v.guardians, archive) : `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
         run ? h("p", { class: "case-summary" }, run.summary) : null
       ),
       run?.refused && run.refusedCase ? refusals(e, run.refused, run.refusedCase) : null,
@@ -9430,9 +9475,7 @@
       ...file.publishedDocuments ? { publishedDocuments: file.publishedDocuments } : {}
     };
   }
-  function readOptionsFor(role, contract, file) {
-    if (role === "reference" && file) return referenceOptions(file);
-    const run = RUNS.find((r) => r.contract === contract);
+  function readOptions(run) {
     return {
       ...run?.token ? { token: run.token } : {},
       ...run?.labels ? { labels: run.labels } : {},
@@ -9463,9 +9506,13 @@
     }
     const pins = [...PAGE_PINS];
     let referenceFile = archive?.reference.file ?? null;
+    const people = archive?.people;
+    const runs = runsOf(people, pins);
+    const runOf = (contract) => runs.find((r) => r.contract === contract);
+    const readOptionsFor = (role, contract, file) => role === "reference" && file ? referenceOptions(file) : people?.record.contract === contract ? referenceOptions(people.file) : readOptions(runOf(contract));
     const entries = [];
     const makeEntry = (role, contract, archived) => {
-      const run = RUNS.find((r) => r.contract === contract) ?? null;
+      const run = runOf(contract) ?? null;
       if (!archived) return null;
       const opts = readOptionsFor(role, contract, referenceFile);
       return {
@@ -9488,8 +9535,8 @@
       const e = makeEntry("reference", archive.reference.record.contract, archive.reference.record);
       if (e) entries.push(e);
     }
-    for (const run of RUNS) {
-      const e = makeEntry("demo", run.contract, archive?.records[run.contract] ?? null);
+    for (const run of runs) {
+      const e = makeEntry("demo", run.contract, (run.people ? people?.record : archive?.records[run.contract]) ?? null);
       if (e) entries.push(e);
     }
     let live = o.offline || !o.fetch ? { state: "off", reason: o.fetch ? "not read (the page was opened with ?offline). Showing the archive." : "this browser offers no fetch. Showing the archive." } : { state: "reading", detail: "starting" };
@@ -9525,8 +9572,8 @@
       if (summary) replace(summary, registerLine(entries));
       const casesLine = el("cases-line");
       if (casesLine) replace(casesLine, caseLine(entries, state));
-      const people = el("people");
-      if (people) replace(people, renderPeople(entries, archive));
+      const people2 = el("people");
+      if (people2) replace(people2, renderPeople(entries, archive));
       const title = el("reference-title");
       if (title) replace(title, heroTitle(entries));
       const reference = el("reference-body");
@@ -9573,13 +9620,13 @@
     const rereading = /* @__PURE__ */ new Set();
     const demoResult = (contract) => {
       const e = entries.find((x) => x.contract === contract);
-      const name = RUNS.find((r) => r.contract === contract)?.name ?? contract;
+      const name = runOf(contract)?.name ?? contract;
       if (e?.report) return { name, contract, report: e.report, ...e.liveError ? { why: `could not be read just now (${e.liveError})`, ...rereading.has(contract) ? { again: true } : {} } : {} };
       const format = e ? displayed(e)?.format : void 0;
       const why = format === "older" ? "an older build, whose state has other shapes than these checks read; the case file shows its trail" : e?.liveError ?? (e ? "its state could not be read" : "the archive did not load and the testnet was not read");
       return { name, contract, report: null, why };
     };
-    const allDemos = () => check?.demos(RUNS.map((r) => demoResult(r.contract)), RUNS.length, true);
+    const allDemos = () => check?.demos(runs.map((r) => demoResult(r.contract)), runs.length, true);
     const attacksBody = el("attacks-body");
     if (attacksBody) replace(attacksBody, renderAttacks());
     const jointBody = el("joint-body");
@@ -9621,7 +9668,7 @@
         recorded: () => recordedCheck(recorded(), pins),
         ...o.fetch && !o.offline ? { pressed: () => void (page.done = page.done.then(tryAgain)) } : {}
       });
-      if (live.state === "reading") check.demos([], RUNS.length, false);
+      if (live.state === "reading") check.demos([], runs.length, false);
     }
     const page = { entries, live, archive, done: Promise.resolve(), checked: () => check?.settled() ?? Promise.resolve(), reveal };
     const goLive = async (fetchImpl) => {
@@ -9629,7 +9676,7 @@
       const retry = rereading.size > 0;
       const rpc = onceEach(withDeadline(makeRpc({ fetch: fetchImpl, attempts: 3, timeoutMs: limits.request, ...o.sleep ? { sleep: o.sleep } : {} }), limits.all));
       const refContract = typeof referenceFile?.contract === "string" ? referenceFile.contract : null;
-      const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...RUNS.map((r) => ({ role: "demo", contract: r.contract }))].filter((i) => !retry || rereading.has(i.contract));
+      const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...runs.map((r) => ({ role: "demo", contract: r.contract }))].filter((i) => !retry || rereading.has(i.contract));
       const firstLedgers = entries.filter((e) => items.some((i) => i.contract === e.contract)).map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
       live = { state: "reading", detail: `${items.length} instance(s)` };
       renderAll();
@@ -9643,7 +9690,7 @@
         } else {
           const opts = readOptionsFor(item.role, item.contract, referenceFile);
           if (!e) {
-            e = { contract: item.contract, role: item.role, run: RUNS.find((x) => x.contract === item.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(got, viewOptions(pins, opts)), sources: /* @__PURE__ */ new Map(), report: null, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
+            e = { contract: item.contract, role: item.role, run: runOf(item.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(got, viewOptions(pins, opts)), sources: /* @__PURE__ */ new Map(), report: null, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
             if (item.role === "reference") entries.unshift(e);
             else entries.push(e);
           }
@@ -9664,7 +9711,7 @@
           if (item.role !== "demo") return;
           if (retry) return allDemos();
           settled.push(demoResult(item.contract));
-          if (settled.length < RUNS.length) check?.demos(settled, RUNS.length, false);
+          if (settled.length < runs.length) check?.demos(settled, runs.length, false);
         });
       };
       void (async () => {

@@ -23,8 +23,9 @@ import { VERSION, encodeStrKey } from "../src/xdr.js";
 import { loadArchive, loadPins, loadReferenceFile } from "../src/snapshot-cli.js";
 
 import { FakeDocument, FakeElement } from "./fake-dom.js";
+import { withoutPeople } from "./people.js";
 
-const archive = loadArchive()!;
+const archive = withoutPeople(loadArchive()!);
 const html = readFileSync(PAGE_PATH, "utf8");
 const MOUNTS = ["summary", "people", "check-body", "reference-title", "cases-line", "reference-body", "sources", "docket-body", "holder-body", "attacks-body", "joint-body", "machines-body", "cases"];
 

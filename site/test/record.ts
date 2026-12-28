@@ -4,13 +4,15 @@
  * proof of possession, one on an older build, and the reference instance as
  * the page's "Check it now" reads it. Read-only.
  *
- *   npx tsx site/test/record.ts [--reference | --registry | --reference-registry]
+ *   npx tsx site/test/record.ts [--reference | --registry | --reference-registry | --people | --no-admin]
+ *     --people: the instance of reference/three-people.json only (rpc-three-people.json), once site:snapshot --people has it in the archive;
+ *     --no-admin: the rehearsal of that one (rpc-no-admin.json), from reference/no-admin.json;
  *     --reference: that one only; --registry: adds the reads of each registry's roles to the recordings there are;
  *     --reference-registry: reads again who holds the roles of the reference instance's registry, and keeps the
  *     rest of its recording (the RPC forgets the transfer in it after 7 days, and a contract's roles can change)
  */
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { liveCheck } from "../src/live-check.js";
@@ -18,9 +20,10 @@ import { referenceOptions } from "../src/main.js";
 import { readInstance } from "../src/reader.js";
 import { accessLines } from "../src/registry.js";
 import { makeRpc, type Rpc } from "../src/rpc.js";
-import { RUNS } from "../src/runs.js";
+import { NO_ADMIN, RUNS } from "../src/runs.js";
 import { PAGE_PINS } from "../src/recheck.js";
-import { loadArchive } from "../src/snapshot-cli.js";
+import type { InstanceRecord } from "../src/archive.js";
+import { REPO_ROOT, loadArchive } from "../src/snapshot-cli.js";
 
 import { FIXTURES, loadRecording, recording, type Recording } from "./rpc-fixture.js";
 
@@ -54,8 +57,23 @@ async function renewReferenceRegistry(rpc: Rpc): Promise<void> {
   process.stdout.write(`rpc-reference.json: ${Object.keys(calls).length} of ${Object.keys(rec.calls).length} calls read again\n${lines.map((l) => `${l.verdict} ${l.text}\n`).join("")}`);
 }
 
+/** One instance as the page's live check reads it, from its instance file. */
+async function recordPeople(rpc: Rpc, name: string, file: Record<string, unknown>, archived: InstanceRecord): Promise<void> {
+  const calls: Record<string, unknown> = {};
+  await liveCheck({ rpc: recording(rpc, calls), contract: archived.contract, options: referenceOptions(file), archived, pins: PAGE_PINS });
+  const rec: Recording = { note: `Soroban testnet RPC answers to the page's live check of the instance of reference/${name}.json, recorded by site/test/record.ts; replayed by the site tests.`, contract: archived.contract, recordedAt: new Date().toISOString(), calls };
+  writeFileSync(join(FIXTURES, `rpc-${name}.json`), `${JSON.stringify(rec, null, 1)}\n`);
+  process.stdout.write(`rpc-${name}.json: ${Object.keys(calls).length} calls\n`);
+}
+
 async function main(): Promise<void> {
   const rpc = makeRpc();
+  if (process.argv.includes("--people")) {
+    const people = loadArchive()?.people;
+    if (!people) throw new Error("the archive has no reference/three-people.json: run npm run site:snapshot -- --people");
+    return recordPeople(rpc, "three-people", people.file, people.record);
+  }
+  if (process.argv.includes("--no-admin")) return recordPeople(rpc, "no-admin", JSON.parse(readFileSync(join(REPO_ROOT, "reference/no-admin.json"), "utf8")) as Record<string, unknown>, loadArchive()!.records[NO_ADMIN]!);
   if (process.argv.includes("--reference-registry")) return renewReferenceRegistry(rpc);
   if (process.argv.includes("--registry")) return addRegistry(rpc);
   for (const r of process.argv.includes("--reference") ? [] : RECORDED) {

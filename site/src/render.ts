@@ -237,8 +237,22 @@ export function renderPeople(entries: Entry[], archive: Archive | null): Child {
     return note && name ? h("a", { href: note, rel: "noopener", target: "_blank" }, name) : null;
   });
   if (people.length !== 3 || people.some((p) => p === null)) return null;
-  return [h("strong", null, "Three people hold the reference key"), ": ", people[0], ", ", people[1], " and ", people[2], ". Each name opens a note signed with that guardian's key and posted from their own GitHub account."];
+  return [h("strong", null, "Three people hold the reference key"), ": ", people[0], ", ", people[1], " and ", people[2], ". Each name opens a note signed with that guardian's key and posted from their own GitHub account.", secondKey(entries, e)];
 }
+
+/** The three people's second contract, said only when the chain gives it the accounts of the reference instance and its registry holds their key. */
+function secondKey(entries: Entry[], ref: Entry): Child {
+  const e = entries.find((x) => x.run?.people);
+  if (!e || !sameAccounts(e.view.guardians, ref.view.guardians) || e.view.registryHoldsGroupKey !== true) return null;
+  const ws = e.view.warrants;
+  return [
+    " They also hold the key of ",
+    h("a", { href: `#case-${e.contract}` }, "a second contract"),
+    ws.length && ws.every((w) => w.checked) ? ", with the same accounts: there each part is checked as it is posted." : ", with the same accounts.",
+  ];
+}
+
+const sameAccounts = (a: { address: string }[], b: { address: string }[]): boolean => a.length === 3 && b.length === 3 && a.every((x) => b.some((y) => y.address === x.address));
 
 // ---------------------------------------------------------------- order and numbering
 
@@ -253,11 +267,11 @@ export function numbered(entries: Entry[]): { e: Entry; w: WarrantView; no: numb
 }
 
 /**
- * The case files by importance: the reference instance, then the first run of runs.ts (the recorded full demo of
+ * The case files by importance: the reference instance, the second one of the same people, then the first run of runs.ts (the recorded full demo of
  * Dec 20), then the rest by date, the newest first.
  */
 export function caseOrder(entries: Entry[], firstRun: string | null): Entry[] {
-  const rank = (e: Entry) => (e.role === "reference" ? 0 : e.contract === firstRun ? 1 : 2);
+  const rank = (e: Entry) => (e.role === "reference" ? 0 : e.run?.people ? 1 : e.contract === firstRun ? 2 : 3);
   return entries
     .map((e, i) => ({ e, i }))
     .sort((a, b) => rank(a.e) - rank(b.e) || (b.e.run?.date ?? "").localeCompare(a.e.run?.date ?? "") || a.i - b.i)
@@ -272,8 +286,7 @@ export function caseOrder(entries: Entry[], firstRun: string | null): Entry[] {
  */
 export function referenceLabels(e: Entry, archive: Archive | null): Record<string, string> {
   const out: Record<string, string> = {};
-  if (e.role !== "reference") return out;
-  const gs = (archive?.reference.file.guardians as { index: number; address?: string; x25519?: string; label?: string }[] | undefined) ?? [];
+  const gs = ((e.role === "reference" ? archive?.reference.file.guardians : e.run?.people) as { index: number; address?: string; x25519?: string; label?: string }[] | undefined) ?? [];
   for (const g of gs) {
     const key = namedKeyHex(g.x25519);
     if (g.label && g.address && key !== "" && e.view.guardians.some((x) => x.index === g.index && x.address === g.address && x.x25519 === key)) out[g.address] = g.label;
@@ -477,7 +490,7 @@ export function renderHero(entries: Entry[], archive: Archive | null, reference:
     warrantSeal(e, w, referenceLabels(e, archive)),
     h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : (e.run?.name ?? "a demonstration")}`), `: ${warrantCaption(w)}`),
     e.role === "demo"
-      ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`)
+      ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}${e.run?.people ? "" : ", three guardian accounts on one computer"}). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`)
       : null,
     rule,
     checkedLine,
@@ -541,7 +554,7 @@ export function renderDocket(entries: Entry[], archive: Archive | null): HTMLEle
   return h(
     "div",
     { class: "register-box" },
-    allDemo ? h("p", { class: "register-note" }, "All warrants below are demonstrations: three guardian accounts on one computer.") : null,
+    allDemo ? h("p", { class: "register-note" }, `All warrants below are demonstrations${entries.some((x) => x.run?.people) ? "" : ": three guardian accounts on one computer"}.`) : null,
     h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "Warrant"), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
     h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first; each numbered by its id on its own instance" }, rows),
   );
@@ -773,6 +786,12 @@ function registryClosed(e: Entry): HTMLElement | null {
   return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0]!.toUpperCase()}${l.text.slice(1)}.`) : null;
 }
 
+/** Who guards an instance named by its own file: compared with the reference instance, address by address. The notes on GitHub are about the other contract. */
+const peopleBanner = (guardians: { address: string }[], archive: Archive | null): string =>
+  sameAccounts(guardians, archive?.reference.record?.snapshot?.guardians ?? [])
+    ? "Its guardians are the same three accounts as on the reference instance. The notes they posted on GitHub name that contract, not this one."
+    : "Its guardians are the accounts named in reference/three-people.json. They are not the three of the reference instance.";
+
 /** The case files whose other refusals the reader has opened: a case file is drawn again when its live read arrives, and must not close them. */
 const refusalsOpen = new Set<string>();
 
@@ -832,7 +851,7 @@ export function renderCase(e: Entry, archive: Archive | null, no: number | null 
       e.role === "reference" ? keySeal(e, guardianLabels, true) : null,
       h("h3", { id: `ch-${e.contract}` }, run?.title ?? "The reference instance"),
       e.role === "demo"
-        ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`)
+        ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), run?.people ? peopleBanner(v.guardians, archive) : `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`)
         : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
       run ? h("p", { class: "case-summary" }, run.summary) : null,
     ),

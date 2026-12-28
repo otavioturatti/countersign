@@ -14,8 +14,9 @@ import { PAGE_PATH } from "../src/paths.js";
 import { loadArchive } from "../src/snapshot-cli.js";
 
 import { FakeDocument, type FakeElement } from "./fake-dom.js";
+import { withoutPeople } from "./people.js";
 
-const archive = loadArchive()!;
+const archive = withoutPeople(loadArchive()!);
 const REFERENCE = archive.reference.record!.contract;
 // The sender and the receiver of the one transfer both warrants of the reference instance name.
 const REF_SENDER = "GCB23JZCDGRFC7RWKOCIEAIZCGNI2DXE24S7PCAGF7LWDGUDSETMWKYB";
