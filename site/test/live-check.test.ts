@@ -18,7 +18,7 @@ import { tally } from "../../packages/tools/src/ui.js";
 import { REPO_ROOT } from "../src/paths.js";
 import { instanceView } from "../src/model.js";
 import { renderCase } from "../src/render.js";
-import { NO_ADMIN, RUNS } from "../src/runs.js";
+import { NO_ADMIN, RENOUNCED, RUNS } from "../src/runs.js";
 import { countOf, demosVerdict, liveCheck, readCheck, recheckOf, recordedCheck, verdictOf, type CheckReport } from "../src/live-check.js";
 import { mountCheck, type CheckViewOptions } from "../src/live-check-view.js";
 import { useDocument } from "../src/dom.js";
@@ -122,11 +122,12 @@ test("once the admin renounced and no account is a manager, the same check is ok
   assert.match(half.more[0]!, /: a manager of the registry, outside the quorum, can still replace/);
 });
 
+const rolesUnread: Rpc = async (m, p) => {
+  if (p?.transaction === ask("get_admin")) throw new RpcError("simulateTransaction: the RPC answered HTTP 503", 503, true);
+  return network(m, p);
+};
 test("roles that cannot be read are a check not made, never a clean count", async () => {
-  const r = await run(async (m, p) => {
-    if (p?.transaction === ask("get_admin")) throw new RpcError("simulateTransaction: the RPC answered HTTP 503", 503, true);
-    return network(m, p);
-  });
+  const r = await run(rolesUnread);
   assert.deepEqual([countOf(r).live.made, countOf(r).skipped.length], [49, 1]);
   assert.match(countOf(r).skipped[0]!.text, /who can replace the registry's key was NOT checked: .*HTTP 503/);
   assert.equal(verdictOf(r).tone, "warn");
@@ -160,7 +161,7 @@ test("once the RPC forgets the transfer, only the checks that need it are the ar
   assert.deepEqual([c.live.passed, c.archive.passed, c.skipped.length], [48, 2, 0]);
   const v = verdictOf(r);
   assert.equal(v.head, "48 checks against the Stellar testnet, just now: 48 ok, 0 warnings, 0 failed.");
-  assert.match(v.more.join("\n"), /^2 more compare the ledger with a transfer from the repository's archive, older than the RPC's 7 days: 2 ok, 0 warnings, 0 failed\.$/m);
+  assert.match(v.notes.join("\n"), /^2 more compare the ledger with a transfer from the repository's archive, older than the RPC's 7 days: 2 ok, 0 warnings, 0 failed\.$/m);
   assert.equal(v.tone, "ok", "an event the RPC forgot is not a failure, nor a check not made");
   // Links survive the RPC's window: they are the archived events'.
   assert.equal(items(r).filter((x) => x.tx).length, items(await run(network)).filter((x) => x.tx).length);
@@ -248,6 +249,10 @@ test("before it is pressed the control claims no result; after, the count, the t
   await press(body);
   assert.match(body.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed\./);
   assert.match(body.textContent, /All 50 read live/);
+  // The first screen has the count and the warning; when and where it was read is in the list.
+  const every = body.byClass("check-all")[0]!;
+  assert.match(every.textContent, /^See every check, one by oneAll 50 read live from the testnet at ledger \d+/);
+  assert.doesNotMatch(body.textContent.replace(every.textContent, ""), /ledger \d+|read live/);
   assert.match(body.textContent, /ledger \d+/);
   assert.equal(body.byClass("check").length, items(await run(network)).length);
   assert.equal(body.byClass("src-live").length, 50);
@@ -304,24 +309,29 @@ test("the archive's record of that instance gives the counts of the repository's
   assert.ok(items(r).some((x) => /not in the archive: only a live read says/.test(x.text)));
 });
 
-test("while the reference instance had that warning the page named that instance next to it, and says its check has no warning only once it has made it", async () => {
-  const doc = new FakeDocument();
-  useDocument(doc as unknown as Document);
-  const body = doc.createElement("div");
-  const view = mountCheck(body as unknown as HTMLElement, { run: async () => await run(roles(ISSUER, [ISSUER, record!.contract])), recorded: () => null });
-  await view.start();
-  const said = () => body.byClass("check-why").map((x) => x.textContent);
-  const bare = "On an instance recorded on Dec 28 the operator gave up that role after the key ceremony (scripted guardians on one computer).";
-  assert.match(said()[0]!, /^The warning: the registry's admin, outside the quorum/);
-  assert.equal(said()[1], bare);
-  assert.equal(body.byClass("check-why")[1]!.all().find((x) => x.tagName === "a")!.getAttribute("href"), `#case-${NO_ADMIN}`);
-  const demo = (report: CheckReport | null) => view.demos([{ name: "x", contract: NO_ADMIN, report }], 1, true);
-  demo(recordedCheck(noAdmin, PAGE_PINS));
-  assert.equal(said()[1], bare);
-  demo(asRead([{ verdict: "warn", text: "the account G can still replace the registry's key of auditor id 0 without the quorum: it is a manager" }]));
-  assert.equal(said()[1], bare);
-  demo(asRead([closed]));
-  assert.equal(said()[1], bare.replace(" (scripted", "; its check has no warning (scripted"));
+test("the first screen says no account can replace the key, and links the renunciation, only when this run read it from the registry", async () => {
+  const drawn = async (o: Partial<CheckViewOptions>) => {
+    const body = mounted({ run: () => run(network), recorded, ...o });
+    await press(body);
+    return { said: body.byClass("check-key"), text: body.textContent };
+  };
+  const { said } = await drawn({});
+  assert.deepEqual(said.map((x) => x.textContent), ["No account can replace the guardians' key, only the quorum's contract. The author's account gave up its last role over it on Dec 28."]);
+  assert.equal(said[0]!.all().find((x) => x.tagName === "a")!.getAttribute("href"), `https://stellar.expert/explorer/testnet/tx/${RENOUNCED.hash}`);
+  // Not when an account still can, not when the roles were not read, not on the recorded state.
+  const warned = await drawn({ run: () => run(roles(ISSUER, [ISSUER, record!.contract])) });
+  assert.equal(warned.said.length, 0);
+  assert.match(warned.text, /The warning: the registry's admin, outside the quorum, can still replace/);
+  assert.equal((await drawn({ run: () => run(rolesUnread) })).said.length, 0);
+  assert.equal((await drawn({ run: async () => { throw new Error("no network"); } })).said.length, 0);
+});
+
+test("the renunciation the page links is the one in the repository's evidence, on the reference instance's own registry", () => {
+  const e = JSON.parse(readFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-reference-renounce-dec28.json"), "utf8"));
+  assert.deepEqual([e.contract, e.registry, e.account], [record!.contract, snapshot.registry, ISSUER]);
+  const last = e.transactions.at(-1);
+  assert.deepEqual([last.hash, last.function, last.result, last.closedAt.slice(0, 10)], [RENOUNCED.hash, "renounce_admin", "SUCCESS", "2026-12-28"]);
+  assert.equal(RENOUNCED.day, "Dec 28");
 });
 
 test("its case file shows verify's line on the registry when a live read gave it, and nothing in its place otherwise", () => {

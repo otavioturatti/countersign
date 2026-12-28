@@ -7,6 +7,7 @@
 
 import { h, replace, type Child } from "./dom.js";
 import { drawSeal, type Part } from "./render.js";
+import { REAL_WARRANT } from "./runs.js";
 import { newTrial, type Attempt, type Movement, type Trial } from "./trial.js";
 
 const PEOPLE = [["Ana", "Bruno"], ["Clara", "Davi"], ["Elisa", "Fabio"], ["Gil", "Helena"]] as const;
@@ -27,6 +28,12 @@ export function shares(x: bigint): string {
   const whole = (x / UNIT).toString().replace(/\B(?=(\d{3})+$)/g, ",");
   return `${whole}.${(x % UNIT).toString().padStart(7, "0").replace(/0{1,5}$/, "")}`;
 }
+
+/** From the rehearsal to the chain: the warrant in which two people did the same on the testnet. */
+const onChain = (): Child => {
+  const { contract, id, guardians } = REAL_WARRANT;
+  return h("p", { class: "try-real" }, `This was a rehearsal. On the testnet, guardians ${guardians.join(" and ")} of the reference instance, two of the three people who hold its key, each delivered a part, and those parts opened one transfer: `, h("a", { href: `#w-${contract}-${id}` }, h("span", { class: "nowrap" }, `see warrant ${id}`)), ".");
+};
 
 export function mountTrial(body: HTMLElement, make: () => Trial = () => newTrial(randomMovements()), defer: (f: () => void) => void = (f) => f()): void {
   let trial: Trial;
@@ -116,6 +123,7 @@ export function mountTrial(body: HTMLElement, make: () => Trial = () => newTrial
       return [
         h("h3", null, "Step 3 of 3: the court has its answer"),
         result,
+        onChain(),
         h(
           "div",
           { class: "try-actions" },
@@ -131,6 +139,7 @@ export function mountTrial(body: HTMLElement, make: () => Trial = () => newTrial
       result,
       h("p", null, "The page tried the same two parts on the other three, and none matched. A part works for one transfer only."),
       h("p", null, "Two guardians who agree to cheat could make parts for the others: no 2 of 3 key prevents that. On the chain, a published delivery that goes beyond its warrant is ", h("a", { href: "#docket" }, "recorded as a violation"), "."),
+      onChain(),
       h("div", { class: "try-actions" }, again),
     ];
   };

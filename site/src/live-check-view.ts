@@ -6,10 +6,10 @@
  * recorded result, dated. Under it, a second line counts the demonstrations.
  */
 
-import { countOf, demoLine, demosVerdict, keyAtRisk, shortLine, verdictOf, type CheckItem, type CheckReport, type DemoResult } from "./live-check.js";
+import { countOf, demoLine, demosVerdict, keyAtRisk, keyClosed, shortLine, verdictOf, type CheckItem, type CheckReport, type DemoResult } from "./live-check.js";
 import { h, replace, type Child } from "./dom.js";
 import { checkRow } from "./render.js";
-import { NO_ADMIN } from "./runs.js";
+import { RENOUNCED, explorerTx } from "./runs.js";
 
 export interface CheckViewOptions {
   /** Reads the testnet and makes the checks; rejects when it cannot be read. */
@@ -40,12 +40,13 @@ function chip(x: CheckItem, live: boolean): Child {
     : h("span", { class: "src src-archive", title: live ? "The RPC no longer has the transfer this check needs: it came from the archive kept in the repository" : "Read from the archive kept in the repository" }, `archive${file}`);
 }
 
-function list(r: CheckReport): HTMLElement {
-  const n = r.groups.flatMap((g) => g.items).filter(counted).length;
+/** `about`: when and where it was read, and what else the count needs said. */
+function list(r: CheckReport, about: string[]): HTMLElement {
   return h(
     "details",
     { class: "check-all" },
-    h("summary", null, `See the ${n} checks one by one`),
+    h("summary", null, "See every check, one by one"),
+    about.map((a) => h("p", { class: "check-when" }, a)),
     r.groups.map((g) => [h("h3", null, g.title), h("ul", { class: "check-lines" }, g.items.map((x) => checkRow(x, x.verdict, chip(x, r.live))))]),
     h(
       "p",
@@ -65,6 +66,17 @@ function named(r: CheckReport, only: (x: CheckItem) => boolean = () => true, sho
   const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned].filter(only);
   return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(short ? shortLine(x) : x, x.verdict, null))) : null;
 }
+
+/** Said only when this run read from the registry that it is so; the link is to the transaction that made it so. */
+const closedLine = (): Child =>
+  h(
+    "p",
+    { class: "check-key" },
+    h("strong", null, "No account can replace the guardians' key"),
+    ", only the quorum's contract. The author's account ",
+    h("a", { href: explorerTx(RENOUNCED.hash), rel: "noopener", target: "_blank" }, "gave up its last role over it"),
+    ` on ${RENOUNCED.day}.`,
+  );
 
 /** An error of a read for a visitor: without the RPC method it names first. */
 const plain = (why: string): string => why.replace(/^[a-z][A-Za-z]+: /, "").replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/\.$/, "");
@@ -102,22 +114,13 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
     }
   };
 
-  // The answer to the reference instance's one warning: an instance where nobody kept that role. What its own check says is added once this page has made it.
-  const answerResult = h("span", null);
-  const answer = h("p", { class: "check-why" }, "On ", h("a", { href: `#case-${NO_ADMIN}` }, "an instance recorded on Dec 28"), " the operator gave up that role after the key ceremony", answerResult, " (scripted guardians on one computer).");
-  const answered = (results: DemoResult[]): void => {
-    const r = results.find((x) => x.contract === NO_ADMIN)?.report;
-    const c = r?.live ? countOf(r) : null;
-    replace(answerResult, c && c.live.made > 0 && c.live.warned.length + c.archive.warned.length + c.live.failed.length + c.archive.failed.length === 0 ? "; its check has no warning" : null);
-  };
-
   const show = (r: CheckReport): void => {
     const v = verdictOf(r);
     const c = countOf(r);
     const where = `ledger ${r.ledger}, ${utcOf(r.at)}`;
     const sources = c.archive.made === 0 && c.skipped.length === 0 ? `All ${c.live.made} read live from the testnet at ${where}, in ${(r.ms / 1000).toFixed(1)} s.` : `Read at ${where}, in ${(r.ms / 1000).toFixed(1)} s.`;
-    replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), c.live.warned.some(keyAtRisk) ? answer : null, h("p", { class: "check-when" }, sources));
-    replace(rest, named(r, (x) => !keyAtRisk(x)), list(r)); // that warning is said in plain words above, and in full in the list
+    replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), r.groups.some((g) => g.items.some(keyClosed)) ? closedLine() : null);
+    replace(rest, named(r, (x) => !keyAtRisk(x)), list(r, [sources, ...v.notes])); // that warning is said in plain words above, and in full in the list
   };
 
   const offline = (why: string, r: CheckReport | null): void => {
@@ -127,7 +130,7 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
       h("p", null, `${plain(why)}. Nothing was checked against the network.${o.pressed ? " Press Check again to try once more." : ""}`),
       r ? h("p", null, `${verdictOf(r).head} That state was recorded on ${r.at.slice(0, 10)} at ledger ${r.ledger} and is kept in the repository. ${verdictOf(r).more.join(" ")}`) : h("p", null, "There is no recorded result to show either: the archive did not load."),
     );
-    replace(rest, r ? [named(r), list(r)] : null);
+    replace(rest, r ? [named(r), list(r, verdictOf(r).notes)] : null);
   };
 
   // Drawn once and refilled, so a list the visitor opened stays open while the others arrive.
@@ -139,7 +142,6 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
   const demoBox = h("div", { class: "check-demos" });
   const demos = (results: DemoResult[], total: number, done: boolean): void => {
     const v = demosVerdict(results, total, done);
-    answered(results);
     const open = results.map((r) => {
       const lines = r.report && named(r.report, (x) => x.verdict === "fail");
       return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;

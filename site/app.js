@@ -4744,14 +4744,14 @@
       });
     }
     const all = wj.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, event: eventKey(v.event), slot: v.slot }));
-    const onChain = all.filter((v) => v.kind !== "BadProof");
+    const onChain2 = all.filter((v) => v.kind !== "BadProof");
     const key = (v) => `${v.guardian}/${v.kind}/${v.event}/${v.slot}`;
     const falseBad = all.filter((v) => v.kind === "BadProof" && proofs.get(`${v.guardian}/${v.slot}`) !== false);
-    const same = recomputed.length === onChain.length && recomputed.map(key).sort().join() === onChain.map(key).sort().join() && falseBad.length === 0;
+    const same = recomputed.length === onChain2.length && recomputed.map(key).sort().join() === onChain2.map(key).sort().join() && falseBad.length === 0;
     const summary = all.length === 0 ? "none" : all.map((v) => `${v.kind} by guardian ${v.guardian}`).join(", ");
     if (same) out.push(ok(`violations recomputed here equal the contract's: ${summary}`, eventTx(s2, "scope_violation", id)));
     else if (falseBad.length > 0) out.push(fail(`the contract records BadProof for ${falseBad.map((v) => `guardian ${v.guardian}, slot ${v.slot}`).join("; ")}, but that proof verifies here (or the item is not published)`));
-    else out.push(fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain.map(key).join(" ")}`));
+    else out.push(fail(`violations differ: recomputed ${recomputed.map(key).join(" ")}, contract ${onChain2.map(key).join(" ")}`));
     const gen = w.generation ?? 1;
     const many = (s2.generations?.length ?? 0) > 1;
     for (const g of new Set(all.map((v) => v.guardian))) {
@@ -6848,10 +6848,10 @@
   }
   var ACCESS_NOT_RECORDED = { verdict: "info", text: "who can still replace the registry's key is not in the archive: only a live read says" };
   var withoutTransfers = (s2, keys) => ({ ...s2, transfers: s2.transfers.filter((t) => !keys.has(eventKey(t.event))) });
-  function marked(s2, pins, onChain, links) {
+  function marked(s2, pins, onChain2, links) {
     const id = (l) => `${l.verdict} ${l.text}`;
     const linesOf = (x) => checkGroups(x, pins).map((g) => new Set(g.lines.map(id)));
-    const bare = onChain ? linesOf(onChain) : null;
+    const bare = onChain2 ? linesOf(onChain2) : null;
     const texts = textLines(s2);
     const known = links && links.events.length > s2.events.length ? checkGroups(links, pins).flatMap((g) => g.lines.map((l) => [`${g.title} ${id(l)}`, l.tx])) : [];
     const txOf = new Map(known.filter(([, tx2]) => tx2 !== void 0));
@@ -6918,6 +6918,7 @@
   var checks = (n2) => `${n2} ${n2 === 1 ? "check" : "checks"}`;
   var KEY_AT_RISK = /^the account (\S+) can still (?:replace the registry's key|bind auditor id) /;
   var keyAtRisk = (x) => x.verdict === "warn" && KEY_AT_RISK.test(x.text);
+  var keyClosed = (x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace");
   function riskSentence(at2) {
     const who = at2.length > 1 ? `${at2.length} accounts` : at2[0].text.includes("the registry's admin") ? "the registry's admin" : "a manager of the registry";
     return `The warning: ${who}, outside the quorum, can still replace the key for future transfers. Transfers already made stay under the guardians' key.`;
@@ -6927,13 +6928,14 @@
     const bad = c.live.failed.length + c.archive.failed.length;
     const tone = bad > 0 ? "bad" : !r.live || c.skipped.length > 0 ? "warn" : "ok";
     const more = [];
+    const notes = [];
     const risk = c.live.warned.filter(keyAtRisk);
     if (risk.length > 0) more.push(riskSentence(risk));
-    if (r.live && c.archive.made > 0) more.push(`${c.archive.made} more ${c.archive.made === 1 ? "compares" : "compare"} the ledger with a transfer from the repository's archive, older than the RPC's 7 days: ${tallied(c.archive)}.`);
+    if (r.live && c.archive.made > 0) (c.archive.failed.length > 0 ? more : notes).push(`${c.archive.made} more ${c.archive.made === 1 ? "compares" : "compare"} the ledger with a transfer from the repository's archive, older than the RPC's 7 days: ${tallied(c.archive)}.`);
     if (c.skipped.length > 0) more.push(`${checks(c.skipped.length)} could not be made, so this run is not complete.`);
     const head = r.live ? `${checks(c.live.made)} against the Stellar testnet, just now: ${tallied(c.live)}.` : `The same checks on the recorded state: ${checks(c.archive.made)}, ${tallied(c.archive)}.`;
     if (!r.live) more.push("Who can still replace the registry's key was not recorded: only a live read says.");
-    return { tone, head, more };
+    return { tone, head, more, notes };
   }
   var names = (xs) => xs.map((r) => r.name).join("; ");
   var isAre = (n2) => `${n2} ${n2 === 1 ? "is" : "are"}`;
@@ -6958,11 +6960,11 @@
     const read = checked.filter((r) => r.report.live).length;
     const demonstrations = (n2) => `${n2} ${n2 === 1 ? "demonstration" : "demonstrations"}`;
     const recordedOnly = done && read === 0;
-    const head = !done && read === 0 ? "And the demonstrations: reading them now." : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
+    const head = !done && live.failed.length === 0 ? `And the demonstrations: reading them now, ${results.length} of ${total} done.` : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
     const more = [];
     const notes = [];
     const warned = [...live.warned, ...archive.warned];
-    if (warned.length > 0) more.push(warningsSentence(warned));
+    if (warned.length > 0) notes.push(warningsSentence(warned));
     if (!recordedOnly && archive.made > 0) (archive.failed.length > 0 ? more : notes).push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${tallied(archive)}.`);
     if (skipped > 0) notes.push(`${checks(skipped)} could not be made (${names(checked.filter((_, i) => counts[i].skipped.length > 0))}): the reason is in its result below.`);
     const unread = checked.filter((r) => r.why);
@@ -7543,8 +7545,9 @@
   // site/src/runs.ts
   var REPO_URL = "https://github.com/otavioturatti/countersign";
   var doc2 = (path, anchor = "") => `${REPO_URL}/blob/main/${path}${anchor ? `#${anchor}` : ""}`;
+  var REAL_WARRANT = { contract: "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX", id: 2, guardians: [1, 2] };
   var ONE_COMPUTER = "Three guardian accounts on one computer";
-  var NO_ADMIN = "CCNLPV7J3GDZUZWFIP6KRTJU6SZQGM4WMKUMN65IMQQJ7PMMUW2AUJK6";
+  var RENOUNCED = { hash: "cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947", day: "Dec 28" };
   var RUNS = [
     {
       contract: "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
@@ -7885,6 +7888,12 @@
         { hash: "c55bc8ae723514e91b2d3908650e921a6e83f215756b5e51eaef6e7cdb157206", what: "The Countersign contract is deployed" },
         { hash: "ebb223de9224c40e2f684b0eeb33fbd2f08406547b8bd646fbe292a9c624d3ef", what: "The issuer makes it a manager of the auditor registry" }
       ],
+      refusedCase: {
+        hash: "67c865da64ae83414e071fc64cfd6a2999ef52685acd3c66fdf54b67ab8acbcb",
+        sent: "Guardian 2 posted, for one slot of the warrant, its part for another slot. It did so on purpose, in this demonstration.",
+        answer: "the part's proof does not fit that slot.",
+        later: "18c5f21230340ed7881784e2c910d456d577061959ad97f11fbd0b6bdc46dc34"
+      },
       refused: [
         { hash: "527718cc966a0d1675bbc8c6cd78d56e70331481a224ea0aacda802301fdbe7e", what: "Before the notice date, someone asks the contract to compare a blinded point with the scope, which is still sealed.", error: "ScopeNotRevealed" },
         { hash: "115f046e914d9870166a0a24884051a756bf448822a917cb808963637162ce97", what: "Guardian 2 posts its part with one bit of the proof changed.", error: "BadProof" },
@@ -8493,23 +8502,45 @@
     );
   }
   function registryClosed(e) {
-    const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find((x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace")) : void 0;
+    const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find(keyClosed) : void 0;
     return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0].toUpperCase()}${l.text.slice(1)}.`) : null;
   }
-  function refusals(e, refused) {
+  var refusalsOpen = /* @__PURE__ */ new Set();
+  function refusals(e, refused, lead) {
     const { contract } = e;
     const s2 = e.archived?.snapshot;
     const parts = s2?.refused?.read?.parts.filter((p) => refused.some((r) => r.hash === p.tx)) ?? [];
     const held = parts.filter((p) => refused.some((r) => r.hash === p.tx && r.error === "AlreadyDelivered")).length;
     const wrong = (r) => r.error === "BadProof";
-    const listed = [...refused.filter(wrong), ...refused.filter((r) => !wrong(r))];
+    const told = refused.find((r) => r.hash === lead.hash);
+    const others = refused.filter((r) => r !== told);
+    const listed = [...others.filter(wrong), ...others.filter((r) => !wrong(r))];
+    const row2 = (term, ...what) => h("div", null, h("dt", null, term), h("dd", null, ...what));
     return h(
       "section",
       { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
-      h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
-      h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
-      h("p", null, parts.length ? `${parts.length} of the ${refused.length} carried a part, and the checks in this case file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
-      h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, void 0, `refused with ${r.error}`))))
+      h("h4", { id: `rh-${contract}` }, "A guardian sends a wrong part, and the contract refuses it"),
+      h(
+        "dl",
+        { class: "refusal" },
+        row2("Sent", lead.sent),
+        row2("Answer", h("strong", { class: "mono" }, told.error), `: ${lead.answer}`),
+        row2("On the testnet", "a failed transaction, ", tx(told.hash, void 0, `refused with ${told.error}`))
+      ),
+      h("p", { class: "refusal-after" }, "The contract recorded nothing and suspended nobody. A minute later it accepted the same guardian's right part for that slot, ", tx(lead.later, void 0, "the right part, accepted"), "."),
+      // In a div: a link to this section opens the closed parts right under its target (main.ts, reveal), and this one stays closed.
+      h(
+        "div",
+        null,
+        h(
+          "details",
+          { class: "refusals-rest", open: refusalsOpen.has(contract), ontoggle: (ev) => void (ev.currentTarget.open ? refusalsOpen.add(contract) : refusalsOpen.delete(contract)) },
+          h("summary", null, `The other ${others.length} calls the contract refused in this run, ${others.filter(wrong).length} of them a wrong part`),
+          h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
+          h("p", null, parts.length ? `${parts.length} of the ${refused.length} refused calls carried a part, and the checks in this case file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
+          h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, void 0, `refused with ${r.error}`))))
+        )
+      )
     );
   }
   function renderCase(e, archive, no = null) {
@@ -8530,7 +8561,7 @@
         e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
         run ? h("p", { class: "case-summary" }, run.summary) : null
       ),
-      run?.refused ? refusals(e, run.refused) : null,
+      run?.refused && run.refusedCase ? refusals(e, run.refused, run.refusedCase) : null,
       guardianCopies(v, guardianLabels, new Set(e.archived?.snapshot?.refused?.read?.parts.map((p) => p.account))),
       provenance(e),
       registryClosed(e),
@@ -8585,12 +8616,12 @@
     const file = x.repositoryText ? " and the repository's text" : "";
     return x.from === "live" ? h("span", { class: "src src-live", title: "Your browser read the chain's side of this check from the testnet, in this run" }, `read live${file}`) : h("span", { class: "src src-archive", title: live ? "The RPC no longer has the transfer this check needs: it came from the archive kept in the repository" : "Read from the archive kept in the repository" }, `archive${file}`);
   }
-  function list3(r) {
-    const n2 = r.groups.flatMap((g) => g.items).filter(counted).length;
+  function list3(r, about) {
     return h(
       "details",
       { class: "check-all" },
-      h("summary", null, `See the ${n2} checks one by one`),
+      h("summary", null, "See every check, one by one"),
+      about.map((a) => h("p", { class: "check-when" }, a)),
       r.groups.map((g) => [h("h3", null, g.title), h("ul", { class: "check-lines" }, g.items.map((x) => checkRow(x, x.verdict, chip(x, r.live))))]),
       h(
         "p",
@@ -8608,6 +8639,14 @@
     const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned].filter(only);
     return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(short2 ? shortLine(x) : x, x.verdict, null))) : null;
   }
+  var closedLine = () => h(
+    "p",
+    { class: "check-key" },
+    h("strong", null, "No account can replace the guardians' key"),
+    ", only the quorum's contract. The author's account ",
+    h("a", { href: explorerTx2(RENOUNCED.hash), rel: "noopener", target: "_blank" }, "gave up its last role over it"),
+    ` on ${RENOUNCED.day}.`
+  );
   var plain = (why) => why.replace(/^[a-z][A-Za-z]+: /, "").replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/\.$/, "");
   function mountCheck(body, o) {
     let running = null;
@@ -8638,20 +8677,13 @@
         replace(button, "Check again");
       }
     };
-    const answerResult = h("span", null);
-    const answer = h("p", { class: "check-why" }, "On ", h("a", { href: `#case-${NO_ADMIN}` }, "an instance recorded on Dec 28"), " the operator gave up that role after the key ceremony", answerResult, " (scripted guardians on one computer).");
-    const answered = (results) => {
-      const r = results.find((x) => x.contract === NO_ADMIN)?.report;
-      const c = r?.live ? countOf(r) : null;
-      replace(answerResult, c && c.live.made > 0 && c.live.warned.length + c.archive.warned.length + c.live.failed.length + c.archive.failed.length === 0 ? "; its check has no warning" : null);
-    };
     const show = (r) => {
       const v = verdictOf(r);
       const c = countOf(r);
       const where = `ledger ${r.ledger}, ${utcOf(r.at)}`;
       const sources = c.archive.made === 0 && c.skipped.length === 0 ? `All ${c.live.made} read live from the testnet at ${where}, in ${(r.ms / 1e3).toFixed(1)} s.` : `Read at ${where}, in ${(r.ms / 1e3).toFixed(1)} s.`;
-      replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), c.live.warned.some(keyAtRisk) ? answer : null, h("p", { class: "check-when" }, sources));
-      replace(rest, named(r, (x) => !keyAtRisk(x)), list3(r));
+      replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), r.groups.some((g) => g.items.some(keyClosed)) ? closedLine() : null);
+      replace(rest, named(r, (x) => !keyAtRisk(x)), list3(r, [sources, ...v.notes]));
     };
     const offline = (why, r) => {
       replace(
@@ -8660,7 +8692,7 @@
         h("p", null, `${plain(why)}. Nothing was checked against the network.${o.pressed ? " Press Check again to try once more." : ""}`),
         r ? h("p", null, `${verdictOf(r).head} That state was recorded on ${r.at.slice(0, 10)} at ledger ${r.ledger} and is kept in the repository. ${verdictOf(r).more.join(" ")}`) : h("p", null, "There is no recorded result to show either: the archive did not load.")
       );
-      replace(rest, r ? [named(r), list3(r)] : null);
+      replace(rest, r ? [named(r), list3(r, verdictOf(r).notes)] : null);
     };
     const demoText = h("div", null);
     const demoList = h("ul", { class: "demo-list" });
@@ -8670,7 +8702,6 @@
     const demoBox = h("div", { class: "check-demos" });
     const demos = (results, total, done) => {
       const v = demosVerdict(results, total, done);
-      answered(results);
       const open = results.map((r) => {
         const lines = r.report && named(r.report, (x) => x.verdict === "fail");
         return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;
@@ -9255,6 +9286,10 @@
     const whole = (x / UNIT).toString().replace(/\B(?=(\d{3})+$)/g, ",");
     return `${whole}.${(x % UNIT).toString().padStart(7, "0").replace(/0{1,5}$/, "")}`;
   }
+  var onChain = () => {
+    const { contract, id, guardians: guardians2 } = REAL_WARRANT;
+    return h("p", { class: "try-real" }, `This was a rehearsal. On the testnet, guardians ${guardians2.join(" and ")} of the reference instance, two of the three people who hold its key, each delivered a part, and those parts opened one transfer: `, h("a", { href: `#w-${contract}-${id}` }, h("span", { class: "nowrap" }, `see warrant ${id}`)), ".");
+  };
   function mountTrial(body, make = () => newTrial(randomMovements()), defer = (f) => f()) {
     let trial;
     let opened = { ok: false };
@@ -9332,6 +9367,7 @@
         return [
           h("h3", null, "Step 3 of 3: the court has its answer"),
           result,
+          onChain(),
           h(
             "div",
             { class: "try-actions" },
@@ -9347,6 +9383,7 @@
         result,
         h("p", null, "The page tried the same two parts on the other three, and none matched. A part works for one transfer only."),
         h("p", null, "Two guardians who agree to cheat could make parts for the others: no 2 of 3 key prevents that. On the chain, a published delivery that goes beyond its warrant is ", h("a", { href: "#docket" }, "recorded as a violation"), "."),
+        onChain(),
         h("div", { class: "try-actions" }, again)
       ];
     };

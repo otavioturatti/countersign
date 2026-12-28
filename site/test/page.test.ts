@@ -11,9 +11,12 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { TransactionBuilder, scValToNative, type Operation, type Transaction } from "@stellar/stellar-sdk";
+
 import { bundle } from "../src/build.js";
 import { boot } from "../src/main.js";
 import { APP_PATH, ARCHIVE_PATH, PAGE_PATH, REPO_ROOT, SITE_DIR } from "../src/paths.js";
+import { renderCase } from "../src/render.js";
 import { TESTNET_RPC } from "../src/rpc.js";
 import { RUNS } from "../src/runs.js";
 import { VERSION, encodeStrKey } from "../src/xdr.js";
@@ -377,9 +380,31 @@ test("the top says the problem and who it is for before the live check, and lead
     assert.ok(top.includes(s), s);
     return top.indexOf(s);
   };
-  const order = [at("A confidential token on Stellar hides every amount, but one auditor key reads them all."), at("For issuers of tokenized funds and bonds that do not want, or may not have, sight of balances."), at('id="check-body"'), at('href="#refused-CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z"')];
+  const order = [at('<strong class="brand">Countersign</strong>'), at("A confidential token on Stellar hides every amount, but one auditor key reads them all."), at("For issuers of tokenized funds and bonds that do not want, or may not have, sight of balances."), at('id="check-body"'), at('href="#refused-CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z"')];
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.doesNotMatch(html, /on the current build/);
+});
+
+const GUARDIAN_2 = "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S";
+/** The warrant, the guardian and the slot of a recorded deliver_item call. */
+function argsOf(envelope: string): string[] {
+  const t = TransactionBuilder.fromXDR(envelope, "Test SDF Network ; September 2015") as Transaction;
+  return (t.operations[0] as Operation.InvokeHostFunction).func.invokeContract().args().slice(0, 3).map((v) => String(scValToNative(v)));
+}
+
+test("a link straight to the refusals does not open the closed ones, and those the reader opened stay open when the case file is drawn again", async () => {
+  const doc = pageDocument();
+  const { contract } = RUNS.find((r) => r.refused)!;
+  const page = boot({ document: doc as unknown as Document, archive, href: `file:///x/site/index.html#refused-${contract}`, fetch: undefined, offline: true, defer: sync });
+  await page.done;
+  const rest = () => doc.getElementById(`refused-${contract}`)!.byClass("refusals-rest")[0]!;
+  assert.ok(page.reveal());
+  assert.equal(rest().getAttribute("open"), null);
+  const again = () => renderCase(page.entries.find((x) => x.contract === contract)!, archive) as unknown as FakeElement;
+  rest().dispatch("toggle", { currentTarget: { open: true } });
+  assert.equal(again().byClass("refusals-rest")[0]!.getAttribute("open"), "");
+  rest().dispatch("toggle", { currentTarget: { open: false } });
+  assert.equal(again().byClass("refusals-rest")[0]!.getAttribute("open"), null);
 });
 
 test("the refusals of the checked run are those of its record, and the page says where a refused part stays", async () => {
@@ -387,16 +412,28 @@ test("the refusals of the checked run are those of its record, and the page says
   const page = boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
   await page.done;
   const run = RUNS.find((r) => r.name === "Checked delivery")!;
-  const record = JSON.parse(readFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-checked-dec27.json"), "utf8")) as { attacks: { what: string; hash: string; expected: { name: string; code: number }; onChain: { code: number } }[] };
+  const record = JSON.parse(readFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-checked-dec27.json"), "utf8")) as { attacks: { id: string; attacker: { role: string }; ledger: number; at: string; envelope: string; what: string; hash: string; expected: { name: string; code: number }; onChain: { code: number } }[]; honest: { hash: string; who: string; function: string; ledger: number; at: string; envelope: string }[] };
   assert.ok(record.attacks.every((a) => a.onChain.code === a.expected.code));
   assert.deepEqual(run.refused, record.attacks.map((a) => ({ hash: a.hash, what: a.what, error: a.expected.name })));
   const box = doc.getElementById(`refused-${run.contract}`)!;
   const links = box.all().map((x) => x.getAttribute("href")).filter(Boolean);
   const wrong = record.attacks.filter((a) => a.expected.name === "BadProof");
   assert.equal(wrong.length, 4);
-  assert.equal(links.shift(), "#attacks");
-  assert.deepEqual(links, [...wrong, ...record.attacks.filter((a) => !wrong.includes(a))].map((a) => `https://stellar.expert/explorer/testnet/tx/${a.hash}`));
-  assert.match(box.textContent, /8 calls the contract refused, 4 of them a wrong part/);
+  // One case first: the right part of another slot, refused in a transaction of the record, then the same slot's right part, accepted.
+  const lead = record.attacks.find((a) => a.id === "part-of-another-slot")!;
+  const later = record.honest.find((x) => x.hash === run.refusedCase!.later)!;
+  assert.equal(run.refusedCase!.hash, lead.hash);
+  assert.deepEqual([later.function, later.who, lead.attacker.role, later.ledger > lead.ledger, Date.parse(later.at) - Date.parse(lead.at) <= 90_000], ["deliver_item", "g2", "guardian 2", true, true]);
+  assert.deepEqual([argsOf(later.envelope), argsOf(lead.envelope)], [["1", GUARDIAN_2, "0"], ["1", GUARDIAN_2, "0"]], "the same warrant, guardian and slot");
+  const url = (hash: string) => `https://stellar.expert/explorer/testnet/tx/${hash}`;
+  const others = record.attacks.filter((a) => a !== lead);
+  assert.deepEqual(links, [url(lead.hash), url(later.hash), "#attacks", ...[...others.filter((a) => wrong.includes(a)), ...others.filter((a) => !wrong.includes(a))].map((a) => url(a.hash))]);
+  const rest = box.byClass("refusals-rest")[0]!;
+  const seen = box.textContent.replace(rest.textContent, "");
+  assert.match(seen, /^A guardian sends a wrong part, and the contract refuses it.*its part for another slot\..*BadProof: the part's proof does not fit that slot\..*a failed transaction.*The contract recorded nothing and suspended nobody\. A minute later it accepted the same guardian's right part for that slot/);
+  assert.ok(seen.split(/\s+/).length < 90, `${seen.split(/\s+/).length} words before anything is opened`);
+  assert.equal(rest.childNodes[0]!.textContent, "The other 7 calls the contract refused in this run, 3 of them a wrong part");
+  assert.equal(rest.getAttribute("open"), null);
   assert.match(box.textContent, /The contract keeps nothing of a refused call and suspends nobody for it\. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them\. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not\./);
   // The same refusals are lines of the checks, by another count: the box says how the two agree, from the archive's own list.
   const parts = page.entries.find((x) => x.contract === run.contract)!.archived!.snapshot!.refused!.read!.parts;
@@ -404,7 +441,7 @@ test("the refusals of the checked run are those of its record, and the page says
   const lines = page.entries.find((x) => x.contract === run.contract)!.report!.groups.flatMap((g) => g.items);
   const warned = lines.filter((l) => l.verdict === "warn" && l.text.startsWith("REFUSED PART")).length;
   assert.deepEqual([parts.length, warned, lines.filter((l) => l.text.startsWith("refused again")).length], [6, 5, 1]);
-  assert.match(box.textContent, /6 of the 8 carried a part, and the checks in this case file list those again, from the archive: 5 as warnings and 1 as a note, because the contract already held that part\./);
+  assert.match(box.textContent, /6 of the 8 refused calls carried a part, and the checks in this case file list those again, from the archive: 5 as warnings and 1 as a note, because the contract already held that part\./);
   assert.match(box.textContent, /It is what this run sent, not everything a guardian could leak\./);
   assert.match(box.textContent, /The same kinds of call, sent again to another instance, are among the attacks listed above\./);
   // In sight as soon as the case file is: not inside the closed full record.

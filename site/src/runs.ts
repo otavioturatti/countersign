@@ -43,11 +43,19 @@ export interface Run {
   recordedTxs: RecordedTx[];
   /** Calls the run sent on purpose and the contract refused: failed transactions, which leave no event. */
   refused?: { hash: string; what: string; error: string }[];
+  /** The refusal the page tells whole, one of `refused`: `sent` and `answer` in plain words, and the later transaction in which the same guardian's right part for the same slot was accepted. */
+  refusedCase?: { hash: string; sent: string; answer: string; later: string };
 }
+
+/** The reference instance's second warrant, which the end of the trial points to: two of three people delivered, and one real transfer opened. A test holds it against the archive. */
+export const REAL_WARRANT = { contract: "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX", id: 2, guardians: [1, 2] } as const;
 
 const ONE_COMPUTER = "Three guardian accounts on one computer";
 
-/** The run whose operator gave up the registry: the answer to the reference instance's one warning. */
+/** The author's account gives up the admin of the reference instance's registry, the last of its two roles there. A test holds it against the evidence file. */
+export const RENOUNCED = { hash: "cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947", day: "Dec 28" } as const;
+
+/** The run whose operator gave up the registry before any account registered. */
 export const NO_ADMIN = "CCNLPV7J3GDZUZWFIP6KRTJU6SZQGM4WMKUMN65IMQQJ7PMMUW2AUJK6";
 
 export const RUNS: Run[] = [
@@ -403,6 +411,12 @@ export const RUNS: Run[] = [
       { hash: "c55bc8ae723514e91b2d3908650e921a6e83f215756b5e51eaef6e7cdb157206", what: "The Countersign contract is deployed" },
       { hash: "ebb223de9224c40e2f684b0eeb33fbd2f08406547b8bd646fbe292a9c624d3ef", what: "The issuer makes it a manager of the auditor registry" },
     ],
+    refusedCase: {
+      hash: "67c865da64ae83414e071fc64cfd6a2999ef52685acd3c66fdf54b67ab8acbcb",
+      sent: "Guardian 2 posted, for one slot of the warrant, its part for another slot. It did so on purpose, in this demonstration.",
+      answer: "the part's proof does not fit that slot.",
+      later: "18c5f21230340ed7881784e2c910d456d577061959ad97f11fbd0b6bdc46dc34",
+    },
     refused: [
       { hash: "527718cc966a0d1675bbc8c6cd78d56e70331481a224ea0aacda802301fdbe7e", what: "Before the notice date, someone asks the contract to compare a blinded point with the scope, which is still sealed.", error: "ScopeNotRevealed" },
       { hash: "115f046e914d9870166a0a24884051a756bf448822a917cb808963637162ce97", what: "Guardian 2 posts its part with one bit of the proof changed.", error: "BadProof" },

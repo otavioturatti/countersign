@@ -222,6 +222,9 @@ const KEY_AT_RISK = /^the account (\S+) can still (?:replace the registry's key|
 /** Someone outside the quorum can replace the key the registry gives for this instance. */
 export const keyAtRisk = (x: CheckItem): boolean => x.verdict === "warn" && KEY_AT_RISK.test(x.text);
 
+/** Its opposite, read from the registry just now: no account can. */
+export const keyClosed = (x: CheckItem): boolean => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace");
+
 /** That warning in plain words. The full line, with the account, is in the list. */
 function riskSentence(at: CheckItem[]): string {
   const who = at.length > 1 ? `${at.length} accounts` : at[0]!.text.includes("the registry's admin") ? "the registry's admin" : "a manager of the registry";
@@ -229,18 +232,20 @@ function riskSentence(at: CheckItem[]): string {
 }
 
 /** The result in one sentence, and what must be read next to it. A warning is explained, not coloured: amber is for a check not made or a network not read. */
-export function verdictOf(r: CheckReport): { tone: "ok" | "warn" | "bad"; head: string; more: string[] } {
+export function verdictOf(r: CheckReport): { tone: "ok" | "warn" | "bad"; head: string; more: string[]; notes: string[] } {
   const c = countOf(r);
   const bad = c.live.failed.length + c.archive.failed.length;
   const tone = bad > 0 ? "bad" : !r.live || c.skipped.length > 0 ? "warn" : "ok";
   const more: string[] = [];
+  // Read at the top of the open list: true and calm, and one number less in the first screen.
+  const notes: string[] = [];
   const risk = c.live.warned.filter(keyAtRisk);
   if (risk.length > 0) more.push(riskSentence(risk));
-  if (r.live && c.archive.made > 0) more.push(`${c.archive.made} more ${c.archive.made === 1 ? "compares" : "compare"} the ledger with a transfer from the repository's archive, older than the RPC's 7 days: ${tallied(c.archive)}.`);
+  if (r.live && c.archive.made > 0) (c.archive.failed.length > 0 ? more : notes).push(`${c.archive.made} more ${c.archive.made === 1 ? "compares" : "compare"} the ledger with a transfer from the repository's archive, older than the RPC's 7 days: ${tallied(c.archive)}.`);
   if (c.skipped.length > 0) more.push(`${checks(c.skipped.length)} could not be made, so this run is not complete.`);
   const head = r.live ? `${checks(c.live.made)} against the Stellar testnet, just now: ${tallied(c.live)}.` : `The same checks on the recorded state: ${checks(c.archive.made)}, ${tallied(c.archive)}.`;
   if (!r.live) more.push("Who can still replace the registry's key was not recorded: only a live read says.");
-  return { tone, head, more };
+  return { tone, head, more, notes };
 }
 
 // ---------------------------------------------------------------- the demonstrations
@@ -293,11 +298,11 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   const read = checked.filter((r) => r.report!.live).length;
   const demonstrations = (n: number) => `${n} ${n === 1 ? "demonstration" : "demonstrations"}`;
   const recordedOnly = done && read === 0;
-  const head = !done && read === 0 ? "And the demonstrations: reading them now." : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
+  const head = !done && live.failed.length === 0 ? `And the demonstrations: reading them now, ${results.length} of ${total} done.` : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
   const more: string[] = [];
   const notes: string[] = [];
   const warned = [...live.warned, ...archive.warned];
-  if (warned.length > 0) more.push(warningsSentence(warned));
+  if (warned.length > 0) notes.push(warningsSentence(warned));
   // A failure on an archived fact is not in the headline of a live run, so it is said in the open.
   if (!recordedOnly && archive.made > 0) (archive.failed.length > 0 ? more : notes).push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${tallied(archive)}.`);
   if (skipped > 0) notes.push(`${checks(skipped)} could not be made (${names(checked.filter((_, i) => counts[i]!.skipped.length > 0))}): the reason is in its result below.`);

@@ -14,7 +14,7 @@ import type { Archive, InstanceRecord } from "./archive.js";
 import type { Comparison } from "./compare.js";
 import { h, s, type Child } from "./dom.js";
 import { VIOLATION_TEXT, shortHash, utc, type InstanceView, type Step, type Tone, type WarrantView } from "./model.js";
-import type { CheckReport } from "./live-check.js";
+import { keyClosed, type CheckReport } from "./live-check.js";
 import { notAsked, type Recheck } from "./recheck.js";
 import { REPO_URL, docLink, explorerAccount, explorerContract, explorerTx, type Run } from "./runs.js";
 
@@ -769,27 +769,50 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
 
 /** Who can write the registry's key, in the words of verify, when the live read says nobody but the contract. It is not in the archive, so without that read nothing is said. */
 function registryClosed(e: Entry): HTMLElement | null {
-  const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find((x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace")) : undefined;
+  const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find(keyClosed) : undefined;
   return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0]!.toUpperCase()}${l.text.slice(1)}.`) : null;
 }
 
-/** The calls a run sent on purpose and the contract refused, and what a refusal does and does not do. */
-function refusals(e: Entry, refused: NonNullable<Run["refused"]>): HTMLElement {
+/** The case files whose other refusals the reader has opened: a case file is drawn again when its live read arrives, and must not close them. */
+const refusalsOpen = new Set<string>();
+
+/** One wrong part, told whole: what was sent, the answer, the transaction. The run's other refusals, and how the checks count them, are closed under it. */
+function refusals(e: Entry, refused: NonNullable<Run["refused"]>, lead: NonNullable<Run["refusedCase"]>): HTMLElement {
   const { contract } = e;
   // The checks list the refused calls that carried a part (packages/tools/src/checked-checks.ts), as the archive found them.
   const s = e.archived?.snapshot;
   const parts = s?.refused?.read?.parts.filter((p) => refused.some((r) => r.hash === p.tx)) ?? [];
   const held = parts.filter((p) => refused.some((r) => r.hash === p.tx && r.error === "AlreadyDelivered")).length;
-  // The wrong parts lead: they are what the links to this list promise.
   const wrong = (r: { error: string }) => r.error === "BadProof";
-  const listed = [...refused.filter(wrong), ...refused.filter((r) => !wrong(r))];
+  const told = refused.find((r) => r.hash === lead.hash)!;
+  const others = refused.filter((r) => r !== told);
+  const listed = [...others.filter(wrong), ...others.filter((r) => !wrong(r))];
+  const row = (term: string, ...what: Child[]) => h("div", null, h("dt", null, term), h("dd", null, ...what));
   return h(
     "section",
     { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
-    h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
-    h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
-    h("p", null, parts.length ? `${parts.length} of the ${refused.length} carried a part, and the checks in this case file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
-    h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, undefined, `refused with ${r.error}`)))),
+    h("h4", { id: `rh-${contract}` }, "A guardian sends a wrong part, and the contract refuses it"),
+    h(
+      "dl",
+      { class: "refusal" },
+      row("Sent", lead.sent),
+      row("Answer", h("strong", { class: "mono" }, told.error), `: ${lead.answer}`),
+      row("On the testnet", "a failed transaction, ", tx(told.hash, undefined, `refused with ${told.error}`)),
+    ),
+    h("p", { class: "refusal-after" }, "The contract recorded nothing and suspended nobody. A minute later it accepted the same guardian's right part for that slot, ", tx(lead.later, undefined, "the right part, accepted"), "."),
+    // In a div: a link to this section opens the closed parts right under its target (main.ts, reveal), and this one stays closed.
+    h(
+      "div",
+      null,
+      h(
+        "details",
+        { class: "refusals-rest", open: refusalsOpen.has(contract), ontoggle: (ev: Event) => void ((ev.currentTarget as HTMLDetailsElement).open ? refusalsOpen.add(contract) : refusalsOpen.delete(contract)) },
+        h("summary", null, `The other ${others.length} calls the contract refused in this run, ${others.filter(wrong).length} of them a wrong part`),
+        h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
+        h("p", null, parts.length ? `${parts.length} of the ${refused.length} refused calls carried a part, and the checks in this case file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
+        h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, undefined, `refused with ${r.error}`)))),
+      ),
+    ),
   );
 }
 
@@ -813,7 +836,7 @@ export function renderCase(e: Entry, archive: Archive | null, no: number | null 
         : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
       run ? h("p", { class: "case-summary" }, run.summary) : null,
     ),
-    run?.refused ? refusals(e, run.refused) : null,
+    run?.refused && run.refusedCase ? refusals(e, run.refused, run.refusedCase) : null,
     guardianCopies(v, guardianLabels, new Set(e.archived?.snapshot?.refused?.read?.parts.map((p) => p.account))),
     provenance(e),
     registryClosed(e),

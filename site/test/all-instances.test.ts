@@ -86,11 +86,11 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   assert.ok(box.textContent.includes(`And ${made} checks on 2 demonstrations: ${sum((c) => c.live.passed)} ok, ${sum((c) => c.live.warned.length)} warnings, 0 failed.`), box.textContent.slice(0, 600));
   assert.ok(box.textContent.includes(`${sum((c) => c.archive.made)} more checks rest on the archive kept in the repository: ${sum((c) => c.archive.passed)} ok`), box.textContent.slice(0, 900));
   assert.match(box.textContent, /Warnings: misbehaviour or lateness provoked here and recorded, a refused part, a build since replaced, or an account that can still replace the registry's key\./);
-  // Nothing failed: the calm colour, two lines, and the rest inside the closed list, whose first line says what was left out.
+  // Nothing failed: the calm colour, one line, and the rest inside the closed list, whose first line says what was left out.
   assert.equal(box.byClass("tag-ok").length, 1);
   assert.equal(box.byClass("tag-warn").length, 0);
   const closed = box.all().find((e) => e.tagName === "details")!;
-  assert.equal(box.all().filter((e) => e.tagName === "p").length - closed.all().filter((e) => e.tagName === "p").length, 2);
+  assert.equal(box.all().filter((e) => e.tagName === "p").length - closed.all().filter((e) => e.tagName === "p").length, 1);
   assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result$/);
   assert.equal(closed.byClass("demo-more")[0]!.textContent, "Not in the count above: 3 of the 14 demonstrations not counted, 1 check not made: a transfer is older than the RPC keeps.");
   for (const note of [/more checks rest on the archive/, /could not be made/, /3 are not counted/]) assert.match(closed.textContent, note);
@@ -157,18 +157,25 @@ test("pressed again, the reference instance is checked again and the demonstrati
 const demo = (contract: string): DemoResult => ({ name: nameOf(contract), contract, report: { ...recordedCheck(archive.records[contract]!, PAGE_PINS)!, live: true } });
 const asLive = (d: DemoResult): DemoResult => ({ ...d, report: { ...d.report!, groups: d.report!.groups.map((g) => ({ ...g, items: g.items.map((x) => ({ ...x, from: "live" as const })) })) } });
 
-test("while they arrive the line says how many have, and counts only those", () => {
+test("while they arrive the line says how many have, and shows no count that will change, unless one failed", () => {
   assert.equal(demosVerdict([], 12, false).head, "And the demonstrations: reading them now.");
   const one = asLive(demo(FULL));
   const c = countOf(one.report!);
-  assert.equal(demosVerdict([one], 12, false).head, `And ${c.live.made} checks on 1 demonstration so far: ${c.live.passed} ok, ${c.live.warned.length} warnings, 0 failed.`);
+  assert.ok(c.live.made > 0);
+  assert.equal(demosVerdict([one], 12, false).head, "And the demonstrations: reading them now, 1 of 12 done.");
+  // A failure does not wait for the others.
+  const items = one.report!.groups[0]!.items;
+  const bad = { ...one, report: { ...one.report!, groups: [{ title: "", items: [...items, { ...items[0]!, verdict: "fail" as const, from: "live" as const }] }] } };
+  const v = demosVerdict([bad], 12, false);
+  assert.match(v.head, /so far: .* 1 failed\.$/);
+  assert.equal(v.tone, "bad");
 });
 
 test("the line on the warnings names only the kinds there are, and never explains away one it does not know", () => {
   const d = asLive(demo(FULL));
-  assert.deepEqual(demosVerdict([d], 1, true).more, ["Warnings: misbehaviour or lateness provoked here and recorded, or a build since replaced."]);
+  assert.equal(demosVerdict([d], 1, true).notes[0], "Warnings: misbehaviour or lateness provoked here and recorded, or a build since replaced.");
   d.report!.groups[0]!.items[0]!.verdict = "warn";
-  assert.match(demosVerdict([d], 1, true).more[0]!, /, or of another kind \(1, named below\)\.$/);
+  assert.match(demosVerdict([d], 1, true).notes[0]!, /, or of another kind \(1, named below\)\.$/);
 });
 
 test("a failed check in a demonstration is red and in the headline", () => {
@@ -254,7 +261,9 @@ test("weeks later, when the RPC keeps no event of any instance: the state is rea
   await page.done;
   assert.match(panel.byClass("check-head")[0]!.textContent, /^48 checks against the Stellar testnet, just now: 48 ok, 0 warnings, 0 failed\.$/);
   assert.match(panel.byClass("check-head")[0]!.getAttribute("class")!, /tag-ok/);
-  assert.match(panel.textContent, /2 more compare the ledger with a transfer from the repository's archive/);
+  const every = panel.byClass("check-all")[0]!;
+  assert.match(every.textContent, /2 more compare the ledger with a transfer from the repository's archive/);
+  assert.doesNotMatch(panel.textContent.replace(every.textContent, ""), /2 more compare/);
   assert.equal(demos(panel).byClass("tag-ok").length, 1);
   const reference = page.entries.find((e) => e.role === "reference")!;
   assert.equal(reference.comparison!.agreement, "match");
