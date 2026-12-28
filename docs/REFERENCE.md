@@ -82,10 +82,14 @@ stops there: it sends nothing and does not touch the network. `authority`, `oper
 option they do not know, before they touch the network, and suggest a close one when there is one: "unknown option --expire for open: did
 you mean --expires?".
 
-On Dec 28, 2026, `npm test` runs 1120 tests (1163 in the runner's count, with subtests) and `npm run test:repo` runs 72
+On Dec 28, 2026, `npm test` runs 1127 tests (1170 in the runner's count, with subtests) and `npm run test:repo` runs 72
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
+
+**When the network is full.** `WARRANT_INCLUSION_FEE` is the most each operation offers for a place in a ledger, in stroops: a whole
+number from 100 to 10000000, 100000 (0.01 XLM) when it is not set. The network charges 100 while there is room, and in a full ledger the
+lowest offer that got in, never more than ours ([COSTS.md](COSTS.md)). A transaction that no ledger took in time says so: run the same command again.
 
 **A holder's question.** `npm run holder -- <G...> --reference` tells an account holder which warrants name a
 transfer they sent or received: state, authority, dates, approvals, deliveries, `LATE`, violations and, on a checked warrant, the parts the contract refused. When those could not all be looked for, a SKIP line says why and the command exits 3. The page answers
