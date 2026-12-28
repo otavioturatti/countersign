@@ -7,6 +7,16 @@ contract address cited here was written down by a run, in `gate/`,
 `contracts/warrant/evidence/`, `fixtures/demo/`, `reference/joint-testnet.json`,
 `reference/machines-testnet.json` or `reference/machines-testnet-sealed.json`.
 
+If you check only five things (a clone and `npm ci`; the commands read the testnet and send nothing):
+
+| Check | What it shows |
+|---|---|
+| `npm run verify -- --reference` | The instance three people hold: its key, both warrants and the seat that changed hands, recomputed from the chain. No warning is expected since AFTER-TX{date} (section 29) |
+| The seat [passes to Sec.Esp](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who then [helps open](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) a transfer sent before | The key outlives a change of guardian (section 21) |
+| `npm run verify -- --attacks` | 27 attacks the contract refused, each a failed transaction on the testnet (section 24). One warning is expected: that instance's test account can still replace its registry's key |
+| `npm run machines -- check` | The run on Linux, macOS and Windows machines, with every part checked as it was posted (section 26) |
+| `npm run verify -- --instance reference/no-admin.json` | An instance whose key only the quorum's contract can write: no warning (section 28) |
+
 The runs a reader is most often sent to, and what each does not prove:
 
 | Run | What it shows | What it does not |
@@ -804,7 +814,8 @@ no rule about them: each write needs the authorization of the account that sends
 and these two accounts are set on the ledger to need two signatures. Record:
 [reference/joint-testnet.json](../reference/joint-testnet.json). The same file
 holds a second run, on another contract, where the requester and the court
-signed in separate processes; it is described after this one.
+signed in separate processes; it is described after this one. We added both accounts after
+reading another entry that already had its own version of them ([PRIOR_ART.md](PRIOR_ART.md#another-entry-with-the-same-goal)).
 
 | What | Evidence |
 |---|---|
@@ -999,6 +1010,8 @@ all on one computer. Record:
 instance [reference/request.json](../reference/request.json), snapshot
 [reference/request-snapshot.json](../reference/request-snapshot.json).
 
+We added this kind of request after reading another entry that already had its own version of it ([PRIOR_ART.md](PRIOR_ART.md#another-entry-with-the-same-goal)).
+
 The run made 13 confidential transfers, in 112 seconds. The request, Alice's
 account from 2026-12-27 18:11:31 UTC until 18:12:56 UTC, names nine.
 
@@ -1145,6 +1158,7 @@ fresh accounts, real confidential transfers. Record:
 [testnet-checked-dec27.json](../contracts/warrant/evidence/testnet-checked-dec27.json). A run twenty minutes
 before it made the same calls on another instance and stopped while writing its record; it is where the wasm was
 uploaded ([b0b50c46...](https://stellar.expert/explorer/testnet/tx/b0b50c4695ab889c13e5ea99c22c620ebe126ca072804bff8e4ca9705236183e)).
+We added checked deliveries after reading another entry whose contract already checked each part as it was posted, on a blinded point ([PRIOR_ART.md](PRIOR_ART.md#another-entry-with-the-same-goal)).
 
 | What | Evidence |
 |---|---|

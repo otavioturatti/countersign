@@ -102,9 +102,9 @@ window.WARRANT_ARCHIVE = {
   "record": {
    "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
    "readAt": {
-    "ledger": 6409367,
-    "ledgerTime": 1798070493,
-    "iso": "2026-12-24T00:01:33.000Z"
+    "ledger": 6482909,
+    "ledgerTime": 1798438206,
+    "iso": "2026-12-28T06:10:06.000Z"
    },
    "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
    "liveUntilLedger": 9332802,
@@ -114,9 +114,9 @@ window.WARRANT_ARCHIVE = {
    "snapshot": {
     "version": 1,
     "network": "testnet",
-    "takenAt": "2026-12-24T00:01:33.000Z",
-    "ledger": 6409367,
-    "ledgerTime": 1798070493,
+    "takenAt": "2026-12-28T06:10:06.000Z",
+    "ledger": 6482909,
+    "ledgerTime": 1798438206,
     "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
     "deployedLedger": 6375830,
     "wasmSha256": "a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880",
@@ -613,6 +613,10 @@ window.WARRANT_ARCHIVE = {
     ],
     "departed": {
      "GAZIZCWMOGIJWGPW527FWD43BMVOXEODCJIOD6H2OPMAYTY4RZNUCKY4": 1798064893
+    },
+    "lastWrites": {
+     "registryKey": 6384094,
+     "firstReshare": 6408247
     },
     "registryKey": "1fa2029d9b42637367308ae2cacb6f192f786c21c988e6ddb49f82db592d8c6c16755a15995ad7ba5b5f362a6b9d5763a3bc82fffbb892195f0c4de47d229362",
     "authorities": [
@@ -1532,6 +1536,62 @@ window.WARRANT_ARCHIVE = {
        "guardian": 1,
        "items": 1,
        "violations": 0
+      }
+     },
+     {
+      "name": "item_checked",
+      "txHash": "b129ea0bb3126e8e0d9b42c215f2ea440367b3a62f7dfe6fe323dbca2f8cb9c8",
+      "ledger": 6476415,
+      "closedAt": "2026-12-27T21:08:55Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "guardian": 1,
+       "slot": 0,
+       "valid": true
+      }
+     },
+     {
+      "name": "item_checked",
+      "txHash": "528e24a93e66fe28d64804adec225f86f4ce204016b0818360d2732b0f76f2ec",
+      "ledger": 6476416,
+      "closedAt": "2026-12-27T21:09:00Z",
+      "topics": [
+       1
+      ],
+      "data": {
+       "guardian": 3,
+       "slot": 0,
+       "valid": true
+      }
+     },
+     {
+      "name": "item_checked",
+      "txHash": "1e8cdd8d6b6f4204b3dae05e08e931426fd1f67c8e5045c1c2c2b3dd133da9e1",
+      "ledger": 6476417,
+      "closedAt": "2026-12-27T21:09:05Z",
+      "topics": [
+       2
+      ],
+      "data": {
+       "guardian": 1,
+       "slot": 0,
+       "valid": true
+      }
+     },
+     {
+      "name": "item_checked",
+      "txHash": "d2bd3d04b2b1789a38bfefb31179e1bb8ac61a85dd944fd76e8e341f1fff76c7",
+      "ledger": 6476418,
+      "closedAt": "2026-12-27T21:09:10Z",
+      "topics": [
+       2
+      ],
+      "data": {
+       "guardian": 2,
+       "slot": 0,
+       "valid": true
       }
      }
     ],

@@ -13,6 +13,7 @@ import { compareRecords, eventIdentity } from "./compare.js";
 import { replace, useDocument } from "./dom.js";
 import { askAhead, countOf, liveCheck, onceEach, readCheck, recheckOf, recordedCheck, transferSource, type CheckReport, type DemoResult } from "./live-check.js";
 import { mountCheck, type CheckView } from "./live-check-view.js";
+import { hold } from "./hold.js";
 import { mountHolder, type HolderView } from "./holder-view.js";
 import { mergeRecord } from "./merge.js";
 import { instanceView, type ViewOptions } from "./model.js";
@@ -468,14 +469,33 @@ if (typeof window !== "undefined" && typeof document !== "undefined" && document
   }
   // Open what the fragment names and bring it into view: on arrival, on every change, and on a click on a link to the
   // fragment already in the address bar (which fires no hashchange).
-  const go = () => page.reveal()?.scrollIntoView();
+  // While the page still reads, what it names is held in its place until the reader does anything.
+  let held: ReturnType<typeof hold> | null = null;
+  let reading = true;
+  const show = () => {
+    const target = page.reveal();
+    target?.scrollIntoView();
+    return target;
+  };
+  const onResize = (f: () => void) => {
+    if (typeof ResizeObserver !== "function") return () => {};
+    const seen = new ResizeObserver(f);
+    seen.observe(document.body);
+    return () => seen.disconnect();
+  };
+  const go = () => {
+    held?.stop();
+    if (reading) held = hold({ events: window, scrollY: () => window.scrollY, show, onResize });
+    else show();
+  };
   window.addEventListener("hashchange", go);
   document.addEventListener("click", (ev) => {
     const a = (ev.target as Element | null)?.closest?.("a[href^='#']");
     if (a && a.getAttribute("href") === window.location.hash) setTimeout(go, 0);
   });
-  if (window.location.hash) {
-    go();
-    void page.done.then(go);
-  }
+  if (window.location.hash) go();
+  void page.done.finally(() => {
+    reading = false;
+    held?.end();
+  });
 }

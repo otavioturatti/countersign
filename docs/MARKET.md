@@ -25,7 +25,7 @@ court, a supervisor or an auditor asks for one. That is the case Countersign fit
 ## Why not ask the intermediary
 
 If the bank, exchange or custodian already knows its customers' amounts, a court can simply order it to answer. Usually it
-should, and then nothing needs to be opened. Three reasons remain:
+should, and then nothing needs to be opened. Three reasons to split the key remain, the main one first:
 
 - **The key exists either way.** Every transfer of the token is encrypted to an auditor key, whether or not anyone ever uses
   it. An issuer that says "we never look" still holds, or pays someone to hold, a key that reads every holder. Countersign
@@ -122,10 +122,30 @@ The fees on the ledger are small; the guardians are the cost. From the ranges we
 The review is priced per order, not per warrant, because real orders name an account and a period: 200 transfers are
 25 warrants (`npm run authority -- request` splits it), and at the same fee per warrant that one order would cost US$15,000 to 75,000 in reviews.
 
-On top, the network: about 110.4 XLM to upload the wasm, once per network; an estimated 1.85 to 1.98 XLM per warrant of one
-transfer and 3.93 to 4.02 per warrant of eight (the testnet charged 1.02 to 1.11 and 3.25 from Dec 23 to 27); about 27.6 XLM per 30 days to keep the wasm alive, shared by every instance (mainnet estimates,
-[COSTS.md](COSTS.md)). Rent moves with the network's state: on Dec 22, 2026 one transaction of the reference instance's key ceremony
-paid 707.25 XLM on the testnet, where the others paid 2.93, so budget a ceiling. For two transfers a month, as in today's pilot, this does not pay.
+The network adds little: on mainnet, an estimated 2 to 4 XLM per warrant, about 110 XLM once to upload the wasm and about 28 XLM a month to keep
+it alive, shared by every instance ([COSTS.md](COSTS.md)). Rent moves with the network's state: on Dec 22, 2026 one transaction of the
+reference instance's key ceremony paid about 707 XLM on the testnet, where the others paid about 3, so budget a ceiling. For two transfers a month, as in today's pilot, this does not pay.
+
+## Who hires the guardians, and who answers for them
+
+Nobody has contracted a guardian yet, so this is a proposal and an assumption, not a practice.
+
+- **Three contracts, one per seat.** The issuer hires and pays each guardian separately, as it does a custodian or an
+  auditor. Each answers for its own seat: for the share, for answering in time, for confidentiality
+  ([proposed terms](GUARDIAN-TERMS.md), with a liability cap and insurance still to be negotiated).
+- **Why not one provider for all three.** It would be simpler to buy, and it would bring back the single holder: two seats under one
+  company's control open everything. One provider could coordinate the contracts and the response times; it must not control two seats.
+- **Who answers when something goes wrong.** Towards its holders and its supervisor, we assume the issuer still does, and claims from the
+  guardian under the contract; a lawyer should confirm it. The ledger helps with some failures only: on an
+  ordinary warrant it records a guardian that handed over more than the warrant names, or that did not publish in time. It does not show a leak outside the contract.
+- **The project is open-source software:** it is not a party to these contracts, and it insures nothing.
+
+## The alternative: one independent holder
+
+A trustee or a law firm could hold the whole key. It is simpler and should cost less than three seats (an assumption: we asked for no quote), and it already
+takes the key away from the issuer. What remains is one point of failure: one person deceived, one stolen computer or one order served on that firm can reach
+every transfer, with no trace on the ledger. If that holder is lost, nothing can be opened. With three, one guardian opens nothing, two can still act when the third is
+gone, and each request and vote is public. An issuer that trusts one holder with all of that does not need Countersign.
 
 ## The alternative: the issuer proves one amount
 

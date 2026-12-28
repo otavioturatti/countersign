@@ -1361,7 +1361,9 @@ wrong, while the transfers and their number stay sealed until the notice
 date. It is what `npm run authority -- open` does where the instance's build
 has it; `--ordinary` keeps the sealed bundles of section 5. The reference
 instance runs the earlier build, `warrant-dec20`: there parts are checked
-once they are published.
+once they are published. We added this on Dec 27, 2026, after reading another
+entry to the event whose contract already checked each part as it was posted, on
+a blinded point; what differs is in [PRIOR_ART.md](PRIOR_ART.md#another-entry-with-the-same-goal).
 
 **Blinded points.** A delivery proof speaks of a point, and `R_e` names its
 transfer. So the authority publishes eight other points, in the transaction

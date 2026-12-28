@@ -118,7 +118,11 @@ test("the key is described as designed never to be assembled, and what is ours i
   }
   const ours = section("README.md", "What is new");
   assert.match(ours, /The cryptography is standard and \[cited\]\(docs\/PRIOR_ART\.md#where-the-techniques-come-from\)\. What this project contributes is the protocol around it/);
-  assert.match(ours, /Others, in this event too, combine these techniques: \[docs\/PRIOR_ART\.md\]/);
+  // The order of Dec 27, 2026: what came after reading the other entry is under a label that says so, below what is ours.
+  const label = ours.indexOf("after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each");
+  assert.ok(label > 0, "README.md, What is new, must say what was added after reading the other entry");
+  for (const s of ["Up to eight transfers under one seal", "Three people, and a seat that changed hands", "Violations on chain"]) assert.ok(ours.includes(s) && ours.indexOf(s) < label, `${s} comes before that label`);
+  for (const s of ["Parts checked as posted", "Requests by account and period", "Joint accounts", "Holder lookup", "History archives"]) assert.ok(ours.indexOf(s) > label, `${s} comes after that label`);
   assert.doesNotMatch(ours, /\b(first|novel|unique)\b/i, "README.md, What is new, claims to be first");
 });
 
@@ -338,7 +342,11 @@ test("the README opens with the new name, the people and the customer, and says 
   for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.match(flat(doc), /(The|This) project was named Warrant until Dec 27, 2026/, `${doc} must say the old name`);
   assert.match(read("docs/PRIOR_ART.md"), /<a id="the-other-warrant"><\/a>/, "older links to the comparison must keep working");
   assert.doesNotMatch(section("docs/PRIOR_ART.md", "Another entry with the same goal"), /does (more|less) than/i, "the comparison states facts, not a verdict");
-  assert.match(section("README.md", "Guardians"), /was admin and manager of its auditor registry until [A-Z][a-z]{2} \d+, 2026, when it gave up both roles for good[\s\S]*with two shares lost, no new key can take this one's place/);
+  const other = section("docs/PRIOR_ART.md", "Another entry with the same goal");
+  assert.doesNotMatch(other, /built separately/i, "say the order of the facts instead");
+  assert.match(other, /It already had its own version of each/);
+  for (const h of ["826083f", "befacfa", "c9fdbfc", "d31f573", "2e6e5ae"]) assert.ok(other.includes(h), `docs/PRIOR_ART.md must cite ${h}, added after reading the other entry`);
+  assert.match(section("README.md", "Guardians"), /was admin and manager of its auditor registry until [A-Z][a-z]{2} \d+, 2026, when it gave up both roles for good[\s\S]*With two shares lost, nothing recovers it\./);
   // What only the transactions can say (docs/EVIDENCE.md, section 29) must be filled in before this is published.
   for (const doc of ["README.md", "docs/EVIDENCE.md", "docs/REFERENCE.md", "docs/THREAT_MODEL.md", "docs/PRIOR_ART.md", "docs/KEY_LIFECYCLE.md", "examples/gate/README.md"]) assert.doesNotMatch(read(doc), /AFTER-TX/, `${doc} still has a mark to fill in`);
 });

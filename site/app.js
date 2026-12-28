@@ -6929,7 +6929,7 @@
     const more = [];
     const risk = c.live.warned.filter(keyAtRisk);
     if (risk.length > 0) more.push(riskSentence(risk));
-    if (r.live && c.archive.made > 0) more.push(`${c.archive.made} more ${c.archive.made === 1 ? "check" : "checks"} needed a transfer older than the RPC's 7 days, taken from the archive kept in the repository: ${tallied(c.archive)}.`);
+    if (r.live && c.archive.made > 0) more.push(`${c.archive.made} more ${c.archive.made === 1 ? "compares" : "compare"} the ledger with a transfer from the repository's archive, older than the RPC's 7 days: ${tallied(c.archive)}.`);
     if (c.skipped.length > 0) more.push(`${checks(c.skipped.length)} could not be made, so this run is not complete.`);
     const head = r.live ? `${checks(c.live.made)} against the Stellar testnet, just now: ${tallied(c.live)}.` : `The same checks on the recorded state: ${checks(c.archive.made)}, ${tallied(c.archive)}.`;
     if (!r.live) more.push("Who can still replace the registry's key was not recorded: only a live read says.");
@@ -6948,7 +6948,7 @@
     return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
   }
   function demosVerdict(results, total, done) {
-    if (results.length === 0 && !done) return { tone: "ok", head: `And ${total} demonstrations: reading them now.`, more: [], notes: [], leftOut: "" };
+    if (results.length === 0 && !done) return { tone: "ok", head: "And the demonstrations: reading them now.", more: [], notes: [] };
     const checked = results.filter((r) => r.report);
     const counts = checked.map((r) => countOf(r.report));
     const sum = (of) => ({ made: counts.reduce((n2, c) => n2 + of(c).made, 0), passed: counts.reduce((n2, c) => n2 + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
@@ -6958,7 +6958,7 @@
     const read = checked.filter((r) => r.report.live).length;
     const demonstrations = (n2) => `${n2} ${n2 === 1 ? "demonstration" : "demonstrations"}`;
     const recordedOnly = done && read === 0;
-    const head = !done && read === 0 ? `And ${total} demonstrations: reading them now.` : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
+    const head = !done && read === 0 ? "And the demonstrations: reading them now." : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
     const more = [];
     const notes = [];
     const warned = [...live.warned, ...archive.warned];
@@ -6986,9 +6986,10 @@
     const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
     const refusals2 = skippedItems.filter(notAsked).length;
     const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the RPC keeps" : `${old} transfers are older than the RPC keeps`, refusals2 ? "newer refusals need npm run verify" : "", skipped > old + refusals2 ? "another reason is inside" : ""].filter(Boolean).join("; ");
-    const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
+    const leftOut = [left.length ? `${left.length} of the ${total} demonstrations not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
+    if (leftOut) notes.unshift(`Not in the count above: ${leftOut}.`);
     const bad = live.failed.length + archive.failed.length > 0;
-    return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
+    return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes };
   }
   function shortLine(x) {
     if (replacedBuild(x)) return { ...x, text: x.text.replace(/, superseded \(by [\s\S]*$/, ", since replaced") };
@@ -8018,8 +8019,9 @@
       )
     );
   }
+  var dayTime = (iso) => iso.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC");
   function renderSources(archive, live) {
-    const arch = archive ? h("p", null, h("strong", null, "Archive: "), `read from the testnet on ${archive.takenAt.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")} at ledger ${archive.ledger}, kept in the repository as `, h("span", { class: "mono" }, "site/data/archive.js"), ". The public RPC keeps events for about 7 days; the archive keeps them after that.") : h("p", null, h("strong", null, "Archive: "), "not found next to this page (site/data/archive.js). Only the live testnet can be shown.");
+    const arch = archive ? h("p", null, h("strong", null, "Archive: "), `${archive.reference.record ? `the reference instance read from the testnet on ${dayTime(archive.reference.record.readAt.iso)} at ledger ${archive.reference.record.readAt.ledger}, and the demonstrations` : `read from the testnet on ${dayTime(archive.takenAt)} at ledger ${archive.ledger}`}, kept in the repository as `, h("span", { class: "mono" }, "site/data/archive.js"), ". The public RPC keeps events for about 7 days; the archive keeps them after that.") : h("p", null, h("strong", null, "Archive: "), "not found next to this page (site/data/archive.js). Only the live testnet can be shown.");
     let liveLine;
     switch (live.state) {
       case "off":
@@ -8038,6 +8040,7 @@
     return h("div", { class: "sources-inner" }, arch, liveLine);
   }
   var REFERENCE_NOT_LOADED = "The reference instance could not be loaded: reload the page, or read reference/testnet.json in the repository.";
+  var HISTORY_COMMAND = "npm run verify -- --reference --history";
   function registerLine(entries) {
     const of = (role) => entries.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
     const [ref, demo] = [of("reference"), of("demo")];
@@ -8050,12 +8053,13 @@
     return [
       `${n2(ref.length + demo.length, "warrant")}.`,
       ref.length ? `The reference instance's ${ref.length}: ${own2}.` : "",
-      demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n2(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n2(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : ""
+      demo.length ? `The demonstrations' ${demo.length} exercise the rules: ${n2(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n2(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : ""
     ].filter(Boolean).join(" ");
   }
   function caseLine(entries, reference) {
     const n2 = entries.filter((e) => e.role === "demo").length;
-    const demos = `${n2} demonstration${n2 === 1 ? "" : "s"}`;
+    const older = entries.filter((e) => e.role === "demo" && e.view.format === "older").length;
+    const demos = `${n2} demonstration${n2 === 1 ? "" : "s"}${older ? `, ${older} of them on an older build that the checks at the top do not read or count` : ""}`;
     return reference === "shown" ? `The reference instance, named in reference/testnet.json, is listed first, then ${demos}.` : `${reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED} Listed: ${demos}.`;
   }
   function renderPeople(entries, archive) {
@@ -8334,7 +8338,7 @@
     const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
     const byDesign = r.lines.filter(notAsked).length;
     const unread = r.unchecked - byDesign;
-    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${unread ? `, ${unread} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.${byDesign ? ` ${byDesign} ${byDesign === 1 ? "check" : "checks"} this page does not make: parts refused after this record; npm run verify asks Horizon for them.` : ""}`;
+    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${unread ? `, ${unread} not checked (data the page could not read: each line says why)` : ""}, in ${r.ms} ms.${byDesign ? ` ${byDesign} ${byDesign === 1 ? "check" : "checks"} this page does not make: parts refused after this record; npm run verify asks Horizon for them.` : ""}`;
     const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(unread ? "Not fully checked" : "Rechecked here", unread ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
     return h(
       "details",
@@ -8361,10 +8365,11 @@
             "p",
             { class: "agree agree-ok" },
             stamp("Archive = chain", "ok"),
-            ` ${facts} and ${c.events.matched} event(s) read the same live as in the archive`,
-            c.events.archiveOnly ? `; ${c.events.archiveOnly} older event(s) are past the RPC's window, so only the archive has them` : "",
+            ` ${facts}${c.events.matched || !c.events.archiveOnly ? ` and ${c.events.matched} event(s)` : ""} read the same live as in the archive`,
+            c.events.archiveOnly ? `; ${c.events.archiveOnly} event(s) are older than the RPC's 7 days and come from the repository's archive` : "",
             c.events.newSinceArchive ? `; ${c.events.newSinceArchive} event(s) are newer than the archive` : "",
-            "."
+            ".",
+            c.events.archiveOnly && e.role === "reference" ? [" From a clone, ", h("span", { class: "mono" }, HISTORY_COMMAND), " looks for the recorded transactions in the network's history archives."] : ""
           )
         );
       }
@@ -8383,7 +8388,7 @@
     else check = null;
     return h("div", { class: "provenance" }, lines, check);
   }
-  function guardianCopies(v, labels) {
+  function guardianCopies(v, labels, refused) {
     return h(
       "ol",
       { class: "seats", "aria-label": "Guardians" },
@@ -8399,7 +8404,7 @@
             account(g.address),
             g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad") : null,
             g.popBlamed ? stamp("Blamed in the proof of possession", "warn") : null,
-            !g.suspended && !g.popBlamed ? h("span", { class: "seat-state" }, "in good standing") : null
+            !g.suspended && !g.popBlamed ? h("span", { class: "seat-state" }, refused.has(g.address) ? "not suspended: a refused part is not a violation" : "in good standing") : null
           )
         )
       )
@@ -8526,7 +8531,7 @@
         run ? h("p", { class: "case-summary" }, run.summary) : null
       ),
       run?.refused ? refusals(e, run.refused) : null,
-      guardianCopies(v, guardianLabels),
+      guardianCopies(v, guardianLabels, new Set(e.archived?.snapshot?.refused?.read?.parts.map((p) => p.account))),
       provenance(e),
       registryClosed(e),
       h(
@@ -8671,7 +8676,7 @@
         return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;
       });
       replace(demoText, h("p", { class: `demo-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "demo-more" }, m)), open);
-      replace(demoLabel, `See each demonstration's result${v.leftOut ? ` (${v.leftOut})` : ""}`);
+      replace(demoLabel, "See each demonstration's result");
       replace(demoNotes, v.notes.map((m) => h("p", { class: "demo-more" }, m)));
       replace(
         demoList,
@@ -8681,6 +8686,46 @@
     };
     replace(body, h("p", { class: "check-ask" }, button), status, progress, rest, demoBox);
     return { start, settled: () => running ?? Promise.resolve(), demos };
+  }
+
+  // site/src/hold.ts
+  var INPUTS = ["wheel", "touchstart", "keydown", "pointerdown"];
+  var SAME = 2;
+  function hold(v) {
+    let target = null;
+    let top = 0;
+    let at2 = 0;
+    let held = true;
+    const show = () => {
+      target = v.show();
+      if (!target) return;
+      top = target.getBoundingClientRect().top;
+      at2 = top + v.scrollY();
+    };
+    const scrolled = () => {
+      if (!target) return;
+      const now = target.getBoundingClientRect().top;
+      if (Math.abs(now - top) <= SAME) return;
+      if (Math.abs(now + v.scrollY() - at2) > SAME) show();
+      else stop();
+    };
+    const stop = () => {
+      held = false;
+      unwatch();
+      v.events.removeEventListener("scroll", scrolled);
+      for (const i of INPUTS) v.events.removeEventListener(i, stop, true);
+    };
+    show();
+    const unwatch = v.onResize(show);
+    v.events.addEventListener("scroll", scrolled);
+    for (const i of INPUTS) v.events.addEventListener(i, stop, { capture: true, passive: true });
+    return {
+      end: () => {
+        if (held) show();
+        stop();
+      },
+      stop
+    };
   }
 
   // site/src/holder-view.ts
@@ -9684,15 +9729,34 @@
         seen.observe(tryBody);
       } else mount();
     }
-    const go = () => page.reveal()?.scrollIntoView();
+    let held = null;
+    let reading = true;
+    const show = () => {
+      const target = page.reveal();
+      target?.scrollIntoView();
+      return target;
+    };
+    const onResize = (f) => {
+      if (typeof ResizeObserver !== "function") return () => {
+      };
+      const seen = new ResizeObserver(f);
+      seen.observe(document.body);
+      return () => seen.disconnect();
+    };
+    const go = () => {
+      held?.stop();
+      if (reading) held = hold({ events: window, scrollY: () => window.scrollY, show, onResize });
+      else show();
+    };
     window.addEventListener("hashchange", go);
     document.addEventListener("click", (ev) => {
       const a = ev.target?.closest?.("a[href^='#']");
       if (a && a.getAttribute("href") === window.location.hash) setTimeout(go, 0);
     });
-    if (window.location.hash) {
-      go();
-      void page.done.then(go);
-    }
+    if (window.location.hash) go();
+    void page.done.finally(() => {
+      reading = false;
+      held?.end();
+    });
   }
 })();
