@@ -11,10 +11,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { Account, Asset, Keypair, Operation, TransactionBuilder } from "@stellar/stellar-sdk";
-import { TESTNET, type RawRpc } from "@warrant/chain";
+import { TESTNET, warrantPins, type RawRpc } from "@warrant/chain";
 
 import { parseAttacksArgs } from "../../guardian/test/e2e/attacks.js";
-import { CHECKED_REFUSALS } from "../src/attacks/checked-plan.js";
+import { ALL_ATTACKS, CHECKED_REFUSALS } from "../src/attacks/checked-plan.js";
 import { ATTACKS, errorCode } from "../src/attacks/plan.js";
 import { ATTACKS_RECORD, DEPLOY, attackTransactions, chainChecks, decodeCall, loadAttackRecord, recordChecks, type AttackRecord } from "../src/attacks/record.js";
 import { liveCodeLines, recordedCodeLine } from "../src/facts.js";
@@ -43,20 +43,27 @@ const rpcOf = (change: (hash: string, answer: Record<string, unknown>) => Record
   };
 };
 
-test("attacks: at least 12 distinct attacks, each expecting an error the contract has", () => {
-  assert.ok(ATTACKS.length >= 12);
-  assert.equal(new Set(ATTACKS.map((a) => a.id)).size, ATTACKS.length);
-  for (const a of ATTACKS) assert.ok(errorCode(a.error) > 0, a.id);
+test("attacks: 27 distinct attacks, each expecting an error the contract has", () => {
+  assert.deepEqual([ATTACKS.length, ALL_ATTACKS.length], [18, 27]);
+  assert.equal(new Set(ALL_ATTACKS.map((a) => a.id)).size, ALL_ATTACKS.length);
+  for (const a of ALL_ATTACKS) assert.ok(errorCode(a.error) > 0, a.id);
   assert.equal(errorCode("NotGuardian"), 1);
   assert.throws(() => errorCode("NoSuchError"), /no error NoSuchError/);
 });
 
-test("attacks: the committed record agrees with itself, one line per attack, every code read from the chain", () => {
-  assert.deepEqual(failures(record), []);
-  const lines = recordChecks(record);
-  for (const a of ATTACKS) assert.ok(lines.some((l) => l.verdict === "ok" && l.text.startsWith(`${a.id}: `)), a.id);
-  assert.ok(record.attacks.every((a) => a.onChain.code === a.expected.code));
-  assert.ok(record.honest.length > 0);
+test("attacks: each committed record, on the build new instances get and on the earlier one, agrees with itself, every code read from the chain", () => {
+  const earlier = loadAttackRecord(join(REPO_ROOT, "contracts/warrant/evidence/testnet-attacks-dec20.json"));
+  for (const [r, plan, pin] of [[record, ALL_ATTACKS, "warrant-dec27"], [earlier, ATTACKS, "warrant-dec20"]] as const) {
+    assert.deepEqual(failures(r), []);
+    const lines = recordChecks(r);
+    assert.equal(r.attacks.length, plan.length);
+    for (const a of plan) assert.ok(lines.some((l) => l.verdict === "ok" && l.text.startsWith(`${a.id}: `)), a.id);
+    assert.ok(r.attacks.every((a) => a.onChain.code === a.expected.code));
+    assert.ok(r.honest.length > 0);
+    assert.equal(r.wasmSha256, warrantPins(REPO_ROOT).find((p) => p.name === pin)!.sha256);
+  }
+  // A record that drops its plan is held to the 18 and does not pass.
+  assert.notDeepEqual(failures({ ...record, plan: undefined } as unknown as AttackRecord), []);
 });
 
 test("checked deliveries: the committed run's refusals are those of its plan, every code read from the chain", () => {
@@ -106,7 +113,7 @@ test("attacks: a code the chain did not give is said to come from the simulation
 
 test("attacks: one function lists every transaction with its ledger and what it must say", () => {
   const all = attackTransactions(record);
-  assert.equal(all.filter((t) => t.expected === "failed").length, ATTACKS.length);
+  assert.equal(all.filter((t) => t.expected === "failed").length, ALL_ATTACKS.length);
   assert.equal(all.filter((t) => t.expected === "success").length, record.honest.length);
   assert.ok(all.every((t) => /^[0-9a-f]{64}$/.test(t.hash) && t.ledger > 0 && t.contract && t.fn));
   const deploy = all.find((t) => t.hash === record.honest.find((h) => h.function === DEPLOY && h.contract === record.contract)!.hash)!;
@@ -149,7 +156,7 @@ test("attacks on the testnet: once the RPC forgot the ledgers nothing passes on 
   assert.ok(old.asked > 0);
   assert.equal(old.code, INCOMPLETE);
   assert.match(old.text, new RegExp(`${record.attacks.length + record.honest.length} NOT checked`));
-  assert.match(old.text, /error code of 18 attacks? .*rests? on the committed record alone/);
+  assert.match(old.text, /error code of 27 attacks? .*rests? on the committed record alone/);
   const fresh = await run(rpcOf());
   assert.deepEqual([fresh.code, fresh.asked], [0, 0]);
   assert.doesNotMatch(fresh.text, /committed record alone/);

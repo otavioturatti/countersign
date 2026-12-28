@@ -1,6 +1,6 @@
 /**
- * The record of npm run attacks (contracts/warrant/evidence/testnet-attacks.json)
- * and its two checks. recordChecks needs no network: each envelope hashes to
+ * The record of npm run attacks (contracts/warrant/evidence/testnet-attacks.json;
+ * testnet-attacks-dec20.json is the run on the earlier build) and its two checks. recordChecks needs no network: each envelope hashes to
  * the recorded transaction hash under the testnet passphrase, is signed by the
  * account named as the attacker, and calls the function the description names
  * on the recorded contract. chainChecks asks the RPC for each transaction: a
@@ -18,7 +18,7 @@ import type { CheckLine } from "../checks.js";
 import { recordedCodeLine } from "../facts.js";
 import type { RecordedTx as HistoryTx } from "../history.js";
 import { REPO_ROOT } from "../infra.js";
-import { CHECKED_REFUSALS } from "./checked-plan.js";
+import { ALL_ATTACKS, CHECKED_REFUSALS } from "./checked-plan.js";
 import { ATTACKS, errorCode, type Attack, type Role } from "./plan.js";
 
 export const ATTACKS_RECORD = join(REPO_ROOT, "contracts", "warrant", "evidence", "testnet-attacks.json");
@@ -58,8 +58,8 @@ export interface HonestStep extends RecordedTx {
 
 export interface AttackRecord {
   version: 1;
-  /** The list its attacks come from: plan.ts when absent, checked-plan.ts (npm run checked-run) when "checked". */
-  plan?: "checked";
+  /** The list its attacks come from: plan.ts when absent (the run on warrant-dec20), the refusals of npm run checked-run when "checked", ALL_ATTACKS when "all". */
+  plan?: "checked" | "all";
   run: string;
   network: "testnet";
   note: string;
@@ -81,7 +81,7 @@ export function loadAttackRecord(path = ATTACKS_RECORD): AttackRecord {
   return r;
 }
 
-const planOf = (r: AttackRecord): readonly Attack[] => (r.plan === "checked" ? CHECKED_REFUSALS : ATTACKS);
+const planOf = (r: AttackRecord): readonly Attack[] => (r.plan === "all" ? ALL_ATTACKS : r.plan === "checked" ? CHECKED_REFUSALS : ATTACKS);
 
 export interface ExpectedTx {
   hash: string;
