@@ -1,5 +1,7 @@
 /** Terminal output shared by the judge's tools: short lines, colour only on a TTY without NO_COLOR. */
 
+import { explorerTx } from "@warrant/chain";
+
 import type { CheckLine } from "./checks.js";
 
 const tty = (): boolean => Boolean(process.stdout.isTTY) && !process.env.NO_COLOR;
@@ -19,7 +21,9 @@ const MARK: Record<CheckLine["verdict"], string> = { ok: "ok  ", fail: "FAIL", w
 export function checkLine(l: CheckLine): string {
   const m = MARK[l.verdict];
   const mark = l.verdict === "ok" ? green(m) : l.verdict === "fail" ? red(m) : l.verdict === "warn" ? yellow(m) : l.verdict === "unchecked" ? bold(yellow(m)) : dim(m);
-  return `  ${mark} ${l.text}`;
+  // Nothing else on the terminal says where a refused part is: no event and no record of the contract names it.
+  const link = l.tx && /^refused (part|again): /i.test(l.text) ? `: ${explorerTx(l.tx)}` : "";
+  return `  ${mark} ${l.text}${link}`;
 }
 
 export function tally(lines: CheckLine[]): Record<CheckLine["verdict"], number> {

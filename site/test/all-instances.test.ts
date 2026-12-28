@@ -14,6 +14,7 @@ import { eventKey, parseSnapshot } from "../../packages/tools/src/snapshot.js";
 import { tally } from "../../packages/tools/src/ui.js";
 import { countOf, demosVerdict, readCheck, recordedCheck, type DemoResult } from "../src/live-check.js";
 import { boot, type Page } from "../src/main.js";
+import { mergeRecord } from "../src/merge.js";
 import { PAGE_PINS } from "../src/recheck.js";
 import { RUNS } from "../src/runs.js";
 import { loadArchive } from "../src/snapshot-cli.js";
@@ -84,13 +85,13 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   assert.ok(made > 0 && sum((c) => c.archive.made) > made);
   assert.ok(box.textContent.includes(`And ${made} checks on 2 demonstrations: ${sum((c) => c.live.passed)} ok, ${sum((c) => c.live.warned.length)} warnings, 0 failed.`), box.textContent.slice(0, 600));
   assert.ok(box.textContent.includes(`${sum((c) => c.archive.made)} more checks rest on the archive kept in the repository: ${sum((c) => c.archive.passed)} ok`), box.textContent.slice(0, 900));
-  assert.match(box.textContent, /Warnings: misbehaviour or lateness provoked here and recorded by the contract, a build since replaced, or an account that can still replace the registry's key\./);
+  assert.match(box.textContent, /Warnings: misbehaviour or lateness provoked here and recorded by the contract, a part the contract refused, a build since replaced, or an account that can still replace the registry's key\./);
   // Nothing failed: the calm colour, two lines, and the rest inside the closed list, whose label says something was left out.
   assert.equal(box.byClass("tag-ok").length, 1);
   assert.equal(box.byClass("tag-warn").length, 0);
   const closed = box.all().find((e) => e.tagName === "details")!;
   assert.equal(box.all().filter((e) => e.tagName === "p").length - closed.all().filter((e) => e.tagName === "p").length, 2);
-  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result \(3 not counted, (1 check not made: its transfer is|\d+ checks not made: their transfers are) older than the testnet RPC keeps\)$/);
+  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result \(3 not counted, 1 check not made: a transfer is older than the testnet RPC keeps\)$/);
   for (const note of [/more checks rest on the archive/, /could not be made/, /3 are not counted/]) assert.match(closed.textContent, note);
   // What a replaced build lacks is in the case files; here it is said once that builds were replaced.
   assert.doesNotMatch(box.textContent, /it lacks/);
@@ -215,5 +216,23 @@ test("the checked run: the page counts the recorded state as npm run verify does
   const verify = tally(factLines(recorded, pinnedBuilds()));
   const { archive: counted, skipped } = countOf(recordedCheck(archive.records[run.contract]!, PAGE_PINS)!);
   assert.deepEqual([counted.passed, counted.warned.length, counted.failed.length, skipped.length], [verify.ok, verify.warn, verify.fail, verify.unchecked]);
-  assert.match(counted.warned[0]!.text, /^VIOLATION of the authority: blinded point 0/);
+  const refused = counted.warned.filter((x) => /^REFUSED PART: /.test(x.text));
+  assert.equal(refused.length, 5, "the parts the run posted as attacks, from the failed transactions");
+  assert.deepEqual(counted.warned.filter((x) => !refused.includes(x)).map((x) => x.text.slice(0, 46)), ["VIOLATION of the authority: blinded point 0 is"]);
+});
+
+test("the browser does not read Horizon: a live read keeps the refused parts the archive found, says they are the archive's, and that nobody looked since", () => {
+  const kept = archive.records[RUNS.find((r) => r.name === "Checked delivery")!.contract]!;
+  const { refused, ...state } = kept.snapshot!;
+  const live = { ...kept, snapshot: { ...state, ledger: state.ledger + 5_000 } };
+  const { record } = mergeRecord(kept, live);
+  assert.deepEqual(record.snapshot!.refused, refused);
+  const items = readCheck(record, live, new Set(), PAGE_PINS, [])!.groups.flatMap((g) => g.items);
+  const parts = items.filter((x) => /^REFUSED PART: /.test(x.text));
+  assert.deepEqual([parts.length, ...new Set(parts.map((x) => x.from))], [5, "archive"]);
+  assert.ok(items.some((x) => x.from === "live" && x.verdict === "ok"));
+  const report = readCheck(record, live, new Set(), PAGE_PINS, [])!;
+  const missing = countOf(report).skipped.length;
+  assert.equal(demosVerdict([{ name: "Checked delivery", contract: kept.contract, report }], 1, true).leftOut, `${missing} ${missing === 1 ? "check" : "checks"} not made: refusals newer than the archive need npm run verify`);
+  assert.ok(items.some((x) => x.verdict === "unchecked" && /^refused parts after ledger \d+ were NOT looked for/.test(x.text)));
 });

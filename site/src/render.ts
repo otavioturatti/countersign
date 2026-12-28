@@ -6,6 +6,7 @@
  */
 
 import proofsFile from "../../reference/guardian-proofs.json" with { type: "json" };
+import { refusedNote } from "../../packages/tools/src/checked-checks.js";
 import type { CheckLine } from "../../packages/tools/src/checks.js";
 import { namedKeyHex } from "../../packages/tools/src/collect.js";
 
@@ -592,7 +593,7 @@ export function checkRow(l: CheckLine, shown: CheckLine["verdict"] | "wait", aft
 function recheckBlock(e: Entry, r: Recheck): HTMLElement {
   const fails = r.lines.filter((l) => l.verdict === "fail");
   const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
-  const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
+  const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
   const head = waiting
     ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`]
     : r.fail
@@ -759,7 +760,12 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
 }
 
 /** The calls a run sent on purpose and the contract refused, and what a refusal does and does not do. */
-function refusals(contract: string, refused: NonNullable<Run["refused"]>): HTMLElement {
+function refusals(e: Entry, refused: NonNullable<Run["refused"]>): HTMLElement {
+  const { contract } = e;
+  // The checks list the refused calls that carried a part (packages/tools/src/checked-checks.ts), as the archive found them.
+  const s = e.archived?.snapshot;
+  const parts = s?.refused?.read?.parts.filter((p) => refused.some((r) => r.hash === p.tx)) ?? [];
+  const held = parts.filter((p) => refused.some((r) => r.hash === p.tx && r.error === "AlreadyDelivered")).length;
   // The wrong parts lead: they are what the links to this list promise.
   const wrong = (r: { error: string }) => r.error === "BadProof";
   const listed = [...refused.filter(wrong), ...refused.filter((r) => !wrong(r))];
@@ -767,7 +773,8 @@ function refusals(contract: string, refused: NonNullable<Run["refused"]>): HTMLE
     "section",
     { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
     h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
-    h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay in the failed transaction, and the authority can read a part sent to it that way. One guardian's part alone opens nothing."),
+    h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
+    h("p", null, parts.length ? `${parts.length} of the ${refused.length} carried a part, and the checks in this file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
     h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, undefined, `refused with ${r.error}`)))),
   );
 }
@@ -792,7 +799,7 @@ export function renderCase(e: Entry, archive: Archive | null, no: number | null 
         : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
       run ? h("p", { class: "case-summary" }, run.summary) : null,
     ),
-    run?.refused ? refusals(e.contract, run.refused) : null,
+    run?.refused ? refusals(e, run.refused) : null,
     guardianCopies(v, guardianLabels),
     provenance(e),
     h(

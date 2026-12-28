@@ -77,7 +77,9 @@ export async function rogueBundle(i: RogueInput): Promise<DeliveryItem[]> {
  * What guardian 2 tries on a checked warrant: in place of its part for a slot,
  * a real part of its share for the transfer outside the warrant, with a proof
  * that is right for that transfer. The proof has to hold for the warrant's own
- * blinded point, so the contract refuses it (BadProof) and keeps nothing.
+ * blinded point, so the contract refuses it (BadProof) and keeps nothing. The part
+ * stays in the failed transaction all the same: public, readable by the authority,
+ * and listed by npm run verify (refused.ts).
  */
 export function wrongPart(i: Omit<RogueInput, "mode" | "scope" | "transfers">, slot: number): CheckedPart {
   return makePart(i.index, i.share, pointToBytes(i.smuggle.transfer.rE), pointToBytes(i.authorityKey), i.instanceBytes, i.warrant, slot);

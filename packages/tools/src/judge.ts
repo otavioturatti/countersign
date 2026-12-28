@@ -120,7 +120,7 @@ export function judgeSteps(o: Pick<JudgeOptions, "live" | "full">, root = REPO_R
     {
       id: "checked-recorded",
       title: "Checked delivery, recorded",
-      proves: "sixteen parts the contract verified at delivery and the blinded points they were made on, recomputed here; the one false point is named",
+      proves: "sixteen parts the contract verified at delivery and the blinded points they were made on, recomputed here; the one false point and the refused parts are named",
       command: npmStep("verify", ["--snapshot", "reference/checked-snapshot.json"]),
       network: "none",
       timeoutMs: 5 * MIN,
@@ -251,8 +251,10 @@ function warningsLine(s: JudgeStep, text: string): string {
   // The recorded checked run opens one warrant over a false point on purpose, to show that it is seen.
   const falsePoint = s.id === "checked-recorded" ? /^VIOLATION of the authority: blinded point \d/ : null;
   const planted = falsePoint !== null && all.some((w) => falsePoint.test(w));
-  const rest = all.filter((w) => !own(w) && !falsePoint?.test(w)).map((w) => `; warning: ${w.split(": ")[0]!}`);
-  return `${all.some(own) ? `; the warnings are expected: guardian ${cheat} cheats on purpose in the demo, and the contract caught it (its violation, its suspension)` : ""}${planted ? "; the warning is expected: in the recorded run the authority publishes one false point on purpose; the guardians rejected that warrant and the contract recorded the fault" : ""}${rest.join("")}`;
+  // The same run sends wrong parts from guardians 2 and 3, as attacks: verify lists the failed transactions they are in.
+  const refused = s.id === "checked-recorded" ? all.filter((w) => w.startsWith("REFUSED PART: ")).length : 0;
+  const rest = all.filter((w) => !own(w) && !falsePoint?.test(w) && !(refused > 0 && w.startsWith("REFUSED PART: "))).map((w) => `; warning: ${w.split(": ")[0]!}`);
+  return `${all.some(own) ? `; the warnings are expected: guardian ${cheat} cheats on purpose in the demo, and the contract caught it (its violation, its suspension)` : ""}${planted ? "; the warning is expected: in the recorded run the authority publishes one false point on purpose; the guardians rejected that warrant and the contract recorded the fault" : ""}${refused > 0 ? `; ${refused} refused ${refused === 1 ? "part is" : "parts are"} expected too: the run posts them as attacks, and the contract kept none` : ""}${rest.join("")}`;
 }
 
 function testsLine(text: string): string | undefined {

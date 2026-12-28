@@ -114,7 +114,7 @@ async function main(): Promise<void> {
       const wrong = wrongPart({ index: ctx.index, share: share.share, authorityKey: pointFromBytes(auth.key), instanceBytes: inst, warrant: a.id, smuggle }, slot);
       const twin = await simulateTwin(identity.address, { ...call, args: args(right) });
       const f = await forceFailure(identity.keypair, { ...call, args: args(wrong) }, twin, errorCode("BadProof"));
-      say(`WRONG PART REFUSED by the contract (BadProof): in place of its part for transfer 1 it posted one of the transfer the warrant does not name; nothing was kept\n  ${explorerTx(f.hash)}`);
+      say(`WRONG PART REFUSED by the contract (BadProof): in place of its part for transfer 1 it posted one of the transfer the warrant does not name. The contract kept nothing and suspended nobody, but the part is public in the failed transaction, signed by this guardian's account, and the authority can decrypt it. Alone it opens nothing: opening a transfer takes the parts of two guardians. npm run verify lists it\n  ${explorerTx(f.hash)}`);
     }
     await deliverWarrant(ctx, a.id, (e) => say(render("en", e)));
     return;

@@ -49,7 +49,7 @@ import {
 } from "@warrant/core";
 import { commit } from "@warrant/confidential-token-sdk";
 
-import { evidencePart, partLines, partialOf, pointLines, type CheckedInput } from "./checked-checks.js";
+import { evidencePart, partLines, partialOf, pointLines, refusedLines, refusedOf, type RefusedPart, type CheckedInput } from "./checked-checks.js";
 import {
   deliveryItemOf,
   eventKey,
@@ -491,6 +491,7 @@ export function setupChecks(s: Snapshot, pinned?: readonly Pinned[], token?: Tok
   if (s.registryKey === null) out.push(fail(`registry ${short(s.registry)} has no key for auditor id ${s.auditorId}`));
   else if (s.registryKey === gk.key) out.push(ok(`registry get_key(${s.auditorId}) == K: every new transfer under auditor id ${s.auditorId} is encrypted to the quorum${from}`, keyTx));
   else out.push(fail(`registry get_key(${s.auditorId}) = ${short(s.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
+  for (const p of s.refused?.read?.parts ?? []) if (!s.warrants.some((w) => w.id === p.warrant)) out.push(warn(`REFUSED PART: guardian's account ${p.account} called deliver_item for ${p.warrant === null ? "no warrant (the call is malformed)" : `warrant ${p.warrant}, which does not exist`}; the contract kept nothing, and what it sent is public in the failed transaction`, p.tx));
   out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
   return out;
 }
@@ -605,6 +606,9 @@ function checkedInput(s: Snapshot, wj: WarrantJson): CheckedInput {
   };
 }
 
+/** The parts of warrant `wj` the contract refused, for the holder's answer. */
+export const refusedPartsOf = (s: Snapshot, wj: WarrantJson): RefusedPart[] => (s.refused?.read?.parts.length ? refusedOf(s, checkedInput(s, wj)) : []);
+
 /** `token`: the pins the snapshot's token is judged with (tokenVerdict); left out, a named token is a SKIP. */
 export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): CheckLine[] {
   const wj = s.warrants.find((x) => x.id === id);
@@ -648,6 +652,7 @@ export function warrantChecks(s: Snapshot, id: number, token?: TokenPins): Check
   }
   if (wj.checked) out.push(...partLines(checkedInput(s, wj)));
   else if (w.delivered.length !== wj.deliveries.length) out.push(fail(`delivered [${w.delivered.join(",")}] but ${wj.deliveries.length} delivery records readable`));
+  if (s.refused || wj.checked) out.push(...refusedLines(s, checkedInput(s, wj)));
 
   for (const e of wj.extensions) {
     const inLimit = e.newNoticeAt <= w.originalNoticeAt + s.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);

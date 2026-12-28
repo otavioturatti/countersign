@@ -207,6 +207,12 @@ test("the build embeds only what the page shows, and refuses a record that does 
 test("the attacks' introduction gives the record's count and says what the ledger does not keep", () => {
   const t = text(section("attacks"));
   assert.ok(t.includes(`${attacks.attacks.length} attacks`), t);
+  // Nine of them are against a checked warrant; eight are the calls of the recorded checked run, sent again elsewhere.
+  const checkedRun = JSON.parse(readFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-checked-dec27.json"), "utf8")) as { contract: string; attacks: { id: string; hash: string }[] };
+  const again = attacks.attacks.filter((a) => checkedRun.attacks.some((c) => c.id === a.id));
+  assert.deepEqual([checkedRun.attacks.length, again.length], [8, 8]);
+  assert.ok(checkedRun.contract !== attacks.contract && again.every((a) => !checkedRun.attacks.some((c) => c.hash === a.hash)));
+  assert.match(t, /Nine are against a checked warrant\. Eight of those repeat, on another instance, the calls refused in the recorded checked run; the ninth, a part sent after the warrant expired, is only here\./);
   assert.match(t, /real transactions/);
   assert.match(t, /about a week/);
   assert.match(t, /the ledger itself keeps only that the call failed/);

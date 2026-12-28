@@ -8,7 +8,7 @@
 import { MAX_ITEMS, toHex, verifyPart, wrongPoints } from "@warrant/core";
 
 import type { CheckLine } from "./checks.js";
-import { eventKey, scopeItemOf, unhex, type WarrantJson } from "./snapshot.js";
+import { eventKey, scopeItemOf, unhex, type RefusedPartJson, type Snapshot, type WarrantJson } from "./snapshot.js";
 
 export interface CheckedInput {
   wj: WarrantJson;
@@ -77,6 +77,70 @@ export function partLines(o: CheckedInput): CheckLine[] {
   }
   return out;
 }
+
+/** Horizon's last ledger may trail the RPC's by this many (10 minutes) before the reading counts as cut short. */
+const HORIZON_LAG = 120;
+
+/** A refused part against its warrant. `seat`: the guardian whose account sent it, in the warrant's generation of shares (null: a guardian of another one). */
+export interface RefusedPart {
+  part: RefusedPartJson;
+  seat: number | null;
+  /** The guardian the call names as its author, when it is another account. */
+  as?: string;
+  /** It is the part the contract asks for there: refused for another reason (no vote, too late, already given). */
+  right: boolean;
+  /** The contract holds that guardian's part for that slot: a right one refused on top of it leaves nothing new. */
+  held: boolean;
+}
+
+/** The refused parts of a warrant, each verified here as the contract does. */
+export function refusedOf(s: Snapshot, o: CheckedInput): RefusedPart[] {
+  const { id, checked, warrant: w } = o.wj;
+  const guardians = s.generations?.find((g) => g.generation === (w.generation ?? 1))?.guardians ?? s.guardians;
+  const seatOf = (address: string | null) => guardians.find((g) => g.address === address)?.index ?? null;
+  return (s.refused?.read?.parts ?? [])
+    .filter((p) => p.warrant === id)
+    .map((part) => {
+      const [seat, author] = [seatOf(part.account), seatOf(part.caller)];
+      const b = part.slot === null ? undefined : checked?.points[part.slot];
+      const Ki = author === null ? null : o.keyOf(author);
+      const right = b !== undefined && Ki !== null && author !== null && o.authorityKey !== null && verifyPart({ u: unhex(part.u), v: unhex(part.v), proof: unhex(part.proof) }, author, Ki, unhex(b), o.authorityKey, o.instance, id, part.slot!);
+      const held = checked?.parts.some((d) => d.guardian === author && d.parts.some((x) => x.slot === part.slot)) ?? false;
+      return { part, seat, right, held, ...(part.caller !== null && part.caller !== part.account ? { as: author === null ? part.caller : `guardian ${author}` } : {}) };
+    });
+}
+
+/**
+ * What the contract refused and its state does not show: one line for each part, then how far this looked. A part
+ * is a warning when the authority got something from it that the contract does not hold.
+ */
+export function refusedLines(s: Snapshot, o: CheckedInput): CheckLine[] {
+  const { id } = o.wj;
+  const found = refusedOf(s, o);
+  const lines = found.map((r): CheckLine => {
+    const { part: p } = r;
+    const who = r.seat === null ? `account ${p.account}, a guardian of another generation of shares` : `guardian ${r.seat}`;
+    const where = `${who}, warrant ${id}, ${p.slot === null ? "no slot (the call is malformed)" : `slot ${p.slot}`}${r.as ? `, in ${r.as}'s name` : ""}`;
+    if (r.right && r.held) return line("info", `refused again: ${where}: a right part for a slot the contract has one for already; it leaves nothing new`, p.tx);
+    const left = `the failed transaction signed by the guardian's account${p.signed ? "" : " (not with the account's own key)"}`;
+    if (r.right) return line("warn", `REFUSED PART: ${where}: it is the right one, sent when the contract would not take it (no vote, or too late); the contract kept nothing, but the part is public in ${left}, and the authority can decrypt it: with another guardian's part for slot ${p.slot}, it opens the transfer there if the scope names one`, p.tx);
+    return line("warn", `REFUSED PART: ${where}: it does not verify against the warrant's blinded point there, so the contract kept nothing and suspended nobody; its bytes stay public in ${left}, and the authority can decrypt them. What it is a part of cannot be told from here; one guardian's part opens nothing by itself, the parts of two guardians for the same transfer open it`, p.tx);
+  });
+  if (!o.wj.checked) return lines;
+  const { refused } = s;
+  if (!refused) return [...lines, line("info", "this reading did not look for refused parts (the failed transactions of the guardians' accounts)")];
+  if (!refused.read) return [...lines, line("unchecked", `refused parts were NOT looked for: the failed transactions of the guardians' accounts could not be read (${refused.why ?? "no reason recorded"})`)];
+  const r = refused.read;
+  const n = found.length;
+  lines.push(line("info", `failed transactions of the guardians' accounts, ledgers ${r.fromLedger} to ${r.toLedger}, as the testnet's Horizon lists them: ${n === 0 ? "no part" : `${n} ${n === 1 ? "part" : "parts"}`} refused for this warrant. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show`));
+  if (r.oldestLedger > (s.deployedLedger ?? 0) && s.deployedLedger !== undefined) lines.push(line("unchecked", `refused parts before ledger ${r.oldestLedger} were NOT looked for: Horizon no longer has them, and the instance is of ledger ${s.deployedLedger}`));
+  if (s.ledger - r.toLedger > HORIZON_LAG) lines.push(line("unchecked", `refused parts after ledger ${r.toLedger} were NOT looked for: the list read of the guardians' failed transactions ends there, ${s.ledger - r.toLedger} ledgers before this reading; npm run verify reads it from Horizon again`));
+  return lines;
+}
+
+/** Whether a line warns of a refused part, and the words a count's explanation of its warnings then adds: no state of the contract records one. */
+export const isRefusedPart = (l: Pick<CheckLine, "verdict" | "text">): boolean => l.verdict === "warn" && l.text.startsWith("REFUSED PART");
+export const refusedNote = (lines: readonly CheckLine[]): string => (lines.some(isRefusedPart) ? ", a part it refused" : "");
 
 export interface PointLines {
   lines: CheckLine[];

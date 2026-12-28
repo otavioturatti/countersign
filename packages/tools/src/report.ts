@@ -10,6 +10,7 @@ import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
 
 import type { TokenPins } from "@warrant/chain";
 
+import { refusedNote } from "./checked-checks.js";
 import { setupChecks, warrantChecks, isoTime, type CheckLine, type Pinned } from "./checks.js";
 import { authorityFaults } from "./checked-checks.js";
 import { authorityFaultText } from "./holder.js";
@@ -64,7 +65,7 @@ function verdictBlock(lines: CheckLine[]): string {
   const tone = n.fail > 0 ? "fail" : n.warn > 0 || n.unchecked > 0 ? "warn" : "ok";
   const head = n.fail > 0 ? "Inconsistent records found" : n.unchecked > 0 ? "Not fully checked" : n.warn > 0 ? "Records consistent; misbehaviour on record" : "Records consistent";
   const skipped = n.unchecked > 0 ? ` ${n.unchecked} NOT checked (data that could not be read; the lines marked SKIP say what): this is not a success.` : "";
-  return `<div class="verdict ${tone}"><div class="verdict-head">${esc(head)}</div><div class="verdict-body"><strong>${facts} facts checked</strong> from public chain data: ${n.ok} ok, ${n.warn} ${n.warn === 1 ? "warning" : "warnings"} (misbehaviour or lateness, correctly recorded by the contract, or a superseded build), ${n.fail} failed.${esc(skipped)}</div></div>`;
+  return `<div class="verdict ${tone}"><div class="verdict-head">${esc(head)}</div><div class="verdict-body"><strong>${facts} facts checked</strong> from public chain data: ${n.ok} ok, ${n.warn} ${n.warn === 1 ? "warning" : "warnings"} (misbehaviour or lateness, correctly recorded by the contract${refusedNote(lines)}, or a superseded build), ${n.fail} failed.${esc(skipped)}</div></div>`;
 }
 
 function checkList(lines: CheckLine[]): string {

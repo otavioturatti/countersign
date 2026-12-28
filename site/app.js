@@ -3360,6 +3360,124 @@
   var revealedScopeJson = (s2) => ({ items: s2.items.map(scopeItemJson), salt: hex(s2.salt), revealedAt: s2.revealedAt });
   var violationJson = (v) => ({ guardian: v.guardian, kind: v.kind, event: eventRefJson(v.event), slot: v.slot, recordedAt: v.recordedAt });
 
+  // packages/tools/src/checked-checks.ts
+  var line = (verdict, text, tx2) => ({ verdict, text, ...tx2 ? { tx: tx2 } : {} });
+  var partialOf = (wj) => wj.warrant.approvals.filter((g) => !wj.warrant.delivered.includes(g) && wj.checked?.parts.some((d2) => d2.guardian === g && d2.parts.length > 0));
+  function partLines(o) {
+    const { warrant: w, id, checked } = o.wj;
+    if (!checked) return [];
+    const out = [];
+    out.push(
+      checked.points.length === MAX_ITEMS ? line("ok", `checked warrant: its ${MAX_ITEMS} blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names`, o.tx("points_sealed")) : line("fail", `checked warrant with ${checked.points.length} blinded points instead of ${MAX_ITEMS}`)
+    );
+    for (const d2 of checked.parts) {
+      const g = d2.guardian;
+      const Ki = o.keyOf(g);
+      const slots = new Set(d2.parts.map((p) => p.slot));
+      const bad = d2.parts.filter((p) => {
+        const b = checked.points[p.slot];
+        return !b || !Ki || !o.authorityKey || !verifyPart({ u: unhex(p.u), v: unhex(p.v), proof: unhex(p.proof) }, g, Ki, unhex(b), o.authorityKey, o.instance, id, p.slot);
+      });
+      const whole = slots.size === MAX_ITEMS && d2.parts.length === MAX_ITEMS;
+      const tx2 = o.tx("delivery_completed", (x) => Number(x.guardian) === g);
+      if (!w.approvals.includes(g)) out.push(line("fail", `guardian ${g} posted parts without approving`));
+      else if (bad.length > 0) out.push(line("fail", `guardian ${g}: the contract holds part(s) that do NOT verify here: slot ${bad.map((p) => p.slot).join(", ")}`));
+      else if (whole !== w.delivered.includes(g) || whole !== (d2.completedAt !== null)) out.push(line("fail", `guardian ${g}: ${slots.size} of ${MAX_ITEMS} parts on chain, but the contract lists it as ${w.delivered.includes(g) ? "delivered" : "not delivered"}`));
+      else if (d2.completedAt !== null && d2.completedAt > w.expiresAt) out.push(line("fail", `guardian ${g} delivered after expiry`));
+      else if (whole) out.push(line("ok", `guardian ${g} delivered (it approved; before expiry): the contract accepted its ${MAX_ITEMS} parts when they were posted, and each verifies again here against K_${g}, the blinded point and the authority's key`, tx2));
+      else out.push(line("info", `guardian ${g} posted ${slots.size} of ${MAX_ITEMS} parts; each verifies here`));
+    }
+    const missing = w.delivered.filter((g) => !checked.parts.some((d2) => d2.guardian === g));
+    if (missing.length > 0) out.push(line("fail", `guardian(s) ${missing.join(", ")} delivered, but their parts could not be read: they were NOT checked`));
+    const partial = partialOf(o.wj);
+    const listed = o.wj.status.partial;
+    if (listed && [...listed].sort().join() !== [...partial].sort().join()) out.push(line("fail", `the contract lists [${listed.join(",")}] as partly delivered, but guardians [${partial.join(",")}] posted some of their parts`));
+    const met = w.delivered.length >= 2 ? [] : checked.points.map((_, slot) => slot).filter((slot) => checked.parts.filter((d2) => d2.parts.some((p) => p.slot === slot)).length >= 2);
+    if (met.length > 0) {
+      const { scope } = o.wj;
+      const said = (slots, what) => `slot(s) ${slots.join(", ")}: the parts of two guardians are on chain, ${what}`;
+      const listed2 = `while the contract lists ${w.delivered.length} guardian(s) as delivered`;
+      if (!scope) out.push(line("warn", said(met, `so the authority can already open the transfer there if the sealed scope names one, ${listed2}. The scope is owed at the notice date as after two whole deliveries`)));
+      else {
+        const wrong = wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex));
+        const named2 = met.filter((slot) => slot < scope.items.length && !wrong.includes(slot));
+        const empty = met.filter((slot) => slot >= scope.items.length && !wrong.includes(slot));
+        const fault = met.filter((slot) => wrong.includes(slot));
+        if (named2.length > 0) out.push(line("info", said(named2, `so the authority can open the transfer the scope names there, ${listed2}; the scope was revealed all the same`)));
+        if (empty.length > 0) out.push(line("info", said(empty, "but the scope names no transfer there: they open nothing")));
+        if (fault.length > 0) out.push(line("info", said(fault, "and the blinded point there is not the one the scope gives: they open whatever that point stands for")));
+      }
+    }
+    return out;
+  }
+  var HORIZON_LAG = 120;
+  function refusedOf(s2, o) {
+    const { id, checked, warrant: w } = o.wj;
+    const guardians2 = s2.generations?.find((g) => g.generation === (w.generation ?? 1))?.guardians ?? s2.guardians;
+    const seatOf = (address) => guardians2.find((g) => g.address === address)?.index ?? null;
+    return (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id).map((part) => {
+      const [seat, author] = [seatOf(part.account), seatOf(part.caller)];
+      const b = part.slot === null ? void 0 : checked?.points[part.slot];
+      const Ki = author === null ? null : o.keyOf(author);
+      const right = b !== void 0 && Ki !== null && author !== null && o.authorityKey !== null && verifyPart({ u: unhex(part.u), v: unhex(part.v), proof: unhex(part.proof) }, author, Ki, unhex(b), o.authorityKey, o.instance, id, part.slot);
+      const held = checked?.parts.some((d2) => d2.guardian === author && d2.parts.some((x) => x.slot === part.slot)) ?? false;
+      return { part, seat, right, held, ...part.caller !== null && part.caller !== part.account ? { as: author === null ? part.caller : `guardian ${author}` } : {} };
+    });
+  }
+  function refusedLines(s2, o) {
+    const { id } = o.wj;
+    const found = refusedOf(s2, o);
+    const lines = found.map((r2) => {
+      const { part: p } = r2;
+      const who = r2.seat === null ? `account ${p.account}, a guardian of another generation of shares` : `guardian ${r2.seat}`;
+      const where = `${who}, warrant ${id}, ${p.slot === null ? "no slot (the call is malformed)" : `slot ${p.slot}`}${r2.as ? `, in ${r2.as}'s name` : ""}`;
+      if (r2.right && r2.held) return line("info", `refused again: ${where}: a right part for a slot the contract has one for already; it leaves nothing new`, p.tx);
+      const left = `the failed transaction signed by the guardian's account${p.signed ? "" : " (not with the account's own key)"}`;
+      if (r2.right) return line("warn", `REFUSED PART: ${where}: it is the right one, sent when the contract would not take it (no vote, or too late); the contract kept nothing, but the part is public in ${left}, and the authority can decrypt it: with another guardian's part for slot ${p.slot}, it opens the transfer there if the scope names one`, p.tx);
+      return line("warn", `REFUSED PART: ${where}: it does not verify against the warrant's blinded point there, so the contract kept nothing and suspended nobody; its bytes stay public in ${left}, and the authority can decrypt them. What it is a part of cannot be told from here; one guardian's part opens nothing by itself, the parts of two guardians for the same transfer open it`, p.tx);
+    });
+    if (!o.wj.checked) return lines;
+    const { refused } = s2;
+    if (!refused) return [...lines, line("info", "this reading did not look for refused parts (the failed transactions of the guardians' accounts)")];
+    if (!refused.read) return [...lines, line("unchecked", `refused parts were NOT looked for: the failed transactions of the guardians' accounts could not be read (${refused.why ?? "no reason recorded"})`)];
+    const r = refused.read;
+    const n2 = found.length;
+    lines.push(line("info", `failed transactions of the guardians' accounts, ledgers ${r.fromLedger} to ${r.toLedger}, as the testnet's Horizon lists them: ${n2 === 0 ? "no part" : `${n2} ${n2 === 1 ? "part" : "parts"}`} refused for this warrant. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show`));
+    if (r.oldestLedger > (s2.deployedLedger ?? 0) && s2.deployedLedger !== void 0) lines.push(line("unchecked", `refused parts before ledger ${r.oldestLedger} were NOT looked for: Horizon no longer has them, and the instance is of ledger ${s2.deployedLedger}`));
+    if (s2.ledger - r.toLedger > HORIZON_LAG) lines.push(line("unchecked", `refused parts after ledger ${r.toLedger} were NOT looked for: the list read of the guardians' failed transactions ends there, ${s2.ledger - r.toLedger} ledgers before this reading; npm run verify reads it from Horizon again`));
+    return lines;
+  }
+  var isRefusedPart = (l) => l.verdict === "warn" && l.text.startsWith("REFUSED PART");
+  var refusedNote = (lines) => lines.some(isRefusedPart) ? ", a part it refused" : "";
+  function authorityFaults(wj) {
+    const { scope, checked } = wj;
+    if (!checked) return [];
+    const recorded = checked.faults.map((f) => ({ slot: f.slot, guardians: [...f.guardians], recordedAt: f.recordedAt }));
+    const wrong = scope ? wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex)) : [];
+    return [...recorded, ...wrong.filter((slot) => !recorded.some((f) => f.slot === slot)).map((slot) => ({ slot, guardians: [], recordedAt: null }))].sort((a, b) => a.slot - b.slot);
+  }
+  function pointLines(o) {
+    const { id, scope, checked } = o.wj;
+    if (!scope || !checked) return { lines: [], violations: [] };
+    const n2 = scope.items.length;
+    const wrong = wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex));
+    const lines = [];
+    const violations = [];
+    if (wrong.length === 0) lines.push(line("ok", `the ${MAX_ITEMS} blinded points, recomputed here from the revealed salt and scope, are the published ones: ${n2} for the transfers named, ${MAX_ITEMS - n2} that stand for none`));
+    for (const slot of wrong) {
+      const fault = checked.faults.find((f) => f.slot === slot);
+      const what = `VIOLATION of the authority: blinded point ${slot} is not the one the revealed scope and salt give${slot < n2 ? "" : " (a slot past the transfers it names)"}`;
+      lines.push(line("warn", fault ? `${what}, recorded by the contract${fault.guardians.length ? `; guardian(s) ${fault.guardians.join(", ")} had given a part for it` : "; no guardian gave a part for it"}` : `${what}; anyone can have the contract record it (challenge_point ${id} ${slot})`, o.tx("point_checked", (x) => Number(x.slot) === slot)));
+      if (!fault) continue;
+      const item = scope.items[slot];
+      const event = item ? eventKey(item.event) : eventKey({ txHash: toHex(new Uint8Array(32)), eventIndex: slot });
+      for (const guardian of fault.guardians) violations.push({ guardian, kind: item ? "WrongPoint" : "OutOfScope", event, slot });
+    }
+    const untrue = checked.faults.filter((f) => !wrong.includes(f.slot));
+    if (untrue.length > 0) lines.push(line("fail", `the contract records blinded point(s) ${untrue.map((f) => f.slot).join(", ")} as wrong, but they are right here`));
+    return { lines, violations };
+  }
+
   // packages/chain/src/network.ts
   var TESTNET = {
     name: "testnet",
@@ -4093,85 +4211,6 @@
   var rpcServer = unavailable2("rpcServer");
   var simulateRead = unavailable2("simulateRead");
 
-  // packages/tools/src/checked-checks.ts
-  var line = (verdict, text, tx2) => ({ verdict, text, ...tx2 ? { tx: tx2 } : {} });
-  var partialOf = (wj) => wj.warrant.approvals.filter((g) => !wj.warrant.delivered.includes(g) && wj.checked?.parts.some((d2) => d2.guardian === g && d2.parts.length > 0));
-  function partLines(o) {
-    const { warrant: w, id, checked } = o.wj;
-    if (!checked) return [];
-    const out = [];
-    out.push(
-      checked.points.length === MAX_ITEMS ? line("ok", `checked warrant: its ${MAX_ITEMS} blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names`, o.tx("points_sealed")) : line("fail", `checked warrant with ${checked.points.length} blinded points instead of ${MAX_ITEMS}`)
-    );
-    for (const d2 of checked.parts) {
-      const g = d2.guardian;
-      const Ki = o.keyOf(g);
-      const slots = new Set(d2.parts.map((p) => p.slot));
-      const bad = d2.parts.filter((p) => {
-        const b = checked.points[p.slot];
-        return !b || !Ki || !o.authorityKey || !verifyPart({ u: unhex(p.u), v: unhex(p.v), proof: unhex(p.proof) }, g, Ki, unhex(b), o.authorityKey, o.instance, id, p.slot);
-      });
-      const whole = slots.size === MAX_ITEMS && d2.parts.length === MAX_ITEMS;
-      const tx2 = o.tx("delivery_completed", (x) => Number(x.guardian) === g);
-      if (!w.approvals.includes(g)) out.push(line("fail", `guardian ${g} posted parts without approving`));
-      else if (bad.length > 0) out.push(line("fail", `guardian ${g}: the contract holds part(s) that do NOT verify here: slot ${bad.map((p) => p.slot).join(", ")}`));
-      else if (whole !== w.delivered.includes(g) || whole !== (d2.completedAt !== null)) out.push(line("fail", `guardian ${g}: ${slots.size} of ${MAX_ITEMS} parts on chain, but the contract lists it as ${w.delivered.includes(g) ? "delivered" : "not delivered"}`));
-      else if (d2.completedAt !== null && d2.completedAt > w.expiresAt) out.push(line("fail", `guardian ${g} delivered after expiry`));
-      else if (whole) out.push(line("ok", `guardian ${g} delivered (it approved; before expiry): the contract accepted its ${MAX_ITEMS} parts when they were posted, and each verifies again here against K_${g}, the blinded point and the authority's key`, tx2));
-      else out.push(line("info", `guardian ${g} posted ${slots.size} of ${MAX_ITEMS} parts; each verifies here`));
-    }
-    const missing = w.delivered.filter((g) => !checked.parts.some((d2) => d2.guardian === g));
-    if (missing.length > 0) out.push(line("fail", `guardian(s) ${missing.join(", ")} delivered, but their parts could not be read: they were NOT checked`));
-    const partial = partialOf(o.wj);
-    const listed = o.wj.status.partial;
-    if (listed && [...listed].sort().join() !== [...partial].sort().join()) out.push(line("fail", `the contract lists [${listed.join(",")}] as partly delivered, but guardians [${partial.join(",")}] posted some of their parts`));
-    const met = w.delivered.length >= 2 ? [] : checked.points.map((_, slot) => slot).filter((slot) => checked.parts.filter((d2) => d2.parts.some((p) => p.slot === slot)).length >= 2);
-    if (met.length > 0) {
-      const { scope } = o.wj;
-      const said = (slots, what) => `slot(s) ${slots.join(", ")}: the parts of two guardians are on chain, ${what}`;
-      const listed2 = `while the contract lists ${w.delivered.length} guardian(s) as delivered`;
-      if (!scope) out.push(line("warn", said(met, `so the authority can already open the transfer there if the sealed scope names one, ${listed2}. The scope is owed at the notice date as after two whole deliveries`)));
-      else {
-        const wrong = wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex));
-        const named2 = met.filter((slot) => slot < scope.items.length && !wrong.includes(slot));
-        const empty = met.filter((slot) => slot >= scope.items.length && !wrong.includes(slot));
-        const fault = met.filter((slot) => wrong.includes(slot));
-        if (named2.length > 0) out.push(line("info", said(named2, `so the authority can open the transfer the scope names there, ${listed2}; the scope was revealed all the same`)));
-        if (empty.length > 0) out.push(line("info", said(empty, "but the scope names no transfer there: they open nothing")));
-        if (fault.length > 0) out.push(line("info", said(fault, "and the blinded point there is not the one the scope gives: they open whatever that point stands for")));
-      }
-    }
-    return out;
-  }
-  function authorityFaults(wj) {
-    const { scope, checked } = wj;
-    if (!checked) return [];
-    const recorded = checked.faults.map((f) => ({ slot: f.slot, guardians: [...f.guardians], recordedAt: f.recordedAt }));
-    const wrong = scope ? wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex)) : [];
-    return [...recorded, ...wrong.filter((slot) => !recorded.some((f) => f.slot === slot)).map((slot) => ({ slot, guardians: [], recordedAt: null }))].sort((a, b) => a.slot - b.slot);
-  }
-  function pointLines(o) {
-    const { id, scope, checked } = o.wj;
-    if (!scope || !checked) return { lines: [], violations: [] };
-    const n2 = scope.items.length;
-    const wrong = wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex));
-    const lines = [];
-    const violations = [];
-    if (wrong.length === 0) lines.push(line("ok", `the ${MAX_ITEMS} blinded points, recomputed here from the revealed salt and scope, are the published ones: ${n2} for the transfers named, ${MAX_ITEMS - n2} that stand for none`));
-    for (const slot of wrong) {
-      const fault = checked.faults.find((f) => f.slot === slot);
-      const what = `VIOLATION of the authority: blinded point ${slot} is not the one the revealed scope and salt give${slot < n2 ? "" : " (a slot past the transfers it names)"}`;
-      lines.push(line("warn", fault ? `${what}, recorded by the contract${fault.guardians.length ? `; guardian(s) ${fault.guardians.join(", ")} had given a part for it` : "; no guardian gave a part for it"}` : `${what}; anyone can have the contract record it (challenge_point ${id} ${slot})`, o.tx("point_checked", (x) => Number(x.slot) === slot)));
-      if (!fault) continue;
-      const item = scope.items[slot];
-      const event = item ? eventKey(item.event) : eventKey({ txHash: toHex(new Uint8Array(32)), eventIndex: slot });
-      for (const guardian of fault.guardians) violations.push({ guardian, kind: item ? "WrongPoint" : "OutOfScope", event, slot });
-    }
-    const untrue = checked.faults.filter((f) => !wrong.includes(f.slot));
-    if (untrue.length > 0) lines.push(line("fail", `the contract records blinded point(s) ${untrue.map((f) => f.slot).join(", ")} as wrong, but they are right here`));
-    return { lines, violations };
-  }
-
   // packages/tools/src/checks.ts
   var ok = (text, tx2) => ({ verdict: "ok", text, ...tx2 ? { tx: tx2 } : {} });
   var fail = (text, tx2) => ({ verdict: "fail", text, ...tx2 ? { tx: tx2 } : {} });
@@ -4476,6 +4515,7 @@
     if (s2.registryKey === null) out.push(fail(`registry ${short(s2.registry)} has no key for auditor id ${s2.auditorId}`));
     else if (s2.registryKey === gk.key) out.push(ok(`registry get_key(${s2.auditorId}) == K: every new transfer under auditor id ${s2.auditorId} is encrypted to the quorum${from}`, keyTx));
     else out.push(fail(`registry get_key(${s2.auditorId}) = ${short(s2.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
+    for (const p of s2.refused?.read?.parts ?? []) if (!s2.warrants.some((w) => w.id === p.warrant)) out.push(warn(`REFUSED PART: guardian's account ${p.account} called deliver_item for ${p.warrant === null ? "no warrant (the call is malformed)" : `warrant ${p.warrant}, which does not exist`}; the contract kept nothing, and what it sent is public in the failed transaction`, p.tx));
     out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
     return out;
   }
@@ -4539,6 +4579,7 @@
       tx: (name, match) => eventTx(s2, name, id, match)
     };
   }
+  var refusedPartsOf = (s2, wj) => s2.refused?.read?.parts.length ? refusedOf(s2, checkedInput(s2, wj)) : [];
   function warrantChecks(s2, id, token) {
     const wj = s2.warrants.find((x) => x.id === id);
     if (!wj) return [fail(`warrant ${id} does not exist in ${short(s2.contract)} (there are ${s2.warrants.length})`)];
@@ -4572,6 +4613,7 @@
     }
     if (wj.checked) out.push(...partLines(checkedInput(s2, wj)));
     else if (w.delivered.length !== wj.deliveries.length) out.push(fail(`delivered [${w.delivered.join(",")}] but ${wj.deliveries.length} delivery records readable`));
+    if (s2.refused || wj.checked) out.push(...refusedLines(s2, checkedInput(s2, wj)));
     for (const e of wj.extensions) {
       const inLimit = e.newNoticeAt <= w.originalNoticeAt + s2.profile.maxExtension && (w.sunsetAt === null || e.newNoticeAt <= w.sunsetAt);
       out.push(inLimit ? ok(`notice extended from ${isoTime(e.previousNoticeAt)} to ${isoTime(e.newNoticeAt)} under order ${short(e.orderHash)}, approved by [${e.approvers.join(",")}], within the profile`) : fail(`extension to ${isoTime(e.newNoticeAt)} is beyond the profile's limit`));
@@ -5081,6 +5123,15 @@
         requests.push({ statement: text, read: null, why: `the network did not answer for the account's transfers (${err instanceof Error ? err.message : String(err)})` });
       }
     }
+    let refused;
+    if (checkedBuild && reader.refusedParts) {
+      const accounts = [.../* @__PURE__ */ new Set([...(reshareFields.generations ?? []).flatMap((g) => g.guardians.map((x) => x.address)), ...guardians2.map((g) => g.address)])];
+      try {
+        refused = { read: await reader.refusedParts(accounts, info2.deployedLedger) };
+      } catch (err) {
+        refused = { read: null, why: err instanceof Error ? err.message : String(err) };
+      }
+    }
     const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t]));
     const hashes = /* @__PURE__ */ new Set([...events.map((e) => e.txHash), ...known.keys(), ...info2.deployTx ? [info2.deployTx] : []]);
     let txs = [];
@@ -5128,6 +5179,7 @@
       events,
       txs,
       ...requests.length ? { requests } : {},
+      ...refused ? { refused } : {},
       ...info2.labels && Object.keys(info2.labels).length > 0 ? { labels: { ...info2.labels } } : {},
       gaps
     };
@@ -5488,11 +5540,12 @@
     }
   };
   var FetchReader = class {
-    constructor(rpc, info2, scanned = null, transfers = null) {
+    constructor(rpc, info2, scanned = null, transfers = null, refusedParts) {
       this.rpc = rpc;
       this.info = info2;
       this.scanned = scanned;
       this.transfers = transfers;
+      if (refusedParts) this.refusedParts = refusedParts;
       this.sim = new SimChain(rpc, info2.contract);
       this.chain = this.sim;
     }
@@ -5502,6 +5555,7 @@
     transfers;
     /** Only the reads of CollectReads exist: collect() calls no other. */
     chain;
+    refusedParts;
     sim;
     ledger() {
       return latestLedger(this.rpc);
@@ -5744,7 +5798,7 @@
         ...o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {},
         ...o.publishedDocuments ? { publishedDocuments: o.publishedDocuments } : {}
       };
-      const reader = new FetchReader(rpc, info2, { events }, o.transfers ?? null);
+      const reader = new FetchReader(rpc, info2, { events }, o.transfers ?? null, o.refusedParts);
       const snapshot = await collect(reader, info2, { readTxs: false });
       snapshot.gaps.push(...gaps);
       let boundTo;
@@ -6715,8 +6769,14 @@
   }
   function textLines(s2) {
     const bare = withoutTexts(s2);
-    const lean = (x, id) => warrantChecks({ ...x, warrants: x.warrants.map((w) => ({ ...w, deliveries: [], published: [] })) }, id).map((l) => l.text);
-    return new Map(s2.warrants.map((w) => [`Warrant ${w.id}`, new Set(lean(s2, w.id).filter((t) => !lean(bare, w.id).includes(t)))]));
+    const lean = ({ refused: _r, ...x }) => ({ ...x, warrants: x.warrants.map(({ checked: _c, ...w }) => ({ ...w, deliveries: [], published: [] })) });
+    const [full, without] = [lean(s2), lean(bare)];
+    return new Map(
+      s2.warrants.map((w) => {
+        const same = new Set(warrantChecks(without, w.id).map((l) => l.text));
+        return [`Warrant ${w.id}`, new Set(warrantChecks(full, w.id).map((l) => l.text).filter((t) => !same.has(t)))];
+      })
+    );
   }
   var withoutTexts = (s2) => ({
     ...s2,
@@ -6779,7 +6839,7 @@
     if (!s2 || !l) return null;
     const t0 = Date.now();
     const whole = { ...s2, transfers: l.transfers, gaps: l.gaps };
-    const archived = used.size > 0 || s2.events.length > l.events.length;
+    const archived = used.size > 0 || s2.events.length > l.events.length || s2.refused !== void 0 && l.refused === void 0;
     return { live: true, contract: l.contract, ledger: l.ledger, at: l.takenAt, groups: withAccess(marked(whole, pins, archived ? withoutTransfers(l, used) : null, null), access, "live"), answers: 0, ms: Date.now() - t0 };
   }
   function recheckOf(r) {
@@ -6824,8 +6884,9 @@
     const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
     const older = warned.filter(replacedBuild).length;
     const risk = warned.filter(keyAtRisk).length;
-    const other = warned.length - recorded - older - risk;
-    const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+    const refused = warned.filter(isRefusedPart).length;
+    const other = warned.length - recorded - older - risk - refused;
+    const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", refused ? "a part the contract refused" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
     return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
   }
   function demosVerdict(results, total, done) {
@@ -6864,8 +6925,9 @@
     if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced by ${/superseded \(by ([^)]+)\)/.exec(builds[0].text)[1]}; what each lacks is in its case file.`);
     const risk = warned.filter(keyAtRisk).length;
     if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
-    const old = skippedItems.every((x) => /older than the RPC window/.test(x.text));
-    const reason = !old ? "the reason is inside" : skipped === 1 ? "its transfer is older than the testnet RPC keeps" : "their transfers are older than the testnet RPC keeps";
+    const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
+    const refusals2 = skippedItems.filter((x) => /^refused parts after ledger/.test(x.text)).length;
+    const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the testnet RPC keeps" : `${old} transfers are older than the testnet RPC keeps`, refusals2 ? "refusals newer than the archive need npm run verify" : "", skipped > old + refusals2 ? "another reason is inside" : ""].filter(Boolean).join("; ");
     const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
     const bad = live.failed.length + archive.failed.length > 0;
     return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
@@ -7006,6 +7068,7 @@
         lateFlaggedAt: w.warrant.lateFlaggedAt,
         late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
         violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
+        refusedParts: s2.refused?.read ? refusedPartsOf(s2, w).filter((r) => !(r.right && r.held)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right })) : null,
         authorityFaults: authorityFaults(w)
       });
     }
@@ -7037,6 +7100,10 @@
   function authorityFaultText(f) {
     const given = f.guardians.length === 0 ? "no guardian gave a part for it" : `${plural(f.guardians.length, "guardian", "guardians")} ${and(f.guardians)} had given a part for it`;
     return `by the authority: blinded point ${f.slot} stands for something its revealed scope does not name; ${f.recordedAt === null ? "the contract has not been asked to record it yet (challenge_point)" : `recorded by the contract on ${utc(f.recordedAt)}, ${given}`}`;
+  }
+  function refusedPartText(r) {
+    const who = r.guardian === null ? "a former or later guardian" : `guardian ${r.guardian}`;
+    return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no violation was recorded, and the authority can read it in the failed transaction`;
   }
 
   // site/src/model.ts
@@ -8153,7 +8220,7 @@
   function recheckBlock(e, r) {
     const fails = r.lines.filter((l) => l.verdict === "fail");
     const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
-    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
+    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
     const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(r.unchecked ? "Not fully checked" : "Rechecked here", r.unchecked ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
     return h(
       "details",
@@ -8306,14 +8373,19 @@
       h("details", { class: "custody-box", open: w.violations.length + w.authorityFaults.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked2(e)))
     );
   }
-  function refusals(contract, refused) {
+  function refusals(e, refused) {
+    const { contract } = e;
+    const s2 = e.archived?.snapshot;
+    const parts = s2?.refused?.read?.parts.filter((p) => refused.some((r) => r.hash === p.tx)) ?? [];
+    const held = parts.filter((p) => refused.some((r) => r.hash === p.tx && r.error === "AlreadyDelivered")).length;
     const wrong = (r) => r.error === "BadProof";
     const listed = [...refused.filter(wrong), ...refused.filter((r) => !wrong(r))];
     return h(
       "section",
       { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
       h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
-      h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay in the failed transaction, and the authority can read a part sent to it that way. One guardian's part alone opens nothing."),
+      h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
+      h("p", null, parts.length ? `${parts.length} of the ${refused.length} carried a part, and the checks in this file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
       h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, void 0, `refused with ${r.error}`))))
     );
   }
@@ -8335,7 +8407,7 @@
         e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
         run ? h("p", { class: "case-summary" }, run.summary) : null
       ),
-      run?.refused ? refusals(e.contract, run.refused) : null,
+      run?.refused ? refusals(e, run.refused) : null,
       guardianCopies(v, guardianLabels),
       provenance(e),
       h(
@@ -8551,7 +8623,8 @@
         row("Violations", w.violations.length + w.authorityFaults.length === 0 ? "none recorded" : [
           ...w.authorityFaults.map((f) => h("span", { class: "o-bad holder-violation" }, authorityFaultText(f).replace(/^b/, "B"))),
           ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc2(v.recordedAt)}`))
-        ])
+        ]),
+        w.refusedParts?.length ? row("Not kept", w.refusedParts.map((r) => h("span", { class: "o-warn holder-violation" }, `${refusedPartText(r).replace(/^[ag]/, (c) => c.toUpperCase())} `, tx(r.tx, void 0, "the failed transaction with the refused part")))) : null
       )
     );
   }
@@ -8662,6 +8735,7 @@
         record = { ...record, snapshot: { ...record.snapshot, transfers, gaps } };
       }
     }
+    if (record.snapshot && prev.snapshot?.refused?.read && !record.snapshot.refused?.read) record = { ...record, snapshot: { ...record.snapshot, refused: prev.snapshot.refused } };
     return { record, conflicts };
   }
 

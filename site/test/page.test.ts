@@ -115,7 +115,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.match(text, /hash committed at opening; the transfers stay sealed until the notice date/);
   assert.doesNotMatch(text, /the key ceremony is under way/);
   delete counts[refKey];
-  assert.deepEqual(counts, { CCYSFRUH: [31, 1, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
+  assert.deepEqual(counts, { CCYSFRUH: [31, 6, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
   // Verification of Dec 20 (round 2), R3: the card names the build that fixed it, the end of the supersededBy chain.
   assert.match(text, /superseded \(by warrant-dec20\): it lacks/);
   assert.doesNotMatch(text, /superseded by warrant-dec18/);
@@ -394,9 +394,19 @@ test("the refusals of the checked run are those of its record, and the page says
   const links = box.all().map((x) => x.getAttribute("href")).filter(Boolean);
   const wrong = record.attacks.filter((a) => a.expected.name === "BadProof");
   assert.equal(wrong.length, 4);
+  assert.equal(links.shift(), "#attacks");
   assert.deepEqual(links, [...wrong, ...record.attacks.filter((a) => !wrong.includes(a))].map((a) => `https://stellar.expert/explorer/testnet/tx/${a.hash}`));
   assert.match(box.textContent, /8 calls the contract refused, 4 of them a wrong part/);
-  assert.match(box.textContent, /The contract keeps nothing of a refused call and suspends nobody for it\. The bytes stay in the failed transaction, and the authority can read a part sent to it that way\. One guardian's part alone opens nothing\./);
+  assert.match(box.textContent, /The contract keeps nothing of a refused call and suspends nobody for it\. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them\. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not\./);
+  // The same refusals are lines of the checks, by another count: the box says how the two agree, from the archive's own list.
+  const parts = page.entries.find((x) => x.contract === run.contract)!.archived!.snapshot!.refused!.read!.parts;
+  assert.ok(parts.every((p) => run.refused!.some((r) => r.hash === p.tx)));
+  const lines = page.entries.find((x) => x.contract === run.contract)!.report!.groups.flatMap((g) => g.items);
+  const warned = lines.filter((l) => l.verdict === "warn" && l.text.startsWith("REFUSED PART")).length;
+  assert.deepEqual([parts.length, warned, lines.filter((l) => l.text.startsWith("refused again")).length], [6, 5, 1]);
+  assert.match(box.textContent, /6 of the 8 carried a part, and the checks in this file list those again, from the archive: 5 as warnings and 1 as a note, because the contract already held that part\./);
+  assert.match(box.textContent, /It is what this run sent, not everything a guardian could leak\./);
+  assert.match(box.textContent, /The same kinds of call, sent again to another instance, are among the attacks listed above\./);
   // In sight as soon as the case file is: not inside the closed full record.
   assert.ok(!doc.getElementById(`case-${run.contract}`)!.byClass("case-more")[0]!.all().includes(box));
 });

@@ -33,7 +33,8 @@ import { pointHex, toHex, transferEventToJson, type RequestRead } from "@warrant
 
 import { FallbackTransferLookup, rpcOldestLedger, type ArchiveFile, type ArchiveTransferLookup } from "../../guardian/src/archive.js";
 import { namedGuardians, type InstanceInfo, type InstanceReader } from "./collect.js";
-import { eventRefJson, hex, type EventJson, type ExtensionJson, type TransferJson, type TxJson } from "./snapshot.js";
+import { horizonGet, readRefusedParts, type HorizonGet } from "./refused.js";
+import { eventRefJson, hex, type RefusedReadJson, type EventJson, type ExtensionJson, type TransferJson, type TxJson } from "./snapshot.js";
 
 /** Bytes as hex, bigint as a number when it fits (else a string), recursively. */
 export function jsonSafe(v: unknown): unknown {
@@ -102,6 +103,8 @@ export interface LivePorts {
   raw: RawRpc;
   /** Ledger entries as raw bytes (the token's and its verifier's instances, chain/token.ts). */
   entries: RawEntries;
+  /** The testnet's Horizon, for the failed transactions of the guardians' accounts (refused.ts). */
+  horizon: HorizonGet;
 }
 
 export class LiveReader implements InstanceReader {
@@ -116,7 +119,7 @@ export class LiveReader implements InstanceReader {
     ports: Partial<LivePorts> = {},
   ) {
     this.chain = new WarrantClient(info.contract, info.deployedLedger);
-    this.ports = { server: ports.server ?? rpcServer(), raw: ports.raw ?? rawRpc, entries: ports.entries ?? (rpcServer() as unknown as RawEntries) };
+    this.ports = { server: ports.server ?? rpcServer(), raw: ports.raw ?? rawRpc, entries: ports.entries ?? (rpcServer() as unknown as RawEntries), horizon: ports.horizon ?? horizonGet };
   }
 
   /** The token's transfer lookup; without a token id, the contract the transfer transaction called. */
@@ -227,6 +230,10 @@ export class LiveReader implements InstanceReader {
   /** The account's transfers in a period, for a request (request-checks.ts). */
   accountTransfers(q: AccountQuery): Promise<RequestRead> {
     return readAccountTransfers(q);
+  }
+
+  refusedParts(accounts: string[], fromLedger: number | undefined): Promise<RefusedReadJson> {
+    return readRefusedParts({ contract: this.info.contract, accounts, ...(fromLedger !== undefined ? { fromLedger } : {}) }, this.ports.horizon);
   }
 
   async events(fromLedger: number | undefined): Promise<{ events: EventJson[]; gaps: string[] }> {

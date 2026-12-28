@@ -61,6 +61,22 @@ test("the checks and their count are those of npm run verify -- --reference, all
   assert.ok(r.live && r.ledger > snapshot.ledger);
 });
 
+test("each part of a checked warrant is verified once for a report, however many lines name a text of the repository", () => {
+  const r = structuredClone(loadArchive()!.records["CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z"]!);
+  // Every verification reads the part's proof; no other line does.
+  let read = 0;
+  let parts = 0;
+  for (const w of r.snapshot!.warrants)
+    for (const p of w.checked?.parts.flatMap((d) => d.parts) ?? []) {
+      const { proof } = p;
+      parts += 1;
+      Object.defineProperty(p, "proof", { enumerable: true, get: () => ((read += 1), proof) });
+    }
+  const report = recordedCheck(r, PAGE_PINS)!;
+  assert.deepEqual([parts, read], [16, 16]);
+  assert.ok(items(report).some((x) => x.repositoryText), "the order's published text is still marked as the repository's");
+});
+
 // ---------------------------------------------------------------- who can still replace the registry's key
 
 const ISSUER = "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5";

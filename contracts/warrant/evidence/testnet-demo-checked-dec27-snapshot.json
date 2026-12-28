@@ -1887,6 +1887,28 @@
       "label": "the authority publishes delivery 2 of warrant 2 (bundle checked against its commitment)"
     }
   ],
+  "refused": {
+    "read": {
+      "fromLedger": 6478188,
+      "toLedger": 6478267,
+      "oldestLedger": 128,
+      "parts": [
+        {
+          "tx": "f526a293441751871de046d8fe75ae7aa0b140706260e455ccac78b3f36eb2bb",
+          "ledger": 6478211,
+          "closedAt": "2026-12-27T23:38:35Z",
+          "account": "GAXT267XZZEVHX5NYHYGN2ATPTVPSY7F74ETBCSZIFQEQXNYSTT6U4AO",
+          "caller": "GAXT267XZZEVHX5NYHYGN2ATPTVPSY7F74ETBCSZIFQEQXNYSTT6U4AO",
+          "warrant": 1,
+          "slot": 0,
+          "u": "2b1b0571b190d2aa6048bd5d21c6d78ebf79c7730f7119341355c890b3742259249a7d6cf6fd286a43342d91499d6f642a39f1820b1f2af879e1e3a84e9e3373",
+          "v": "2f147ee9f371fd823d5e7a602bb30b202b37646f2b9f99213490b20db30c6c75137c05d6c737661ca857a8397d54d3b3a2d04f58c7bfae266c15060d28ce8726",
+          "proof": "5f2205602c992e135db642e2c3c5911d11772b481a584e0904ff695e49369695cf3d6dc7cd4f558cfe8b81b4c56a080729ec9054d967b6753fdeb9e943e29f7e475e5b8c5b798d61ed5af4cde495d29a",
+          "signed": true
+        }
+      ]
+    }
+  },
   "labels": {
     "GBBSSL2A5NA7CUKPGMHLPB5P24JLEJVGXDB3H7FHSY6IK6GAFZSUJU6L": "Example Court (testnet fiction)",
     "GCQY2BE2GHKVFKBOFHLIO37QZRDKBOKHSYQ3ZDO5G26YYXWNABCQYUAN": "issuer",

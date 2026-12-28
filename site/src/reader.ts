@@ -364,6 +364,7 @@ export type TransferSource = ((ref: EventRef) => Promise<TransferJson | null>) &
 export class FetchReader implements InstanceReader {
   /** Only the reads of CollectReads exist: collect() calls no other. */
   readonly chain: WarrantApi;
+  readonly refusedParts?: InstanceReader["refusedParts"];
   private readonly sim: SimChain;
 
   constructor(
@@ -371,7 +372,9 @@ export class FetchReader implements InstanceReader {
     readonly info: InstanceInfo,
     private readonly scanned: { events: EventJson[] } | null = null,
     private readonly transfers: TransferSource | null = null,
+    refusedParts?: InstanceReader["refusedParts"],
   ) {
+    if (refusedParts) this.refusedParts = refusedParts;
     this.sim = new SimChain(rpc, info.contract);
     this.chain = this.sim as CollectReads as WarrantApi;
   }
@@ -646,6 +649,8 @@ export interface ReadOptions {
   auditorId?: number;
   token?: string;
   transfers?: TransferSource;
+  /** The refused parts (packages/tools/src/refused.ts): the browser reads the RPC only and has none, so its page shows the archive's. */
+  refusedParts?: InstanceReader["refusedParts"];
 }
 
 /** Reads one instance: a verifier snapshot when the build's reads have the current shapes, else its trail and picked fields. */
@@ -679,7 +684,7 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
       ...(o.sealedDocuments ? { sealedDocuments: o.sealedDocuments } : {}),
       ...(o.publishedDocuments ? { publishedDocuments: o.publishedDocuments } : {}),
     };
-    const reader = new FetchReader(rpc, info, { events }, o.transfers ?? null);
+    const reader = new FetchReader(rpc, info, { events }, o.transfers ?? null, o.refusedParts);
     const snapshot = await collect(reader, info, { readTxs: false });
     snapshot.gaps.push(...gaps);
     let boundTo: string | null | undefined;

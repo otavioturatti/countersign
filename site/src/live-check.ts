@@ -14,6 +14,7 @@
  */
 
 import { eventKey, eventRefJson, type Snapshot, type TransferJson } from "../../packages/tools/src/snapshot.js";
+import { isRefusedPart } from "../../packages/tools/src/checked-checks.js";
 import { warrantChecks, type CheckLine, type Pinned } from "../../packages/tools/src/checks.js";
 
 import type { InstanceRecord } from "./archive.js";
@@ -69,11 +70,17 @@ export function transferSource(rpc: Rpc, token: string, archived: readonly Trans
   return read;
 }
 
-/** The lines about a court order's text, by warrant: those that change when the texts the repository publishes are taken away (without the deliveries, whose proofs take the time). */
+/** The lines about a court order's text, by warrant: those that change when the texts the repository publishes are taken away (without the deliveries, the checked parts and the refused ones, whose proofs take the time). */
 function textLines(s: Snapshot): Map<string, Set<string>> {
   const bare = withoutTexts(s);
-  const lean = (x: Snapshot, id: number) => warrantChecks({ ...x, warrants: x.warrants.map((w) => ({ ...w, deliveries: [], published: [] })) }, id).map((l) => l.text);
-  return new Map(s.warrants.map((w) => [`Warrant ${w.id}`, new Set(lean(s, w.id).filter((t) => !lean(bare, w.id).includes(t)))]));
+  const lean = ({ refused: _r, ...x }: Snapshot): Snapshot => ({ ...x, warrants: x.warrants.map(({ checked: _c, ...w }) => ({ ...w, deliveries: [], published: [] })) });
+  const [full, without] = [lean(s), lean(bare)];
+  return new Map(
+    s.warrants.map((w) => {
+      const same = new Set(warrantChecks(without, w.id).map((l) => l.text));
+      return [`Warrant ${w.id}`, new Set(warrantChecks(full, w.id).map((l) => l.text).filter((t) => !same.has(t)))];
+    }),
+  );
 }
 
 const withoutTexts = (s: Snapshot): Snapshot => ({
@@ -169,7 +176,7 @@ export function readCheck(shown: InstanceRecord, live: InstanceRecord, used: Rea
   const t0 = Date.now();
   // Only the transfers the read accepted: the merged record also keeps one the RPC should have and does not know.
   const whole: Snapshot = { ...s, transfers: l.transfers, gaps: l.gaps };
-  const archived = used.size > 0 || s.events.length > l.events.length;
+  const archived = used.size > 0 || s.events.length > l.events.length || (s.refused !== undefined && l.refused === undefined);
   return { live: true, contract: l.contract, ledger: l.ledger, at: l.takenAt, groups: withAccess(marked(whole, pins, archived ? withoutTransfers(l, used) : null, null), access, "live"), answers: 0, ms: Date.now() - t0 };
 }
 
@@ -259,8 +266,9 @@ function warningsSentence(warned: CheckItem[]): string {
   const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
   const older = warned.filter(replacedBuild).length;
   const risk = warned.filter(keyAtRisk).length;
-  const other = warned.length - recorded - older - risk;
-  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+  const refused = warned.filter(isRefusedPart).length;
+  const other = warned.length - recorded - older - risk - refused;
+  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", refused ? "a part the contract refused" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
   return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
 }
 
@@ -313,8 +321,9 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced by ${/superseded \(by ([^)]+)\)/.exec(builds[0]!.text)![1]}; what each lacks is in its case file.`);
   const risk = warned.filter(keyAtRisk).length;
   if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
-  const old = skippedItems.every((x) => /older than the RPC window/.test(x.text));
-  const reason = !old ? "the reason is inside" : skipped === 1 ? "its transfer is older than the testnet RPC keeps" : "their transfers are older than the testnet RPC keeps";
+  const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
+  const refusals = skippedItems.filter((x) => /^refused parts after ledger/.test(x.text)).length;
+  const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the testnet RPC keeps" : `${old} transfers are older than the testnet RPC keeps`, refusals ? "refusals newer than the archive need npm run verify" : "", skipped > old + refusals ? "another reason is inside" : ""].filter(Boolean).join("; ");
   const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
   const bad = live.failed.length + archive.failed.length > 0;
   return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
