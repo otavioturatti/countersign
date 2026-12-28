@@ -4127,13 +4127,19 @@
     if (listed && [...listed].sort().join() !== [...partial].sort().join()) out.push(line("fail", `the contract lists [${listed.join(",")}] as partly delivered, but guardians [${partial.join(",")}] posted some of their parts`));
     const met = w.delivered.length >= 2 ? [] : checked.points.map((_, slot) => slot).filter((slot) => checked.parts.filter((d2) => d2.parts.some((p) => p.slot === slot)).length >= 2);
     if (met.length > 0) {
-      const revealed = o.wj.scope !== null;
-      out.push(
-        line(
-          revealed ? "info" : "warn",
-          `slot(s) ${met.join(", ")}: the parts of two guardians are on chain, so the authority can already open a transfer there, while the contract lists ${w.delivered.length} guardian(s) as delivered${revealed ? "; the scope was revealed all the same" : ". The scope is owed at the notice date as after two whole deliveries"}`
-        )
-      );
+      const { scope } = o.wj;
+      const said = (slots, what) => `slot(s) ${slots.join(", ")}: the parts of two guardians are on chain, ${what}`;
+      const listed2 = `while the contract lists ${w.delivered.length} guardian(s) as delivered`;
+      if (!scope) out.push(line("warn", said(met, `so the authority can already open the transfer there if the sealed scope names one, ${listed2}. The scope is owed at the notice date as after two whole deliveries`)));
+      else {
+        const wrong = wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex));
+        const named2 = met.filter((slot) => slot < scope.items.length && !wrong.includes(slot));
+        const empty = met.filter((slot) => slot >= scope.items.length && !wrong.includes(slot));
+        const fault = met.filter((slot) => wrong.includes(slot));
+        if (named2.length > 0) out.push(line("info", said(named2, `so the authority can open the transfer the scope names there, ${listed2}; the scope was revealed all the same`)));
+        if (empty.length > 0) out.push(line("info", said(empty, "but the scope names no transfer there: they open nothing")));
+        if (fault.length > 0) out.push(line("info", said(fault, "and the blinded point there is not the one the scope gives: they open whatever that point stands for")));
+      }
     }
     return out;
   }
@@ -7002,7 +7008,7 @@
         const never = nd.length ? `; ${guardians(nd)} approved and never delivered` : "";
         const some = list2(d2.partial);
         const part = some.length ? `; ${guardians(some)} posted only some of the parts` : "";
-        return { text: `LATE recorded: nothing was published by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}${part}${never}`, tone: "warn" };
+        return { text: `LATE recorded: the scope was not revealed by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}${part}${never}`, tone: "warn" };
       }
       case "scope_revealed":
         return { text: `Scope revealed: ${n(d2.items) ?? "?"} transfer(s), accepted because it hashes to the scope hash committed at opening`, tone: "ok" };
@@ -8373,6 +8379,7 @@
         delivered: w.warrant.delivered.map(seat),
         published: w.warrant.published.map(seat),
         partial: partialOf(w).map(seat),
+        partsPublic: w.checked?.parts.some((d2) => d2.parts.length > 0) ?? false,
         lateFlaggedAt: w.warrant.lateFlaggedAt,
         late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
         violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
@@ -8395,7 +8402,8 @@
   var R_E_CAUTION = "the R_e in the scope is not this transfer's: npm run verify reports it";
   function lateText(w) {
     if (!w.late) return "no LATE recorded";
-    return w.lateFlaggedAt !== null ? `LATE recorded on ${utc2(w.lateFlaggedAt)}: nothing was published by the notice date plus its grace` : "LATE: nothing was published by the notice date plus its grace";
+    const what = `the scope was not revealed by the notice date plus its grace${w.partsPublic ? "; the guardians' parts had been public since they were posted" : ""}`;
+    return w.lateFlaggedAt !== null ? `LATE recorded on ${utc2(w.lateFlaggedAt)}: ${what}` : `LATE: ${what}`;
   }
   function deliveredText(w) {
     const some = w.partial.length > 0 ? `${guardiansText2(w.partial)} gave only some parts, public since they were posted: with another guardian's parts they may be enough to open a transfer` : "";

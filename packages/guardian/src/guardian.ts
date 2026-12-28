@@ -1752,6 +1752,7 @@ function knownNoticeAt(ctx: GuardianContext, id: number, w: Warrant): number | n
 
 /** Whether anyone gave a delivery of the warrant, or a part of a checked one: then the authority may open a transfer, and the scope is owed. */
 async function anyoneGave(ctx: GuardianContext, id: number, w: Warrant): Promise<boolean> {
+  if (w.delivered.length > 0) return true;
   for (const g of w.approvals) if (await gaveParts(ctx.chain, id, w, g)) return true;
   return false;
 }
@@ -1868,13 +1869,14 @@ export async function warrantWork(ctx: GuardianContext): Promise<Work> {
       if (w.approvals.includes(me) && !w.delivered.includes(me) && w.revealedAt === null && now <= w.expiresAt && !suspended && current) out.deliver.push(id);
       const unpublished = w.delivered.filter((g) => !w.published.includes(g));
       // One accepted part is a delivery in what it owes: the expiry may have cut the rest, and the authority may open with it.
-      const gave = ctx.publicTrail && (await gaveParts(ctx.chain, id, w, me));
-      if (gave && (w.revealedAt === null || unpublished.length > 0)) {
+      // Every approver owes the trail once anyone gave something, also one that posted nothing: whoever is online reveals.
+      const owed = ctx.publicTrail && w.approvals.includes(me) && (await anyoneGave(ctx, id, w));
+      if (owed && (w.revealedAt === null || unpublished.length > 0)) {
         const at = knownNoticeAt(ctx, id, w);
         if (at === null) out.publishUnrecorded.push(id);
         else if (now >= at) out.publish.push(id);
         else out.publishLater.push({ id, at });
-      } else if (gave) out.published.push(id);
+      } else if (owed) out.published.push(id);
     }
   }
   return out;
