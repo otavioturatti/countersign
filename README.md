@@ -17,19 +17,19 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 
 **In your browser:** [the page](https://otavioturatti.github.io/countersign/) checks, on opening, the reference instance on testnet. [Open one transfer yourself](https://otavioturatti.github.io/countersign/#try) (real cryptography, no chain). [Video](https://youtu.be/2mzx0N8ev48) (2:37).
 
-**From a clone:** Node 22.12 or newer, npm and git; no Rust, Docker, secret or wallet.
+**From a clone:** Node 22.12 or newer, npm and git; no wallet.
 
 ```
 git clone https://github.com/otavioturatti/countersign.git && cd countersign
 npm ci
 npm run judge             # one to two minutes, no network: rechecks the recorded runs
-npm run demo              # about 8 minutes, on testnet, with a cheating guardian
+npm run demo              # 8 minutes, on testnet, with a cheating guardian
 npm run verify -- --reference   # the three people's instance
 ```
 
-`npm test` runs 1100 tests (1140 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. `npm run holder -- <G...> --reference` tells a holder which warrants name their transfers. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 1100 tests (1140 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
 
-Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warrant until Dec 27, 2026; commands and folders keep that name. [Another entry has that name and goal](docs/PRIOR_ART.md#the-other-warrant): dates and differences.
+Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27, 2026; commands and folders keep that name. [Another entry](docs/PRIOR_ART.md#the-other-warrant) has that name and goal: we read it on Dec 27, and what we added after is [listed](docs/PRIOR_ART.md).
 
 ## Who it is for
 
@@ -41,21 +41,24 @@ Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warra
 
 **Why now.** SDF's meeting notes summarize Alex Voto's view, SDF's senior product manager of privacy ([Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the auditor key should "only answer scoped requests when a regulator compels one". Today's market is small: Remura's pilot, the only public mainnet deployment we found, had two confidential transfers on Dec 11, 2026.
 
-**Interest so far.** On Dec 26, 2026 we asked four companies that tokenize assets; none has answered. Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian: an offer, not a contract. [His conditions](docs/MARKET.md#what-a-practitioner-told-us); [what counts against us](docs/MARKET.md).
+**Interest so far.** No issuer yet. Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian: an offer, not a contract. [His conditions](docs/MARKET.md#what-a-practitioner-told-us); [what counts against us](docs/MARKET.md).
 
 ## What is new
 
 The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for OpenZeppelin's unchanged Confidential Tokens:
 
-- **A sealed, scoped request.** A warrant names up to 8 transfers. List and order stay sealed until a notice date.
-- **Delivery the contract checks.** On a checked warrant, the default on new instances, the contract refuses a wrong part as posted; blinded points hide the transfers and their number ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal. A refused part suspends nobody, and the authority can read it in the guardian's failed transaction: alone it opens nothing, two guardians' can.
+- **Up to eight transfers under one seal** until a notice date. On a checked warrant, the default on new instances, their number stays hidden too (since Dec 27).
+- **Three people, and a seat that changed hands, same key.** The contract checks each new guardian's proof; [it happened](#guardians).
 - **Violations on chain.** On an ordinary warrant, a guardian that slips another transfer into its delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
-- **Requests as courts make them,** by account and period. Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
-- **A seat that changes hands, same key.** The contract checks each new guardian's proof; [it happened](#guardians).
-- **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
-Others, in this event too, combine these techniques: [docs/PRIOR_ART.md](docs/PRIOR_ART.md).
+**Added on Dec 27, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each;** code and design are ours:
+
+- **Parts checked as posted.** On a checked warrant, the contract refuses a wrong part, over blinded points ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal. A refused part suspends nobody and stays readable by the authority: alone it opens nothing, two guardians' can.
+- **Requests by account and period.** Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
+- **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
+- **Holder lookup.** `npm run holder -- <G...> --reference` tells a holder which warrants name their transfers.
+- **History archives.** `npm run verify -- --reference --history` rechecks recorded transactions there.
 
 ## How it works
 
@@ -105,7 +108,7 @@ The demo recorded on Dec 20, 2026, on `warrant-dec20`, with contracts byte-ident
 
 The [reference instance](reference/testnet.json) is held by three different people, each running `npm run guardian` on their own computer with their own testnet account: Sec.Esp, an outsider the author invited, and kristen and Arthur, two friends of the author. The three wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
-**One power remains:** the author's account that set the instance up is still admin and manager of its auditor registry, and alone could replace the key for future transfers (limit 5).
+**One power remains:** the author's account that set the instance up is still admin and manager of its auditor registry, and alone could replace the key for future transfers.
 
 | What they did, Dec 22 and 23, 2026 | Transaction |
 |---|---|
@@ -118,7 +121,7 @@ The [reference instance](reference/testnet.json) is held by three different peop
 
 ## For a regulated issuer
 
-- **Mixed mode.** One token can have several auditor ids. Accounts an intermediary serves go under the Countersign key; self-custodied accounts stay under the issuer's own key. When both sides are under Countersign the issuer reads no amount without a warrant; when one side is under its own key, it still reads that transfer. Sender, receiver and time are always public.
+- **Mixed mode.** Accounts an intermediary serves go under the Countersign key; self-custodied accounts stay under the issuer's own key. When both sides are under Countersign the issuer reads no amount without a warrant; when one side is under its own key, it still reads that transfer. Sender, receiver and time are always public.
 - **US payment stablecoins: not today.** The GENIUS Act asks for the capability to seize, which needs a proof made with the whole key.
 - **Tipping off.** A guardian must read the sealed order, so a dishonest one can warn the target before the notice date. The public trail is optional (`public_trail: false`).
 

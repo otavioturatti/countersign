@@ -813,7 +813,8 @@ no rule about them: each write needs the authorization of the account that sends
 and these two accounts are set on the ledger to need two signatures. Record:
 [reference/joint-testnet.json](../reference/joint-testnet.json). The same file
 holds a second run, on another contract, where the requester and the court
-signed in separate processes; it is described after this one.
+signed in separate processes; it is described after this one. We added both accounts after
+reading another entry that already had its own version of them ([PRIOR_ART.md](PRIOR_ART.md#another-entry-with-the-same-goal)).
 
 | What | Evidence |
 |---|---|
@@ -1008,6 +1009,8 @@ all on one computer. Record:
 instance [reference/request.json](../reference/request.json), snapshot
 [reference/request-snapshot.json](../reference/request-snapshot.json).
 
+We added this kind of request after reading another entry that already had its own version of it ([PRIOR_ART.md](PRIOR_ART.md#another-entry-with-the-same-goal)).
+
 The run made 13 confidential transfers, in 112 seconds. The request, Alice's
 account from 2026-12-27 18:11:31 UTC until 18:12:56 UTC, names nine.
 
@@ -1154,6 +1157,7 @@ fresh accounts, real confidential transfers. Record:
 [testnet-checked-dec27.json](../contracts/warrant/evidence/testnet-checked-dec27.json). A run twenty minutes
 before it made the same calls on another instance and stopped while writing its record; it is where the wasm was
 uploaded ([b0b50c46...](https://stellar.expert/explorer/testnet/tx/b0b50c4695ab889c13e5ea99c22c620ebe126ca072804bff8e4ca9705236183e)).
+We added checked deliveries after reading another entry whose contract already checked each part as it was posted, on a blinded point ([PRIOR_ART.md](PRIOR_ART.md#another-entry-with-the-same-goal)).
 
 | What | Evidence |
 |---|---|
