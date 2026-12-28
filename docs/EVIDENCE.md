@@ -17,7 +17,7 @@ The runs a reader is most often sent to, and what each does not prove:
 | A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
 | A request by account and period, Dec 27 (section 25) | Nothing left out and nothing extra, checked by the guardians and by anyone | Enforcement by the contract, which does not know the request |
 | Checked deliveries, Dec 27 (section 27) | The contract refused wrong parts as they were posted, with the transfers still sealed; a false blinded point was caught | That the points are right before the notice date: the guardians check that, not the contract |
-| Three machines, Dec 27 (section 26) | Three operating systems each made and held one share | Three independent people: one script, one company |
+| Three machines, Dec 27 (section 26), with sealed deliveries | Three operating systems each made and held one share | Three independent people: one script, one company |
 
 Two words used below:
 
@@ -975,6 +975,9 @@ authority. While running, the jobs met only on the testnet, and the workflow
 uses no repository secret. Contract
 `CDCNDQ5MEPIJL5SPGDATEXPXMQCYCTFYSODEJGPNNNY75HM7RV7C6HMO`, on `warrant-dec20`.
 Record: [reference/machines-testnet.json](../reference/machines-testnet.json).
+
+This run was on the build `warrant-dec20`, with sealed deliveries: its contract did not check the parts as they were
+posted. The same roles now use a checked warrant; the run recorded with one, on one computer, is in section 27.
 
 | Guardian | Operating system, as its job printed it | Account it made | Job log |
 |---|---|---|---|

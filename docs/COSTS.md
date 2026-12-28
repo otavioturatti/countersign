@@ -141,7 +141,7 @@ run before it, which uploaded the wasm).
 An ordinary warrant took eight transactions and, at about the same rent rate, 1.02 to 1.11 XLM with one transfer
 and 3.25 with eight (table above). A checked one always sends eight parts per guardian, so its delivery costs about
 the same whatever the number of transfers; there is nothing to publish afterwards, and only `reveal_scope` grows with the scope.
-Each guardian pays about 0.73 XLM and waits about five seconds per part: guardian 1's vote and eight parts took 67 seconds.
+Each guardian pays about 0.73 XLM and waits about five seconds per part: guardian 1's `approve` command took 67 seconds, from its review to its last part; its eight parts entered eight consecutive ledgers, about 40 seconds of it.
 
 Computation, against the limit of 400,000,000 instructions per transaction: a part declared 244.2M to 256.7M, a
 `challenge_point` 71.4M to 75.9M, the opening 3.1M. `challenge_point` cost 0.0024 to 0.0025 XLM on a right point

@@ -1408,8 +1408,12 @@ it owes:
   unless the warrant names eight, a delivery cut off early has given nothing
   that opens;
 - it does not begin, nor vote, with less than 120 s left before the expiry,
-  and finishes one it began. Eight parts took 40 s on testnet, one per ledger
-  of 5 s; 120 s is three times that, and as long as one of these transactions
+  and finishes one it began. On testnet guardian 1's eight parts entered
+  eight consecutive ledgers, 40 s of 5 s each: 6477412
+  ([2a45312a...](https://stellar.expert/explorer/testnet/tx/2a45312abde7b68253b52a6dc46eaeeb9f65a227ca0e52c2f3b8e1d1670408cf), closed at 22:32:00 UTC on Dec 27) to 6477419
+  ([4affb4d8...](https://stellar.expert/explorer/testnet/tx/4affb4d87de79e1d1683c33b6c543f21c40af7ed9cd1d414015594c4dbb537d0), 22:32:35). The 67 s in [COSTS.md](COSTS.md) are the
+  whole command, its review and its vote included. 120 s is three times
+  the 40 s, and as long as one of these transactions
   stays valid. The authority's command refuses to open a checked warrant with
   so short a life;
 - the contract lists such a guardian as `partial`, in `status` and in the
@@ -1428,7 +1432,8 @@ warrant all have 4,352 bytes before sealing, the size of the longest text
 (4,096 bytes), extensions included. The boxes stay in the instance file, not
 on chain, so this costs no fee and about 35 KB of that file per order. A
 request by account and period that needs more than eight transfers opens
-several warrants, and their number shows.
+several warrants, and their number shows: how many transfers it covers is then
+public to within eight.
 
 **Opening.** The authority computes `V - a·U = k_i·B_s`, multiplies by
 `b_s^-1`, and has the `k_i·R_e,s` of section 4. The amounts and the evidence

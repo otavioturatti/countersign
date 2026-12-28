@@ -617,7 +617,7 @@ and accepted for this version:
   archives keep only that the call trapped, so afterwards the codes rest on
   this repository's record. The transfers in those scopes are synthetic.
 - **What the public run on three machines shows.** Three GitHub runners with
-  three operating systems were the guardians of one testnet instance
+  three operating systems were the guardians of one testnet instance, with sealed deliveries
   ([EVIDENCE.md](EVIDENCE.md), section 26). The ledger shows three accounts,
   not three machines: which runner made each account is what the job logs
   say, and GitHub shows them only to a signed-in user and for a limited time. The runners follow one script
