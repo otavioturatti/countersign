@@ -58,7 +58,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.doesNotMatch(text, /Not yet in service/);
   assert.match(text, /The reference instance, named in reference\/testnet\.json, is listed first/);
   const docket = doc.getElementById("docket-body")!;
-  assert.equal(docket.byClass("docket-row").length, 24); // 20 warrants before Dec 23, 2026, plus warrants 1 and 2 of the reference instance and the two of the checked run
+  assert.equal(docket.byClass("docket-row").length, 25); // 20 warrants before Dec 23, 2026, plus warrants 1 and 2 of the reference instance, the two of the checked run and the one of the registry without an admin
   const cases = doc.getElementById("cases")!.childNodes as FakeElement[];
   assert.equal(cases.length, RUNS.length + 1);
   assert.match(cases[0]!.textContent, /Reference instance\. Named in reference\/testnet\.json/);
@@ -101,7 +101,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.equal(doc.getElementById("reference-title")!.textContent, "The reference instance's latest warrant, opened 2026-12-23");
   assert.doesNotMatch(html, /newest warrant on chain/);
   // Violations and delays are the demonstrations': the register's line does not leave them looking like faults of the reference.
-  assert.match(doc.getElementById("summary")!.textContent, /^24 warrants\. The reference instance's 2: no violation, none late\. The 22 demonstrations exercise the rules: 6 violations caught, 1 of them by the authority, 7 warrants recorded late, 5 refused\.$/);
+  assert.match(doc.getElementById("summary")!.textContent, /^25 warrants\. The reference instance's 2: no violation, none late\. The 23 demonstrations exercise the rules: 6 violations caught, 1 of them by the authority, 7 warrants recorded late, 5 refused\.$/);
   const people = doc.getElementById("people")!;
   assert.match(people.textContent, /^Three people hold the reference key: Sec\.Esp, kristen and Arthur\./);
   const proofs = (JSON.parse(readFileSync(join(REPO_ROOT, "reference", "guardian-proofs.json"), "utf8")) as { proofs: { url: string }[] }).proofs;
@@ -115,7 +115,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.match(text, /hash committed at opening; the transfers stay sealed until the notice date/);
   assert.doesNotMatch(text, /the key ceremony is under way/);
   delete counts[refKey];
-  assert.deepEqual(counts, { CCYSFRUH: [31, 6, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
+  assert.deepEqual(counts, { CCNLPV7J: [26, 0, 0], CCYSFRUH: [31, 6, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
   // Verification of Dec 20 (round 2), R3: the card names the build that fixed it, the end of the supersededBy chain.
   assert.match(text, /superseded \(by warrant-dec20\): it lacks/);
   assert.doesNotMatch(text, /superseded by warrant-dec18/);
@@ -140,7 +140,7 @@ test("with ?offline, or no fetch at all, the page asks the network for nothing",
     await page.done;
     assert.equal(asked, 0);
     assert.equal(page.live.state, "off");
-    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 24);
+    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 25);
   }
 });
 

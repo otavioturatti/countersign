@@ -124,7 +124,7 @@ test("a false blinded point is shown as the authority's, on the warrant that has
 test("a no covers only the scopes that were read, and the warrants it cannot speak for are counted in one line, by reason", () => {
   const s = open();
   s.ask(STRANGER);
-  assert.match(s.status(), /^No warrant whose scope this page could read names a transfer of this account \(8 scopes read in full\)\. For 16 other warrants this lookup cannot tell\.$/);
+  assert.match(s.status(), /^No warrant whose scope this page could read names a transfer of this account \(9 scopes read in full\)\. For 16 other warrants this lookup cannot tell\.$/);
   assert.equal(s.body.byClass("holder-warrant").length, 0);
   const text = s.details();
   assert.match(

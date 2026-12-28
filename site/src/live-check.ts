@@ -295,7 +295,7 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   const read = checked.filter((r) => r.report!.live).length;
   const demonstrations = (n: number) => `${n} ${n === 1 ? "demonstration" : "demonstrations"}`;
   const recordedOnly = done && read === 0;
-  const head = recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
+  const head = !done && read === 0 ? `And ${total} demonstrations: reading them now.` : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
   const more: string[] = [];
   const notes: string[] = [];
   const warned = [...live.warned, ...archive.warned];

@@ -77,7 +77,7 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   await page.done;
   const box = demos(panel);
   const reports = page.entries.filter((e) => e.role === "demo" && e.report);
-  assert.equal(reports.length, 10);
+  assert.equal(reports.length, 11);
   const live = reports.filter((e) => e.report!.live);
   assert.deepEqual(live.map((e) => e.contract).sort(), [FULL, POP].sort());
   const sum = (f: (c: ReturnType<typeof countOf>) => number) => reports.reduce((n, e) => n + f(countOf(e.report!)), 0);
@@ -100,7 +100,7 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   for (const r of RUNS.filter((x) => !archive.records[x.contract]!.snapshot)) assert.ok(box.textContent.includes(r.name), r.name);
   assert.match(box.textContent, /3 are not counted/);
   // One closed entry per demonstration, with a link to its case file.
-  assert.equal(box.byClass("demo-result").length, 13);
+  assert.equal(box.byClass("demo-result").length, 14);
   for (const r of RUNS) assert.ok(box.all().some((e) => e.getAttribute("href") === `#case-${r.contract}`), r.name);
 });
 
@@ -134,7 +134,7 @@ test("with no network both lines say so, on their own, and nothing is called liv
     const { page, panel } = open(f);
     await page.done;
     assert.match(panel.textContent, /Nothing was checked against the network/);
-    assert.match(demos(panel).textContent, /The recorded state of 10 demonstrations: \d+ checks, \d+ ok, \d+ warnings, 0 failed\./);
+    assert.match(demos(panel).textContent, /The recorded state of 11 demonstrations: \d+ checks, \d+ ok, \d+ warnings, 0 failed\./);
     assert.doesNotMatch(panel.textContent, /just now: /);
     assert.equal(panel.byClass("src-live").length, 0);
   }

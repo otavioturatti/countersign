@@ -73,9 +73,19 @@ test("a deadline ends the request under way and every one after it", { timeout: 
   let asked = 0;
   const rpc = withDeadline((method) => ((asked += 1), method === "quick" ? Promise.resolve(1) : never), 60);
   assert.equal(await rpc("quick"), 1);
-  await assert.rejects(rpc("slow"), /slow: the testnet took longer than 0\.06 s/);
+  await assert.rejects(rpc("slow"), /slow: the testnet took longer than 0\.06 s to answer/);
   await assert.rejects(rpc("quick"), RpcError);
   assert.equal(asked, 2);
+});
+
+test("time the page did not run is not held against the testnet", { timeout: 10_000 }, async () => {
+  const slow = withDeadline(() => new Promise((r) => setTimeout(() => r("late"), 150)), 1_000);
+  const answer = slow("getHealth");
+  // The whole page stops, as when a computer sleeps: longer than the limit.
+  const until = Date.now() + 1_500;
+  while (Date.now() < until);
+  assert.equal(await answer, "late");
+  assert.equal(await slow("getHealth"), "late");
 });
 
 for (const how of ["never", "no body"] as const) {
@@ -84,6 +94,9 @@ for (const how of ["never", "no body"] as const) {
     await page.done;
     assert.equal(page.live.state, "failed");
     assert.match(panel.textContent, /The testnet could not be read just now\./);
+    // The method that was waited for is in the lists below, not in what every visitor reads.
+    assert.match(panel.byClass("check-status")[0]!.textContent, /No answer from the testnet in 0\.04 s\. Nothing was checked/);
+    assert.doesNotMatch(panel.byClass("check-status")[0]!.textContent, /getLatestLedger|getHealth|simulateTransaction/);
     assert.match(panel.textContent, /Nothing was checked against the network\. Press Check again to try once more\./);
     assert.match(panel.textContent, /The recorded state of \d+ demonstrations: \d+ checks/);
     assert.match(panel.textContent, /\d+ demonstrations could not be read from the testnet just now/);

@@ -39,14 +39,40 @@ export function within<T>(p: Promise<T>, ms: number, late: () => Error): Promise
   });
 }
 
-/** An `rpc` for one piece of work: once `ms` have passed since now, the call under way and every later one fail, so many slow answers cannot add up to an endless wait. */
+/**
+ * An `rpc` for one piece of work: once it has waited `ms` in all, the calls under way and every later one fail, so many
+ * slow answers cannot add up to an endless wait. Only time spent waiting while the page runs counts: a computer that
+ * slept, or a browser that suspended the tab, is not a testnet that did not answer.
+ */
 export function withDeadline(rpc: Rpc, ms: number): Rpc {
-  const end = Date.now() + ms;
-  return (method, params) => {
-    const late = () => new RpcError(`${method}: the testnet took longer than ${ms / 1000} s`);
-    const left = end - Date.now();
-    return left <= 0 ? Promise.reject(late()) : within(rpc(method, params), left, late);
+  const step = Math.min(250, ms / 4);
+  let left = ms;
+  let last = 0;
+  let running = false;
+  const waiting = new Set<() => void>();
+  const tick = () => {
+    const now = Date.now();
+    left -= Math.min(now - last, 2 * step);
+    last = now;
+    if (left <= 0) for (const give of [...waiting]) give();
+    running = left > 0 && waiting.size > 0;
+    if (running) setTimeout(tick, step);
   };
+  return (method, params) =>
+    new Promise((resolve, reject) => {
+      const give = () => {
+        waiting.delete(give);
+        reject(new RpcError(`${method}: the testnet took longer than ${ms / 1000} s to answer`));
+      };
+      if (left <= 0) return give();
+      waiting.add(give);
+      if (!running) {
+        running = true;
+        last = Date.now();
+        setTimeout(tick, step);
+      }
+      rpc(method, params).then(resolve, reject).finally(() => waiting.delete(give));
+    });
 }
 
 export function makeRpc(o: RpcOptions = {}): Rpc {

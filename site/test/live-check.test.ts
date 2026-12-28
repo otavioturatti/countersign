@@ -6,13 +6,20 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { tokenPins } from "@warrant/chain";
 
 import { factLines, pinnedBuilds } from "../../packages/tools/src/facts.js";
+import { parseSnapshot } from "../../packages/tools/src/snapshot.js";
+import { tally } from "../../packages/tools/src/ui.js";
 import { REPO_ROOT } from "../src/paths.js";
-import { countOf, liveCheck, recordedCheck, verdictOf, type CheckReport } from "../src/live-check.js";
+import { instanceView } from "../src/model.js";
+import { renderCase } from "../src/render.js";
+import { NO_ADMIN, RUNS } from "../src/runs.js";
+import { countOf, liveCheck, readCheck, recordedCheck, verdictOf, type CheckReport } from "../src/live-check.js";
 import { mountCheck, type CheckViewOptions } from "../src/live-check-view.js";
 import { useDocument } from "../src/dom.js";
 import { referenceOptions } from "../src/main.js";
@@ -277,4 +284,49 @@ test("with no network the control says so and shows the recorded result with its
 
 test("the transfer used here is the one both reference warrants name", () => {
   for (const w of snapshot.warrants) assert.equal(w.scope!.items[0]!.event.txHash, transfer.event.txHash);
+});
+
+// ---------------------------------------------------------------- the instance whose registry has no admin
+
+const noAdmin = loadArchive()!.records[NO_ADMIN]!;
+/** That instance as a live read would give it, with these lines on its registry. */
+const asRead = (access: Parameters<typeof readCheck>[4]) => readCheck(noAdmin, noAdmin, new Set(), PAGE_PINS, access)!;
+const closed = { verdict: "ok" as const, text: "nobody but the quorum's contract can replace the registry's key of auditor id 0: the registry has no admin" };
+
+test("the archive's record of that instance gives the counts of the repository's snapshot, and says who holds the registry is not in it", () => {
+  const theirs = tally(factLines(parseSnapshot(readFileSync(join(REPO_ROOT, "reference/no-admin-snapshot.json"), "utf8")), pinnedBuilds()));
+  const r = recordedCheck(noAdmin, PAGE_PINS)!;
+  const c = countOf(r);
+  assert.deepEqual([c.archive.passed, c.archive.warned.length, c.archive.failed.length, c.skipped.length], [theirs.ok, theirs.warn, theirs.fail, theirs.unchecked]);
+  assert.ok(items(r).every((x) => !/^nobody but the quorum's contract/.test(x.text)));
+  assert.ok(items(r).some((x) => /not in the archive: only a live read says/.test(x.text)));
+});
+
+test("next to the reference instance's warning the page names that instance, and says its check has no warning only once it has made it", async () => {
+  const doc = new FakeDocument();
+  useDocument(doc as unknown as Document);
+  const body = doc.createElement("div");
+  const view = mountCheck(body as unknown as HTMLElement, { run: async () => await run(network), recorded: () => null });
+  await view.start();
+  const said = () => body.byClass("check-why").map((x) => x.textContent);
+  const bare = "On an instance recorded on Dec 28 the operator gave up that role after the key ceremony (scripted guardians on one computer).";
+  assert.match(said()[0]!, /^The warning: the registry's admin, outside the quorum/);
+  assert.equal(said()[1], bare);
+  assert.equal(body.byClass("check-why")[1]!.all().find((x) => x.tagName === "a")!.getAttribute("href"), `#case-${NO_ADMIN}`);
+  const demo = (report: CheckReport | null) => view.demos([{ name: "x", contract: NO_ADMIN, report }], 1, true);
+  demo(recordedCheck(noAdmin, PAGE_PINS));
+  assert.equal(said()[1], bare);
+  demo(asRead([{ verdict: "warn", text: "the account G can still replace the registry's key of auditor id 0 without the quorum: it is a manager" }]));
+  assert.equal(said()[1], bare);
+  demo(asRead([closed]));
+  assert.equal(said()[1], bare.replace(" (scripted", "; its check has no warning (scripted"));
+});
+
+test("its case file shows verify's line on the registry when a live read gave it, and nothing in its place otherwise", () => {
+  useDocument(new FakeDocument() as unknown as Document);
+  const run = RUNS.find((r) => r.contract === NO_ADMIN)!;
+  const draw = (report: CheckReport | null) => (renderCase({ contract: NO_ADMIN, role: "demo", run, archived: noAdmin, live: null, liveError: null, comparison: null, view: instanceView(noAdmin, { pins: [...PAGE_PINS] }), sources: new Map(), report, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false }, null) as unknown as FakeElement).byClass("registry-closed").map((x) => x.textContent);
+  assert.deepEqual(draw(asRead([closed])), [`Registry, read live N${closed.text.slice(1)}.`]);
+  assert.deepEqual(draw(asRead([{ ...closed, verdict: "unchecked" }])), []);
+  assert.deepEqual(draw(recordedCheck(noAdmin, PAGE_PINS)), []);
 });

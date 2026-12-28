@@ -759,6 +759,12 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
   );
 }
 
+/** Who can write the registry's key, in the words of verify, when the live read says nobody but the contract. It is not in the archive, so without that read nothing is said. */
+function registryClosed(e: Entry): HTMLElement | null {
+  const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find((x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace")) : undefined;
+  return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0]!.toUpperCase()}${l.text.slice(1)}.`) : null;
+}
+
 /** The calls a run sent on purpose and the contract refused, and what a refusal does and does not do. */
 function refusals(e: Entry, refused: NonNullable<Run["refused"]>): HTMLElement {
   const { contract } = e;
@@ -802,6 +808,7 @@ export function renderCase(e: Entry, archive: Archive | null, no: number | null 
     run?.refused ? refusals(e, run.refused) : null,
     guardianCopies(v, guardianLabels),
     provenance(e),
+    registryClosed(e),
     h(
       "details",
       { class: "case-more" },
