@@ -58,7 +58,7 @@ npm run cosign -- <file>  # the other party sees the transfers and the order, ch
 npm run checked-run       # checked deliveries with fresh accounts on testnet: wrong parts refused, a false blinded point caught, about 20 minutes (-- --help sends nothing)
 npm run authority -- open --ordinary ...   # sealed bundles, one transaction per guardian, where the instance's build has checked deliveries
 npm run verify -- --instance reference/checked.json   # read-only: the recorded run of checked-run (--snapshot reference/checked-snapshot.json: no network)
-npm run operator -- renounce   # after the key ceremony: gives up the operator's manager role and the registry's admin, for good (alone it shows a code and sends nothing; --confirm <code> does it; npm run operator -- grant comes before, if deploy could not grant the role)
+npm run operator -- renounce --instance <file>   # after the key ceremony: gives up the operator's manager role and the registry's admin, for good (alone it shows a code and sends nothing; --confirm <code> does it; npm run operator -- grant comes before, if deploy could not grant the role). renounce and grant need the instance named, with --instance <file> or WARRANT_INSTANCE: they have no default
 npm run no-admin-run      # an instance whose registry only the quorum's contract can write, with fresh accounts on testnet, about 20 minutes (setup, renounce, open and finish run it step by step with three people's cards)
 npm run verify -- --instance reference/no-admin.json   # read-only: the recorded run of no-admin-run, with no warning (--snapshot reference/no-admin-snapshot.json: no network)
 npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, with a checked warrant, about 12 minutes
@@ -87,7 +87,7 @@ repository checks; a few skip where they need another system's keystore, Unix fi
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
 
 **A holder's question.** `npm run holder -- <G...> --reference` tells an account holder which warrants name a
-transfer they sent or received: state, authority, dates, approvals, deliveries, `LATE`, violations and, on a checked warrant, the parts the contract refused. The page answers
+transfer they sent or received: state, authority, dates, approvals, deliveries, `LATE`, violations and, on a checked warrant, the parts the contract refused. When those could not all be looked for, a SKIP line says why and the command exits 3. The page answers
 the same question from the data it holds. Only revealed scopes can answer. Sealed or unrevealed scopes, and transfers
 that could not be read, are reported apart, never as a no. Without network, the command answers from the archive and
 names the ledger it stops at; `--recorded` skips the network.
@@ -301,7 +301,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
 3. **In this scheme a side channel is undetectable**, and two colluding guardians can open
-   anything. Violations see only what a guardian commits in its delivery, and on a checked warrant a refused part brings none, though the authority can read it in the failed transaction; `npm run verify` lists those that Horizon shows from the guardians' accounts, and exits 3 when Horizon does not answer ([PROTOCOL.md](PROTOCOL.md), section 16); tracing is future work.
+   anything. Violations see only what a guardian commits in its delivery, and on a checked warrant a refused part brings none, though the authority can read it in the failed transaction; `npm run verify` lists those that Horizon shows from the guardians' accounts, and exits 3 when it could not read them all ([PROTOCOL.md](PROTOCOL.md), section 16); tracing is future work.
 4. **A share is as safe as the guardian's account.** `share.json` and
    `identity.json` are encrypted at rest by default, the data key held by
    Windows DPAPI, the macOS keychain, the Linux Secret Service or a
@@ -321,7 +321,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    those circuits need one prover with the whole key (use mixed mode, whose choice of accounts needs a hook in the token). Only
    `Transfer` events are opened.
 9. **With the v0.8.0 registry, its admin can re-grant `manager`** unless it
-   renounces. On the reference instance it has not: the author's account that deployed it is admin and `manager` of the registry, and alone could put another key there for future transfers; `npm run verify` warns about it ([docs/THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). Our #983 registry prevents it, but it is our proposal ([offered on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
+   renounces. On the reference instance it has not: the author's account that deployed it is admin and `manager` of the registry, and alone could put another key there for future transfers; `npm run verify` warns about it ([docs/THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). On the instance of `reference/no-admin.json`, with scripted guardians on one computer, it has ([EVIDENCE.md](EVIDENCE.md), section 28); that cannot be undone. Our #983 registry prevents it, but it is our proposal ([offered on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
    on Dec 15, 2026; draft pull request [#1066](https://github.com/OpenZeppelin/stellar-contracts/pull/1066) since Dec 22, 2026, not reviewed yet: a maintainer answered that the review waits for the holidays; [upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)).
 10. **The OpenZeppelin stack.** Its diff audit of v0.8.0 covers, per Remura's
    reading, only part of the confidential code; proofs use the non-ZK

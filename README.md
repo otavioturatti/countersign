@@ -2,13 +2,13 @@
 
 A confidential token on Stellar hides every amount, but one auditor key reads them all. **Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.** One order can name up to eight transfers; on a checked warrant, even their number stays sealed until a notice date.
 
-**Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) is held by three people, each on their own computer. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), and the same key kept opening: the new guardian [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined. The other two are friends of the author ([who they are, and what is unproven](#guardians)). This instance runs the earlier build, which checks parts only after publication.
+**Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) is held by three people, each on their own computer. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author ([who they are, and what is unproven](#guardians)). This instance runs the earlier build, which checks parts only after publication. On [another instance](docs/EVIDENCE.md#28-dec-28-a-registry-with-no-admin-and-no-manager-but-the-contract) (scripted guardians, one computer), the operator gave up the registry's roles: only the quorum's contract can write the auditor key, and `npm run verify -- --instance reference/no-admin.json` has no warning.
 
 **Who it is for, and why they would pay.** Issuers of tokenized funds and bonds, held through banks and brokers, that do not want, or may not have, sight of balances. Today one stolen key exposes every holder's transfers. For a proposed US$18,000 to 72,000 a year for three guardian seats, no single key does. That price is a hypothesis: no issuer has validated it or adopted Countersign yet, and two guardians who collude could still open everything ([limits](#limits-stated-plainly)).
 
 ## Check it in a minute
 
-**In your browser:** [the page](https://otavioturatti.github.io/countersign/) checks, on opening, the reference instance against the Stellar testnet, with the code of `npm run verify -- --reference`. [Open one transfer yourself](https://otavioturatti.github.io/countersign/#try) (real cryptography, no chain). [Video](https://youtu.be/2mzx0N8ev48) (2:37).
+**In your browser:** [the page](https://otavioturatti.github.io/countersign/) checks, on opening, the reference instance on testnet. [Open one transfer yourself](https://otavioturatti.github.io/countersign/#try) (real cryptography, no chain). [Video](https://youtu.be/2mzx0N8ev48) (2:37).
 
 **From a clone:** Node 22.12 or newer, npm and git; no Rust, Docker, secret or wallet.
 
@@ -17,7 +17,7 @@ git clone https://github.com/otavioturatti/countersign.git && cd countersign
 npm ci
 npm run judge             # a minute, no network: rechecks the recorded runs
 npm run demo              # about 8 minutes, on testnet, with a cheating guardian
-npm run verify -- --reference   # rechecks the instance held by three people
+npm run verify -- --reference   # the three people's instance
 ```
 
 `npm test` runs 1045 tests (1083 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
@@ -38,14 +38,14 @@ Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warra
 
 ## What is new
 
-The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for OpenZeppelin's Confidential Tokens, unchanged:
+The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for OpenZeppelin's unchanged Confidential Tokens:
 
 - **A sealed, scoped request.** A warrant names up to 8 transfers. List and order stay sealed until a notice date.
-- **Delivery the contract checks.** On a checked warrant, the default on the new build, the contract refuses a wrong part as posted; blinded points hide the transfers and their number ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal. A refused part suspends nobody, and the authority can read it in the guardian's failed transaction: alone it opens nothing, two guardians' can. `npm run verify` lists those that Horizon shows from the guardians' accounts.
+- **Delivery the contract checks.** On a checked warrant, the contract refuses a wrong part as posted; blinded points hide the transfers and their number ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal. A refused part suspends nobody, and the authority can read it in the guardian's failed transaction: alone it opens nothing, two guardians' can. `npm run verify` lists those that Horizon shows from the guardians' accounts.
 - **Violations on chain.** On an ordinary warrant, a guardian that slips another transfer into its delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
 - **Requests as courts make them,** by account and period. Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
-- **A seat that changes hands, same key.** The contract checks each new guardian's proof; [it happened](#guardians) on the reference instance.
-- **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers of an organisation ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
+- **A seat that changes hands, same key.** The contract checks each new guardian's proof; [it happened](#guardians).
+- **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
 Others, in this event too, combine these techniques: [docs/PRIOR_ART.md](docs/PRIOR_ART.md).
@@ -121,17 +121,17 @@ GitHub's Linux, macOS and Windows runners held other instances' shares in public
 
 ## Limits, stated plainly
 
-1. **Testnet only**, with a fictional authority, **no external audit** ([internal reviews](docs/INTERNAL_REVIEW.md)).
+1. **Testnet only**, a fictional authority, **no external audit** ([internal reviews](docs/INTERNAL_REVIEW.md)).
 2. **Two colluding guardians open anything**, without a trace. The key is designed never to be assembled; that cannot be proven from outside.
 3. **A guardian that left keeps an old share**, which still works with another old one ([docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md)).
 4. **No clawback or continuous monitoring** under a Countersign key.
-5. **With the v0.8.0 registry, its admin can take the key back** unless it renounces. Our [fix](upstream/openzeppelin-983/README.md) is an unreviewed [draft pull request](https://github.com/OpenZeppelin/stellar-contracts/pull/1066).
+5. **With the v0.8.0 registry, its admin can take the key back** unless it renounces, for good. Our [fix](upstream/openzeppelin-983/README.md) is an unreviewed [draft pull request](https://github.com/OpenZeppelin/stellar-contracts/pull/1066).
 
 [All 14, in full](docs/REFERENCE.md#limits-stated-plainly).
 
 ## Prior work and pre-existing code
 
-All code and documentation here was written from Dec 15, 2026, inside the event's build period. Not ours: the confidential-token SDK, vendored unmodified from `brozorec/stellar-confidential-token-sdk` (MIT, a personal repository marked not audited); the OpenZeppelin v0.8.0 wasm, read from Remura's mainnet contracts; and what [REUSE.md](REUSE.md) lists.
+All code and documentation was written from Dec 15, 2026, inside the event's build period. Not ours: the confidential-token SDK, vendored unmodified from `brozorec/stellar-confidential-token-sdk` (MIT, a personal repository marked not audited); the OpenZeppelin v0.8.0 wasm, read from Remura's mainnet contracts; what [REUSE.md](REUSE.md) lists.
 
 Built with an AI coding assistant (Claude), directed and reviewed by the author.
 

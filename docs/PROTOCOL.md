@@ -1501,13 +1501,18 @@ transactions of every account that was a guardian, since the RPC cannot list
 them and forgets them after about 7 days. On Dec 28 Horizon had them back to
 ledger 128, before any instance of ours. Each one's hash and signature are checked
 against its envelope, and `--history` also looks it up in two of the network's
-history archives. That the list is whole rests on Horizon. When Horizon does
-not answer, the line is a SKIP and the command exits 3: it never reads as "none
-refused". A part is a warning, except a right one the contract already had,
-which leaves nothing new. A recorded snapshot holds what was read when it was
+history archives. That the list is whole is Horizon's word; that each
+transaction failed, and its ledger, are too until `--history`. When Horizon does
+not answer, does not know a guardian's account or gives an empty list for it,
+the line is a SKIP and the command exits 3: it never reads as "none refused".
+A transaction without a signature of the account's own key is not laid to the
+guardian: it is a SKIP with the reason, left out of `--history`. A part is a
+warning, except a right one refused when the contract already had it, which
+leaves nothing new; a right part refused before the contract accepted that
+guardian's is a warning too. A recorded snapshot holds what was read when it was
 made, and the page, which does not ask Horizon, shows those recorded parts.
 `npm run holder` tells the holder of a transfer the warrant names about the
-same parts. What does not show: a refused `deliver`, or whatever a guardian sends in
+same parts, and exits 3, with a SKIP line that says why, when it could not look for them all. What does not show: a refused `deliver`, or whatever a guardian sends in
 another call, from another account or outside the network. As a deterrent the
 refusal stays a limit of the same kind as a leak through a side channel, which
 the contract cannot see either; the difference is this trace.
