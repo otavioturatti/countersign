@@ -4,8 +4,8 @@ The README shows the current state of Countersign. This page keeps every recorde
 testnet run, oldest first, with a stellar.expert link for each transaction. A
 repository test (`npm run test:repo`) checks that every transaction hash and
 contract address cited here was written down by a run, in `gate/`,
-`contracts/warrant/evidence/`, `fixtures/demo/`, `reference/joint-testnet.json`
-or `reference/machines-testnet.json`.
+`contracts/warrant/evidence/`, `fixtures/demo/`, `reference/joint-testnet.json`,
+`reference/machines-testnet.json` or `reference/machines-testnet-sealed.json`.
 
 The runs a reader is most often sent to, and what each does not prove:
 
@@ -17,7 +17,7 @@ The runs a reader is most often sent to, and what each does not prove:
 | A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
 | A request by account and period, Dec 27 (section 25) | Nothing left out and nothing extra, checked by the guardians and by anyone | Enforcement by the contract, which does not know the request |
 | Checked deliveries, Dec 27 (section 27) | The contract refused wrong parts as they were posted, with the transfers still sealed; a false blinded point was caught | That the points are right before the notice date: the guardians check that, not the contract |
-| Three machines, Dec 27 (section 26), with sealed deliveries | Three operating systems each made and held one share | Three independent people: one script, one company |
+| Three machines, Dec 27 and 28 (section 26): one run with a checked warrant, an earlier one with sealed deliveries | Three operating systems each made and held one share; in the checked run the contract accepted sixteen parts as they were posted | Three independent people: one script, one company |
 
 Two words used below:
 
@@ -26,7 +26,8 @@ Two words used below:
   name, with the SHA-256 of its wasm and the commit it was built from, and CI
   rebuilds it from that commit. `warrant-phase2` to `warrant-phase4`,
   `warrant-rfc9591`, `warrant-reshare` and `warrant-dec18` are earlier
-  builds; `warrant-dec20` is the current one (sections 17 and 18), and `warrant-dec27` adds
+  builds; `warrant-dec20` is the one the reference instance and the runs
+  of Dec 20 use (sections 17 and 18), and `warrant-dec27`, which new instances get, adds
   checked deliveries to it without superseding it (section 27). Each pin also says
   what it is for: `npm run verify` and the page call a build `ok` only when it
   is for an instance and no later build superseded it (today
@@ -553,7 +554,7 @@ Every line of output of the guardian runs is in the `.log` file next to each
 ## 17. Dec 20: the build `warrant-dec20`
 
 On Dec 20, 2026, the runs of sections 5, 6, 12, 13 and 14 ran three times on
-the build pinned as `warrant-dec20`, the current one, with the same wasm each
+the build pinned as `warrant-dec20`, which the reference instance runs too, with the same wasm each
 time, as the guardian command changed during the day with the fixes of the
 verification of Dec 20 ([INTERNAL_REVIEW.md](INTERNAL_REVIEW.md), "Later
 passes"). The guardians were accounts on one machine, each command its own
@@ -967,17 +968,59 @@ that run is not recorded here.
 ## 26. Dec 27: three guardians on three operating systems, in public
 
 The workflow [machines.yml](../.github/workflows/machines.yml), run by GitHub
-Actions at commit `12e06d0`:
-[run 52151938910](https://github.com/otavioturatti/countersign/actions/runs/52151938910),
-five jobs, all passed, from 18:23 to 18:40 UTC. Three jobs were the guardians, each on
-its own runner; a fourth was the issuer, the sender's wallet and the
-authority. While running, the jobs met only on the testnet, and the workflow
-uses no repository secret. Contract
-`CDCNDQ5MEPIJL5SPGDATEXPXMQCYCTFYSODEJGPNNNY75HM7RV7C6HMO`, on `warrant-dec20`.
+Actions, has five jobs. Three are the guardians, each on its own runner; a
+fourth is the issuer, the sender's wallet and the authority; the fifth checks
+the result. While running, the jobs meet only on the testnet, and the workflow
+uses no repository secret. Two runs are recorded here: one whose warrant the
+contract checked part by part, and an earlier one with sealed deliveries.
+
+**The run with a checked warrant.** [Run 52198428315](https://github.com/otavioturatti/countersign/actions/runs/52198428315),
+at commit `d4be1bd`, attempt 1, all five jobs passed, from 00:55 to 01:16 UTC on Dec 28.
+Contract `CCFOOMWAZMOJJWK3ITT7EL6LVHENKURO7EBPOFEZIXSU5E6NAU2UYDTC`, on `warrant-dec27`.
 Record: [reference/machines-testnet.json](../reference/machines-testnet.json).
 
-This run was on the build `warrant-dec20`, with sealed deliveries: its contract did not check the parts as they were
-posted. The same roles now use a checked warrant; the run recorded with one, on one computer, is in section 27.
+| Guardian | Operating system, as its job printed it | Account it made | Job log |
+|---|---|---|---|
+| 1 | Linux X64 image ubuntu26 20261214.36.1 | [GDMU6BQMIFE53O7VGRRSY3TRWOMJ7N6KDHTLHLQO7KIAHCJETVA6G77K](https://stellar.expert/explorer/testnet/account/GDMU6BQMIFE53O7VGRRSY3TRWOMJ7N6KDHTLHLQO7KIAHCJETVA6G77K) | [161414342690](https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342690) |
+| 2 | macOS ARM64 image macos15 20261215.0602.1 | [GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2](https://stellar.expert/explorer/testnet/account/GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2) | [161414342654](https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342654) |
+| 3 | Windows X64 image win25-vs2026 20261213.340.1 | [GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N](https://stellar.expert/explorer/testnet/account/GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N) | [161414342565](https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342565) |
+
+| What | Evidence |
+|---|---|
+| Countersign deployed, once the three machines had announced themselves | [963d14c3...](https://stellar.expert/explorer/testnet/tx/963d14c32c90b8f3086efc10e8b4463f14710fc53cdd16d162fa5fda7e964a54) |
+| The registry with our fix for OpenZeppelin #983 binds its auditor id to it | [999db40b...](https://stellar.expert/explorer/testnet/tx/999db40be51566fc6717fe1073e467b621bb81b6e1fcc9fd2b3386f8b57e2d7d) |
+| Key ceremony, guardian 1 | [5aaed55b...](https://stellar.expert/explorer/testnet/tx/5aaed55bd293bc192210190b53b40caa12d5220e5d069af2aa7168ac4374ebbd), [1a9402a7...](https://stellar.expert/explorer/testnet/tx/1a9402a706244fa68fc0c25014f1772cc3bc64c2375d29e099b7423cdd86ac02), [7aa61325...](https://stellar.expert/explorer/testnet/tx/7aa61325489671fb804dd140b62550dcd83518f0e45a1fe2723969b154f4f24e) |
+| Key ceremony, guardian 2 | [8626e0d5...](https://stellar.expert/explorer/testnet/tx/8626e0d59100e44ebacf920487efe73e4e24d19523d65483fbc67b8326dab32b), [1bb8af80...](https://stellar.expert/explorer/testnet/tx/1bb8af809f5859cc501d1a02de9c085ba9d657f7123901c4b4cb884a20aadae2), [413fe65e...](https://stellar.expert/explorer/testnet/tx/413fe65ec9e88b9ed181c76b3d41111a958f009072911b6ee8cbefa9721ed177) |
+| Key ceremony, guardian 3 | [163a3c3e...](https://stellar.expert/explorer/testnet/tx/163a3c3e4fdabeff8f126a60a819024cdce365c5d175b1df36a2a957d4e17f6e), [a1f2870b...](https://stellar.expert/explorer/testnet/tx/a1f2870bcdc5c9886934d75904b12ba0a5ed11bc46b5ccc4b24d4dc80b0c8b57), [18c0dd62...](https://stellar.expert/explorer/testnet/tx/18c0dd6265058f237d719e8520c81a08d26d3cdec247e0a763e7c5264173e5c1) |
+| Guardians 2 and 3 prove possession of the key together | [b9f37085...](https://stellar.expert/explorer/testnet/tx/b9f37085eb57686769b6f8e32f7c5c9884f4e334d53b763a1b85951130c50012), [0fe47313...](https://stellar.expert/explorer/testnet/tx/0fe47313bc8d88f9cb94d124c2c472425ec147a17441fcea343f50dc83a7addd), [eacb5ce8...](https://stellar.expert/explorer/testnet/tx/eacb5ce858f3d5aeea0c81589596c40b2138f74b5d5b02cd76ed7049db8c0e70), [23385436...](https://stellar.expert/explorer/testnet/tx/2338543617b3028fc3872eb11dc11daeba554bd043e837d5fe460b466edf30b2) |
+| A confidential transfer | [57b4ee39...](https://stellar.expert/explorer/testnet/tx/57b4ee3999fc18d83b536022ac28900b0ac7fc9f78465100c5c761adc35ae797) |
+| The authority registers, and opens warrant 1 with eight blinded points | [7be00701...](https://stellar.expert/explorer/testnet/tx/7be007011efef884a95f9dd8438ed1c9068fec4fec6e4bb818f7f382bdce6a20), [f18a10a0...](https://stellar.expert/explorer/testnet/tx/f18a10a010ea2947af03db2abab72871b5bdb8b732d076a2fafba1464b51ca62) |
+| Guardian 2 endorses the authority and approves | [6e7a07a5...](https://stellar.expert/explorer/testnet/tx/6e7a07a538f1a8a3a60022716d3cbee4781463c34410f2fb4cb90d0bb8ad4045), [cd452e38...](https://stellar.expert/explorer/testnet/tx/cd452e38bc4f21c8649341207f997c1c0cd64cd7f3ab7b5468ff04cbafd34138) |
+| Guardian 3 endorses the authority and approves | [9bbfe5a4...](https://stellar.expert/explorer/testnet/tx/9bbfe5a4fae1bacb687a187a1507436b0f8fdf937dcae4b724774477ef609901), [cf5db10b...](https://stellar.expert/explorer/testnet/tx/cf5db10bee48167aca5ce04aef663d3b9f11019e1b5482e08f69320f00d0fd90) |
+| Guardian 2 posts its eight parts (`deliver_item`); the contract checks and accepts each | [121d5abb...](https://stellar.expert/explorer/testnet/tx/121d5abba9d05e3b7f7c7d60af48bf3054ba7be1bacd3673873757b32b8428c4), [46c3850b...](https://stellar.expert/explorer/testnet/tx/46c3850be59b6474e80efb4df661ed04704149086df392d63c933c01e3382181), [74125852...](https://stellar.expert/explorer/testnet/tx/7412585284c027066fbc6bbc549fc3463e98aab994568701f267c3d6c6fe66ba), [655ff839...](https://stellar.expert/explorer/testnet/tx/655ff8390eb57c31bff06b6a3bcdf0be41f54533423fca05bbfc3c4fb312b0a2), [3b7843cb...](https://stellar.expert/explorer/testnet/tx/3b7843cba585962c6028a413b38b6be1110d7dd857b0a922a8156dd3fa10524a), [e695b69c...](https://stellar.expert/explorer/testnet/tx/e695b69c3e92f3d4cc526836b5ea623b9fa867939cc9e197791173c50fdd1583), [53285adf...](https://stellar.expert/explorer/testnet/tx/53285adf58e7ff3eba69c43f9aad497e49abc98d4bb3124f6715d5e599ff7b4c), [97179f7f...](https://stellar.expert/explorer/testnet/tx/97179f7fad08865d7cf08b7ef2b09794ab058ec23ede6e51de821d8b6a334d3b) |
+| Guardian 3 posts its eight parts (`deliver_item`); the contract checks and accepts each | [6e89deda...](https://stellar.expert/explorer/testnet/tx/6e89dedad9d3c50d08e09c527b25cd96f1ce49172cae580d76aae64ac43be364), [1ba5b76e...](https://stellar.expert/explorer/testnet/tx/1ba5b76e18b9eca68bcc56fc7f4fe9c0642196a7e8c58daffa67a157b08ecb4b), [d3ca5610...](https://stellar.expert/explorer/testnet/tx/d3ca5610e44114355dad5f5f8c6306757703e4c54a0bcbbc5a2467dd46bf216c), [61743eea...](https://stellar.expert/explorer/testnet/tx/61743eeac35ce854522a686c1a9479a5b7ae85acd5c289ffc83f8bce68b70b73), [02bee881...](https://stellar.expert/explorer/testnet/tx/02bee881c14e193dcd71066734970434622c2f66f0bdba855308097354226470), [61170021...](https://stellar.expert/explorer/testnet/tx/611700217ffdb756cc2afb6aa7da80fabb4e8b51df3e9dcaf842e77e176c3cca), [a2b34664...](https://stellar.expert/explorer/testnet/tx/a2b34664acf800ac11cc53d87668eb020168cc58bd1cc4f9fa41040806ecbe82), [5df12fe2...](https://stellar.expert/explorer/testnet/tx/5df12fe2fa7473f66cb56ade34055b93c7abd005d06c96e08bdbc92b051a24e4) |
+| At the notice date the authority reveals the scope | [50d2fefc...](https://stellar.expert/explorer/testnet/tx/50d2fefcbc4e2eb628c6d5cd211cf2266950b520fa1a44e8a0f4808b9582f512) |
+
+The [authority's job](https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342405)
+opened 17.5 XLM, with 32.5 XLM left to the sender, and the sender's wallet
+said the same. The [fifth job](https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161422531519)
+compared the contract's guardians with the addresses the three jobs had
+printed, and ran `npm run verify` on the instance. No wrong part was posted in this run, so it
+shows sixteen parts accepted and none refused; the refusals are in section 27.
+
+`npm run machines -- check --offline` checks this record with no network: each
+transaction is signed by the account it names and hashes to its hash (42 facts). Without
+`--offline` it asks the testnet for the guardians and for the sender of each
+transaction, and `--history` reads the 36 transactions from two of the
+network's history archives (46 facts).
+`npm run verify -- --instance reference/machines-testnet.json` recomputes the
+instance (26 facts). All were ok on Dec 28, UTC.
+
+**The earlier run, with sealed deliveries.** [Run 52151938910](https://github.com/otavioturatti/countersign/actions/runs/52151938910),
+at commit `12e06d0`, five jobs, all passed, from 18:23 to 18:40 UTC on Dec 27. Contract
+`CDCNDQ5MEPIJL5SPGDATEXPXMQCYCTFYSODEJGPNNNY75HM7RV7C6HMO`, on the build `warrant-dec20`: it did not check
+the parts as they were posted, only once they were published.
+Record: [reference/machines-testnet-sealed.json](../reference/machines-testnet-sealed.json).
 
 | Guardian | Operating system, as its job printed it | Account it made | Job log |
 |---|---|---|---|
@@ -1005,24 +1048,22 @@ said the same. A [fifth job](https://github.com/otavioturatti/countersign/action
 then compared the contract's guardians with the addresses the three jobs had
 printed (37 facts, all ok) and ran `npm run verify` on the instance (27 facts, all ok; 28 now that it also reads who can replace the registry's key: nobody but the contract, as this registry has our #983 fix).
 
-`npm run machines -- check --offline` checks the record with no network: each
-transaction is signed by the account it names and hashes to its hash. Without
-`--offline` it asks the testnet for the guardians and for the sender of each
-transaction, and `--history` reads those 24 transactions from two of the
-network's history archives: 34 facts, all ok, on Dec 27.
-`npm run verify -- --instance reference/machines-testnet.json` recomputes the
-instance; for when the RPC forgets the transfer, the token's events are in
-`reference/archive/`. The pages of the jobs and the signed transactions were
-added to the record after the run. That day we also paid, from another
-account, to keep the entries of its three contracts on the ledger for about 170 days.
+The same commands check this record when they are given its file:
+`npm run machines -- check reference/machines-testnet-sealed.json` (with `--history` too, 24 transactions: 34 facts, all ok) and
+`npm run verify -- --instance reference/machines-testnet-sealed.json`.
 
-What it does not show: the ledger shows three accounts, not three machines.
+**Keeping both checkable.** For when the RPC forgets the transfers, the events of both tokens are in
+`reference/archive/`. After each run we added the pages of its jobs to its record (to the earlier one, the signed
+transactions too), and paid, from another account, to keep the entries of its three contracts on the ledger for about
+170 days.
+
+What neither run shows: the ledger shows three accounts, not three machines.
 That each account was made on a given runner is what the public job logs say,
 and GitHub shows logs only to a signed-in user and for a limited time. The three runners followed one
 script from one repository and belong to one company, so they are not three
 independent people: the evidence for that is the reference instance (sections
 18 and 19). The script answered yes where a guardian would read and decide,
-and its log shows the order, which is fiction, before the notice date.
+and the coordinator's log shows the order, which is fiction, before the notice date.
 
 ## 27. Dec 27: parts checked by the contract when they are posted
 
@@ -1087,7 +1128,7 @@ mainnet: [COSTS.md](COSTS.md) and [costs-checked-dec27.json](../contracts/warran
 - `npm run machines -- local`, 11 min 28 s from a clone that had never run it, contract
   `CBQ47E7RIHAG2JBL6YA6RVQ2OSDA62CK4BZNX3ACBDUX4QCPD3BIEGIT`: the four processes of section 26 on one computer, with a
   checked warrant ([3358e715...](https://stellar.expert/explorer/testnet/tx/3358e715585dc7a0591d38a77e394d3e9dfa55b694e300e88d6d8918e6068ba3)) and sixteen parts accepted. Its last line is
-  "46 facts checked: 46 ok, 0 warnings, 0 failed". The public run of section 26 is an earlier one, with sealed deliveries.
+  "46 facts checked: 46 ok, 0 warnings, 0 failed". The public run with a checked warrant, a few hours later, is in section 26.
 
 The demo's lines are in [testnet-demo-checked-dec27.json](../contracts/warrant/evidence/testnet-demo-checked-dec27.json) and its
 chain data in [testnet-demo-checked-dec27-snapshot.json](../contracts/warrant/evidence/testnet-demo-checked-dec27-snapshot.json), which

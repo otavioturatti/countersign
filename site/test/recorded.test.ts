@@ -145,7 +145,7 @@ function assertMachines(doc: FakeDocument): void {
   assert.equal(rows.length, 3);
   for (const [i, s] of m.systems.entries()) {
     const row = rows[i]!;
-    const deliver = m.transactions.find((t) => t.fn === "deliver" && t.source === s.address);
+    const deliver = m.transactions.filter((t) => t.fn === "deliver_item" && t.source === s.address).at(-1);
     assert.ok(row.textContent.startsWith(s.os.split(" image ")[0]!), row.textContent);
     assert.ok(row.textContent.includes(s.os.split(" image ")[1]!));
     assert.deepEqual(hrefs(row), [accountUrl(s.address), ...(deliver ? [txUrl(deliver.hash)] : []), m.run.jobs![i]!.url]);

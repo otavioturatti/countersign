@@ -181,7 +181,7 @@ const pageLink = (href: string, label: string, context?: string): Child => h("a"
 export function renderMachines(): HTMLElement {
   const { contract, machines: m } = publicRun;
   const job = (name: string) => m.run.jobs.find((j) => j.name === name)!.url;
-  const delivery = (address: string) => m.transactions.find((t) => t.fn === "deliver" && t.source === address);
+  const delivery = (address: string) => m.transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === address).at(-1);
   const answered = m.systems.filter((s) => delivery(s.address)).map((s) => s.index);
   return h(
     "div",

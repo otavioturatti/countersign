@@ -51,15 +51,15 @@ npm run verify -- --joint    # read-only: both recorded runs of demo:joint and t
 npm run authority -- request --account <G...> --from <2026-12-20> --until <2026-12-27> --legal-file <path>   # asks for a person and a period (--dry-run shows it, --record files the sealed orders)
 npm run verify -- --request --history   # read-only: the recorded request by account and period names every transfer, and no other
 npm run verify -- --statement <file>    # the statement someone holds is the one the chain commits to (with --request, --instance or --contract)
-npm run request-run       # that request again with fresh accounts on testnet, about 22 minutes (its warrants are ordinary ones, with sealed deliveries)
+npm run request-run       # that request again with fresh accounts on testnet, about 22 minutes (its warrants are ordinary ones, with sealed deliveries; -- --help sends nothing)
 npm run authority -- joint --cosigner <G...>     # makes the authority's account need another party's signature too
 npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, request, extend and publish
 npm run cosign -- <file>  # the other party sees the transfers and the order, checked against the call's hashes, signs and sends it (npm run cosign -- init makes its key)
-npm run checked-run       # checked deliveries with fresh accounts on testnet: wrong parts refused, a false blinded point caught, about 20 minutes
+npm run checked-run       # checked deliveries with fresh accounts on testnet: wrong parts refused, a false blinded point caught, about 20 minutes (-- --help sends nothing)
 npm run authority -- open --ordinary ...   # sealed bundles, one transaction per guardian, where the instance's build has checked deliveries
 npm run verify -- --instance reference/checked.json   # read-only: the recorded run of checked-run (--snapshot reference/checked-snapshot.json: no network)
 npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, with a checked warrant, about 12 minutes
-npm run machines -- check # read-only: the public run on three machines, its guardians and the sender of each transaction (--offline, --history)
+npm run machines -- check # read-only: the public run on three machines with a checked warrant, its guardians and the sender of each transaction (--offline, --history)
 npm run guardian-proofs   # each guardian's account signed its GitHub name, and posted it from there
 npm test                  # every package, the page and the example, no network
 npm run typecheck
@@ -73,7 +73,10 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 1032 tests (1067 in the runner's count, with subtests) and `npm run test:repo` runs 69
+Every command above that can send transactions answers `--help` (`npm run checked-run -- --help`) with what it does and
+stops there: it sends nothing and does not touch the network.
+
+On Dec 27, 2026, `npm test` runs 1036 tests (1072 in the runner's count, with subtests) and `npm run test:repo` runs 69
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -128,7 +131,7 @@ committed record alone. The transfers in the scopes are synthetic.
 
 **Three machines.** `npm run machines -- local` runs three guardians and a coordinator as four processes that share
 only the testnet. `.github/workflows/machines.yml`, started by hand from the Actions tab, runs the same roles on Linux,
-macOS and Windows runners, without repository secrets; [docs/EVIDENCE.md](EVIDENCE.md), section 26, has one such run, with sealed deliveries: since then both use a checked warrant.
+macOS and Windows runners, without repository secrets; [docs/EVIDENCE.md](EVIDENCE.md), section 26, has two such runs: one with a checked warrant, as both use now, and an earlier one with sealed deliveries (`reference/machines-testnet-sealed.json`).
 They find each other through an account whose key anyone can derive from the run's public id: an outsider who writes there can make the run fail, and the run checks what it reads. `npm run machines -- check`
 compares its record (or another, given as a file) with the testnet: the contract's guardians, and the account that sent
 each transaction; `--history` reads the transactions from the history archives, and `--offline` checks only that each
@@ -140,7 +143,8 @@ ledger with the recorded outcome, and that its envelope hashes to the recorded h
 keep this until the testnet is reset. For the reference instance that covers its deploy and role grant, its token's
 events, the key ceremony, warrants 1 and 2 and the guardian replacement, two failed transactions included
 (`reference/archive/`); with `--attacks` or `--joint`, every transaction of that record. The archives hold no transaction meta, so contract events, return values and contract error
-codes are not confirmed. All the archives are run by the SDF, and the ledger header chain is not recomputed.
+codes are not confirmed. Right after a new recording, `npm run verify -- --joint --history` can say `NOT checked` and exit with 3,
+because the archives have not published those ledgers yet; run again some minutes later, it exits with 0. All the archives are run by the SDF, and the ledger header chain is not recomputed.
 
 [site/index.html](../site/index.html) opens in a browser with no command. When it opens, your browser reads the
 reference instance from the testnet and checks it with the functions `npm run verify -- --reference` runs, who can
@@ -201,7 +205,7 @@ to end on Dec 20, 2026 in the recorded `npm run demo -- --full`, contract
 | The contract checks a published delivery proof (`challenge_item`): valid, 250.6M of the 400M instruction limit | [637211be...](https://stellar.expert/explorer/testnet/tx/637211be18453716779c5b148c67ddcccbc470c2a96723b65d14d141b30f2457) |
 
 The key ceremony, the two warrants and the guardian swap of the reference instance ran between three people
-([Guardians](../README.md#guardians)); one public run used three machines of one company; in every other run the three guardians were three accounts on one machine. Those show the
+([Guardians](../README.md#guardians)); two public runs used three machines of one company; in every other run the three guardians were three accounts on one machine. Those show the
 protocol, not separate operators. The proof of possession, complaints and timeouts in the key ceremony, `OutOfScope`,
 `BadProof` and every earlier run, oldest first: [docs/EVIDENCE.md](EVIDENCE.md).
 
@@ -286,7 +290,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 ## Limits, stated plainly
 
 1. **Testnet only**, with a fictional authority; the legal profiles are
-   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies, the warrants and the guardian swap of the reference instance, and one public run on three machines.
+   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies, the warrants and the guardian swap of the reference instance, and two public runs on three machines.
 2. **An opening reveals more than the amount** (the sender's balance after the
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.

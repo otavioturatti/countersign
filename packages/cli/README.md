@@ -39,7 +39,8 @@ keystore is planned, not built ([docs/THREAT_MODEL.md](../../docs/THREAT_MODEL.m
   with `--force` (it holds the sealed copies of the orders and the published
   texts); give `--out <file>` for a new instance;
 - the registry's role (`manager` in v080, `bind_auditor` in bound mode) goes
-  only to the current pinned build of `deployments/warrant-wasm.json`, unless
+  only to an instance build pinned in `deployments/warrant-wasm.json` that none
+  superseded (today `warrant-dec20` and `warrant-dec27`), unless
   `--grant-unpinned` asks for it.
 
 It then prints a summary (wasm and pin, registry, auditor id, token, the three
