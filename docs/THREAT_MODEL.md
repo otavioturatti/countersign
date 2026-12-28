@@ -233,7 +233,7 @@ be within reach of the issuer's courts, and what that costs). The demo and the r
 one machine, except the key ceremonies, the two warrants and the guardian swap of the
 reference instance (three people, each on their own computer; two of them
 approved and delivered each warrant, and between the two the author's seat passed to a person from outside the project)
-and one public run on three machines that GitHub operates;
+and two public runs, each on three machines that GitHub operates;
 they show the protocol, not that separation.
 
 ## Tipping off
@@ -617,8 +617,9 @@ and accepted for this version:
   diagnostic events the RPC keeps about 7 days; the ledger and the history
   archives keep only that the call trapped, so afterwards the codes rest on
   this repository's record. The transfers in those scopes are synthetic.
-- **What the public run on three machines shows.** Three GitHub runners with
-  three operating systems were the guardians of one testnet instance, with sealed deliveries
+- **What the public runs on three machines show.** In each of two runs, three GitHub runners with
+  three operating systems were the guardians of one testnet instance. In one the contract checked
+  each part as it was posted; in the earlier one the deliveries were sealed
   ([EVIDENCE.md](EVIDENCE.md), section 26). The ledger shows three accounts,
   not three machines: which runner made each account is what the job logs
   say, and GitHub shows them only to a signed-in user and for a limited time. The runners follow one script

@@ -361,13 +361,18 @@ test("machines: a record that is not one is refused", () => {
 });
 
 const committed = (): MachinesRecord => readMachinesRecord(machinesRecordPath());
+/** The earlier public run, whose deliveries were sealed. */
+const sealed = (): MachinesRecord => readMachinesRecord(join(REPO_ROOT, "reference", "machines-testnet-sealed.json"));
 
-test("machines: the committed record is of a public run and agrees with its own signed transactions", () => {
-  const r = committed();
-  const lines = machinesRecordChecks(r);
-  assert.equal(exitCode(lines), 0, lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
-  assert.deepEqual(r.machines.systems.map((s) => s.os.split(" ")[0]), ["Linux", "macOS", "Windows"]);
-  assert.deepEqual(r.machines.run.jobs?.map((j) => j.name), ["guardian 1", "guardian 2", "guardian 3", "coordinator and authority", "verify"]);
+test("machines: each committed record is of a public run and agrees with its own signed transactions", () => {
+  for (const [r, run, parts, sealedOnes] of [[committed(), "52198428315", 16, 0], [sealed(), "52151938910", 0, 2]] as const) {
+    const lines = machinesRecordChecks(r);
+    assert.equal(exitCode(lines), 0, lines.filter((l) => l.verdict !== "ok").map((l) => l.text).join("\n"));
+    assert.equal(r.machines.run.id, run);
+    assert.deepEqual(["deliver_item", "deliver"].map((fn) => r.machines.transactions.filter((t) => t.fn === fn).length), [parts, sealedOnes]);
+    assert.deepEqual(r.machines.systems.map((s) => s.os.split(" ")[0]), ["Linux", "macOS", "Windows"]);
+    assert.deepEqual(r.machines.run.jobs?.map((j) => j.name), ["guardian 1", "guardian 2", "guardian 3", "coordinator and authority", "verify"]);
+  }
 });
 
 test("machines: with no network, a changed hash, sender, call, signature or a missing envelope fails the record", () => {
@@ -376,7 +381,7 @@ test("machines: with no network, a changed hash, sender, call, signature or a mi
     change(r);
     return machinesRecordChecks(r).filter((l) => l.verdict === "fail").map((l) => l.text).join("\n");
   };
-  const deliver = (r: MachinesRecord) => r.machines.transactions.find((t) => t.fn === "deliver")!;
+  const deliver = (r: MachinesRecord) => r.machines.transactions.find((t) => t.fn === "deliver_item")!;
   assert.match(fails((r) => (deliver(r).hash = "ab".repeat(32))), /hashes to another transaction/);
   assert.match(fails((r) => (deliver(r).source = r.guardians[0]!.address)), /not two guardians that did both[\s\S]*its envelope is deliver/);
   assert.match(fails((r) => (deliver(r).fn = "approve")), /its envelope is deliver/);

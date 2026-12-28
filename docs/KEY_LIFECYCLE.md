@@ -8,7 +8,7 @@ with the real commands, what the code cannot do and why, and what a later
 version could do. Testnet only; the guardians were accounts on one machine
 in every recorded run except the key ceremonies, the warrants and the
 guardian swap of the reference instance (three people, each on their own computer:
-[EVIDENCE.md](EVIDENCE.md), sections 15, 18, 19, 21 and 22) and one public run on three
+[EVIDENCE.md](EVIDENCE.md), sections 15, 18, 19, 21 and 22) and two public runs on three
 machines of one company (section 26).
 
 ## What an instance fixes for life

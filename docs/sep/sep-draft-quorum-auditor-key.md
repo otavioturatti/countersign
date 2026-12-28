@@ -2287,8 +2287,8 @@ R of the proof of possession
 - Status: testnet only. In every recorded run but two groups, the three
   guardians were three accounts on one machine, so the runs show the protocol, not
   independent operators. The two are the key ceremonies, the warrants and the guardian swap of the
-  reference instance, whose three guardians are three people on their own computers, and one
-  public run on three machines of one company. No
+  reference instance, whose three guardians are three people on their own computers, and two
+  public runs on three machines of one company. No
   external audit.
 
 ## Changelog
