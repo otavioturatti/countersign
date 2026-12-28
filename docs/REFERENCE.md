@@ -246,7 +246,7 @@ npm run guardian
 ```
 
 The project was named Warrant until Dec 27, 2026. A clone made before that is in a folder named `warrant`: use `cd ~/warrant`
-there, and `git pull` keeps working.
+there, and `git pull` keeps working. The fictional court orders in `reference/testnet.json` still say "the Warrant reference instance": a salted hash of each text is on chain, so the text cannot change.
 
 `npm run guardian` with no arguments shows what is pending and does your part
 (on an instance for the #983 registry, that includes the proof of possession).

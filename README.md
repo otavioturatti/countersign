@@ -1,6 +1,6 @@
 # Countersign
 
-A confidential token on Stellar hides every amount, but one auditor key reads them all. **Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.** One order can name up to eight transfers; on a checked warrant, even their number stays sealed until a notice date.
+A confidential token on Stellar hides every amount, but one auditor key reads them all. **Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.** One order can name up to eight transfers; on a *checked warrant* (the contract verifies each guardian's part when posted, over blinded points), even their number stays sealed until a notice date.
 
 **Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) is held by three people, each on their own computer. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author ([who they are, and what is unproven](#guardians)). No single instance shows everything:
 
@@ -23,8 +23,8 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 ```
 git clone https://github.com/otavioturatti/countersign.git && cd countersign
 npm ci
-npm run judge             # one to two minutes, no network: rechecks the recorded runs
-npm run demo              # about 8 minutes, on testnet, with a cheating guardian
+npm run judge             # 1-2 minutes, no network: rechecks recorded runs
+npm run demo              # ~8 minutes, on testnet, with a cheating guardian
 npm run verify -- --reference   # the three people's instance
 ```
 
@@ -45,19 +45,19 @@ Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27,
 
 The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for OpenZeppelin's unchanged Confidential Tokens:
 
-- **Up to eight transfers under one seal** until a notice date. Since Dec 27, a checked warrant hides their number.
+- **Up to eight transfers under one seal** until a notice date. Since Dec 27, checked warrants hide their number.
 - **Three people, and a seat that changed hands, same key.** The contract checks each new guardian's proof.
-- **Violations on chain.** On an ordinary warrant, a guardian that slips another transfer into its delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
+- **Violations on chain.** On an *ordinary warrant* (parts checked once published), a guardian that slips another transfer into its delivery is then recorded and suspended. A delivery nobody can publish escapes this.
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
 **Added on Dec 27 and 28, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each;** code and design are ours:
 
-- **Parts checked as posted.** On a checked warrant, the contract refuses a wrong part, over blinded points ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal. A refused part suspends nobody and stays readable by the authority: alone it opens nothing, two guardians' can.
+- **Parts checked as posted.** On a checked warrant, the contract refuses a wrong part ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal. A refused part suspends nobody and stays readable by the authority: alone it opens nothing, two guardians' can.
 - **Requests by account and period.** Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
 - **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Holder lookup.** `npm run holder -- <G...> --reference` tells a holder which warrants name their transfers.
 - **History archives.** `npm run verify -- --reference --history` rechecks recorded transactions there.
-- **Attacks on testnet**, and **a registry with no admin**: both in the table above.
+- **Attacks on testnet**, and **a registry with no admin**: both above.
 
 ## How it works
 
@@ -87,7 +87,7 @@ sequenceDiagram
 
 **What an opening reveals:** the amount, the sender's balance after the transfer and the blinding factors.
 
-**What the violations deter:** an official delivery that hands over more than the warrant names (`WrongPoint`). Leaks through a side channel are undetectable.
+**What the violations deter:** an official delivery that hands over more than the warrant names (`WrongPoint`). Leaks by side channel are undetectable.
 
 [What is proven](docs/PROTOCOL.md), [what is not](docs/THREAT_MODEL.md).
 
@@ -119,7 +119,7 @@ The [reference instance](reference/testnet.json) is held by three different peop
 
 - **[Mixed mode](docs/ISSUERS.md).** Accounts an intermediary serves go under the Countersign key; self-custodied accounts stay under the issuer's own key. When both sides are under Countersign the issuer reads no amount without a warrant; when one side is under its own key, it still reads that transfer. Sender, receiver and time are always public.
 - **EU rules from July 10, 2027: an open question.** [Article 79 of Regulation (EU) 2024/1624](docs/MARKET.md#eu-2027) might reach tokens with hidden amounts; a lawyer should answer that first.
-- **US payment stablecoins: not today.** The GENIUS Act asks for the capability to seize, which needs a proof made with the whole key.
+- **US payment stablecoins: not today.** The GENIUS Act asks for the capability to seize, which needs a proof with the whole key.
 - **Tipping off.** A guardian must read the sealed order, so a dishonest one can warn the target before the notice date. The public trail (`public_trail`) is optional.
 
 ## Limits, stated plainly
