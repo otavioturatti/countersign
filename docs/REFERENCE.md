@@ -344,6 +344,9 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
     and Dec 20, not an audit, with what each fixed and what stays a stated
     limit, are in [docs/INTERNAL_REVIEW.md](INTERNAL_REVIEW.md); [test-vectors/INSECURE](../test-vectors/INSECURE/README.md)
     publishes test secrets on purpose.
+15. **An open legal question in the European Union.** From July 10, 2027, article 79 of Regulation (EU) 2024/1624 prohibits
+    crypto-asset service providers from keeping accounts that allow "the anonymisation or increased obfuscation of transactions".
+    Whether a token with hidden amounts falls under it, we do not know; a lawyer should answer it first ([docs/MARKET.md](MARKET.md#eu-2027)).
 
 ## Repository
 

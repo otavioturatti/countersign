@@ -24,36 +24,40 @@ We read its repository on Dec 27, 2026, at commit
 [`636ecac`](https://github.com/OoJae/warrant/tree/636ecacf8f99ead097fa0f7c68fb0f6188bdf263) of Dec 26, and did not run it.
 What we say below that it has comes from that commit, and the dates from its public history; "not there" means that we did not find it.
 
-**What came before we read it, and what came after.** Hours below are Brasília time (UTC-3), as in this repository's history.
+**What came before we read it, and what came after.** Dates and hours in this part are Brasília time (UTC-3), for both projects.
 
-*Before: Dec 15 to 26, without knowing of that project.* The two started a day apart: our first commit is of Dec 15, 2026 and its first is of Dec 16.
+*Before: Dec 15 to 26, without knowing of that project.* The two started on the same day, about eight hours apart: our first commit
+is of Dec 15, 2026 at 14:27 ([`924f8ef`](https://github.com/otavioturatti/countersign/commit/924f8ef)) and its first is of Dec 15 at 22:47 ([`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)).
 By Dec 26 this repository had the 2 of 3 key ceremony checked on chain, the warrant over up to eight transfers sealed until a
 notice date, and the recorded violation that suspends a guardian (all in [`153b768`](https://github.com/otavioturatti/countersign/commit/153b768), Dec 15); the page, the draft SEP and the second use (Dec 16);
 the replacement of a guardian with the same key ([`1f95f88`](https://github.com/otavioturatti/countersign/commit/1f95f88), Dec 17); the draft pull request to OpenZeppelin (Dec 22); and the ceremony
 between three people and the seat that passed from one to another (Dec 22 and 23).
 
 *After: Dec 27 and 28.* Our history mentions it from Dec 27, 12:40 ([`83d4df1`](https://github.com/otavioturatti/countersign/commit/83d4df1)). We then set out to close differences it had shown us, and
-added the five pieces in this table. **It already had its own version of each.** The design and the code here are ours: we copied no code from it.
+added the seven pieces in this table. **It already had its own version of each.** The design and the code here are ours: we copied no code from it.
 
 | Added here after reading it | What it already had | What differs here |
 |---|---|---|
-| Looking up whether a warrant named an account's transfer: Dec 27, 12:48, [`826083f`](https://github.com/otavioturatti/countersign/commit/826083f) | An access log per account, written by the contract (Dec 16, [`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)), with a page and alerts for the holder | No log in the contract: the command and the page search the revealed scopes. In both, a sealed warrant shows nothing until it is unsealed |
+| Looking up whether a warrant named an account's transfer: Dec 27, 12:48, [`826083f`](https://github.com/otavioturatti/countersign/commit/826083f) | An access log per account, written by the contract (Dec 15, [`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)), with a page and alerts for the holder | No log in the contract: the command and the page search the revealed scopes. In both, a sealed warrant shows nothing until it is unsealed |
 | Checking recorded transactions against the network's history archives: Dec 27, 12:51, [`befacfa`](https://github.com/otavioturatti/countersign/commit/befacfa) | Every transaction of its run read from those archives and checked by hash against the ledger header (Dec 16, [`c07ea56`](https://github.com/OoJae/warrant/commit/c07ea56)) | Ledger and outcome of the recorded transactions, in two archives. The header chain is not recomputed, and events come from our own archive |
-| A court's signature on the request, and a seat held by an organisation: Dec 27, 13:16, [`c9fdbfc`](https://github.com/otavioturatti/countersign/commit/c9fdbfc) | A court that must sign, enforced by the contract (Dec 16, [`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)), and a contract for an organisation's seat (Dec 20, [`5c45482`](https://github.com/OoJae/warrant/commit/5c45482)) | Both are Stellar accounts with several signers: the network checks the signatures, and our contract did not change |
+| A court's signature on the request, and a seat held by an organisation: Dec 27, 13:16, [`c9fdbfc`](https://github.com/otavioturatti/countersign/commit/c9fdbfc) | A court that must sign, enforced by the contract (Dec 15, [`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)), and a contract for an organisation's seat (Dec 20, [`5c45482`](https://github.com/OoJae/warrant/commit/5c45482)) | Both are Stellar accounts with several signers: the network checks the signatures, and our contract did not change |
 | A request by account and period: Dec 27, 15:35, [`d31f573`](https://github.com/otavioturatti/countersign/commit/d31f573) | Standing warrants (Dec 21, [`4bb6a81`](https://github.com/OoJae/warrant/commit/4bb6a81)), and cases of up to eight transfers that can claim to be complete (Dec 22, [`a7c3268`](https://github.com/OoJae/warrant/commit/a7c3268)) | Several sealed warrants tied by one statement in their orders. Guardians check that nothing is missing or extra, then anyone can; the contract does not enforce it |
-| Each part checked by the contract as it is posted, on blinded points: Dec 27, 17:57, [`2e6e5ae`](https://github.com/otavioturatti/countersign/commit/2e6e5ae) | The same check, in every warrant since its first commit (Dec 16, [`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)) | A warrant of up to eight transfers always shows eight points, so their number does not show; the parts are encrypted to the authority. That a point is the right one is checked by the guardians before they vote, and by the contract only after the reveal |
+| Each part checked by the contract as it is posted, on blinded points: Dec 27, 17:57, [`2e6e5ae`](https://github.com/otavioturatti/countersign/commit/2e6e5ae) | The same check, in every warrant since its first commit (Dec 15, [`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)) | A warrant of up to eight transfers always shows eight points, so their number does not show; the parts are encrypted to the authority. That a point is the right one is checked by the guardians before they vote, and by the contract only after the reveal |
+| Attacks sent to the testnet as real transactions, each refused by the contract: Dec 27, 13:16, [`1cd6e7c`](https://github.com/otavioturatti/countersign/commit/1cd6e7c) | Six attacks in the recorded run of its first commit (Dec 15, [`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)), each a failed transaction with the contract's error code; 31 in its two runs of Dec 26 | 27 in one run, on our one contract, over synthetic transfers: against the ceremony, the votes, the sealed scope, the deliveries, a suspension and a guardian's replacement ([EVIDENCE.md](EVIDENCE.md), section 24) |
+| A registry whose key only the guardians' contract can write: Dec 27, 23:14, [`ccf57d1`](https://github.com/otavioturatti/countersign/commit/ccf57d1) | The council of custodians as the registry's admin and only manager, since its first commit (Dec 15, [`c4cbd26`](https://github.com/OoJae/warrant/commit/c4cbd26)) | The operator gives up both roles and the registry is left with no admin, so not even the guardians can appoint one. The reference instance's since Dec 28, 10:53 ([EVIDENCE.md](EVIDENCE.md), section 29) |
 
 On Dec 15 our contract's skeleton also checked each part at delivery, with the transfer in the open ([`60c8019`](https://github.com/otavioturatti/countersign/commit/60c8019)). The contract that replaced it
 that same day sealed the deliveries and checked them only after publication, and that is how it stayed until Dec 27.
 
-Four more pieces are of those two days. It had an equivalent of two of them: attacks sent to the testnet as real transactions (here from Dec 27, 13:16, [`1cd6e7c`](https://github.com/otavioturatti/countersign/commit/1cd6e7c)),
-and a registry whose key only the custodians' contract can write (its council is the registry's admin; here, from Dec 27, 23:14, [`ccf57d1`](https://github.com/otavioturatti/countersign/commit/ccf57d1), the operator can give up both
-roles and the registry is left with no admin). Of the other two we found no equivalent there: the public run on three machines (Dec 27, 15:18,
+Two more pieces are of those two days, and we found no equivalent of them there: the public run on three machines (Dec 27, 15:18,
 [`d43f838`](https://github.com/otavioturatti/countersign/commit/d43f838)), and the list of refused parts in `npm run verify` (Dec 27, 23:43, [`6e64918`](https://github.com/otavioturatti/countersign/commit/6e64918)).
 
 **In both.** The key is split among three custodians in a ceremony checked on chain, and two of them open a named
 transfer. The token is unmodified. A warrant's scope can stay sealed until a notice deadline, and a missed deadline goes on record (here since Dec 15, there since
-Dec 16). The custodians can change while the key stays (here since Dec 17, there since Dec 21). Since Dec 27, also the five pieces above, which it had before us.
+Dec 16, at 00:15, [`7c571d7`](https://github.com/OoJae/warrant/commit/7c571d7)). The custodians can change while the key stays (here since Dec 17, there since Dec 21). Since Dec 27, also the seven pieces above, which it had before us.
+
+<details>
+<summary>Table: what is here and not there (4 rows)</summary>
 
 **Here, and not there, as far as we can tell:**
 
@@ -63,6 +67,11 @@ Dec 16). The custodians can change while the key stays (here since Dec 17, there
 | Shares made on separate machines, in public (Dec 27 and 28) | Two public runs where three GitHub machines, with three operating systems, each made and held one share, all following one script ([EVIDENCE.md](EVIDENCE.md), section 26) | The custodians are separate processes on one machine |
 | Several transfers under one seal (Dec 15), with their number hidden (Dec 27) | Up to 8 in one sealed scope. In a checked warrant, always eight blinded points and sealed orders of one size, so their number does not show either ([PROTOCOL.md](PROTOCOL.md), section 16) | A sealed warrant names one transfer. A case names up to 8, in public from the filing |
 | A guardian that hands over something else is suspended (Dec 15) | On an ordinary warrant, an item outside the scope is recorded and suspends the guardian once the delivery is published; a guardian that commits to a delivery nobody can publish avoids that, and the delivery stays on record as unpublished. On a checked warrant, a false point found after the reveal suspends the guardians that gave a part for it | A share answers the warrant's own points and nothing else, and a wrong one is refused. No rule suspends a custodian. In a further contract, whoever proves that they know a custodian's share takes its bond |
+
+</details>
+
+<details>
+<summary>Table: what is there and not here (6 rows)</summary>
 
 **There, and not here:**
 
@@ -74,6 +83,11 @@ Dec 16). The custodians can change while the key stays (here since Dec 17, there
 | Size of the group | 2 to 16 custodians and the threshold, chosen at deployment; its runs use 2 of 3 | Always 2 of 3 |
 | Notice that waits for no party | In a further contract, a sealed warrant's opening is encrypted to a future drand round, after which anyone can give the notice | At the notice date the authority or a guardian must reveal the scope; if nobody does, anyone can record it as late |
 | Around the core | Eleven further contracts, run together on testnet: several judges, passkeys, holder consent, a court file with objections and vetoes, a seat that waits for that file, cases of several transfers, bonds and fees for custodians, freeze orders, a board for the ceremony's shares, one council for several issuers, and warrants for transfers made under the old key | One contract, and a [second use](../examples/sealed-records/README.md) of it |
+
+</details>
+
+<details>
+<summary>Table: what is in both, done differently, and who had it earlier (12 rows)</summary>
 
 **In both, done differently:**
 
@@ -91,6 +105,8 @@ Dec 16). The custodians can change while the key stays (here since Dec 17, there
 | A seat held by an organisation | OoJae/warrant | A contract enforces the rule: groups of members, each with its own threshold, must approve before the seat's share is accepted | A Stellar account with several officers, any two of three in our run. The network's signature check enforces it, not our contract, and our guardian command has no hand-off between officers. In both projects one machine holds the seat's share |
 | Attacks sent to the testnet, each a failed transaction with the contract's error code | OoJae/warrant | 31 in two published runs: 13 on the core contracts and 18 on the further ones | 27 in one run, on our one contract, 18 of them also on its earlier build ([EVIDENCE.md](EVIDENCE.md), section 24), and eight refused calls in the run with checked warrants (section 27) |
 | After the RPC forgets a run | The history archives: OoJae/warrant. The archive of events: here, since Dec 16 | Reads every transaction from the network's history archives | Reads an archive of events kept in this repository. The recorded transactions of the reference instance, of the attacks and of the runs with joint accounts (ledger and outcome, and the call where recorded) are also checked against two of the network's history archives; their events are not |
+
+</details>
 
 ## Related work
 

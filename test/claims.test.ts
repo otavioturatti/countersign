@@ -345,7 +345,12 @@ test("the README opens with the new name, the people and the customer, and says 
   const other = section("docs/PRIOR_ART.md", "Another entry with the same goal");
   assert.doesNotMatch(other, /built separately/i, "say the order of the facts instead");
   assert.match(other, /It already had its own version of each/);
-  for (const h of ["826083f", "befacfa", "c9fdbfc", "d31f573", "2e6e5ae"]) assert.ok(other.includes(h), `docs/PRIOR_ART.md must cite ${h}, added after reading the other entry`);
+  for (const h of ["826083f", "befacfa", "c9fdbfc", "d31f573", "2e6e5ae", "1cd6e7c", "ccf57d1"]) assert.ok(other.includes(h), `docs/PRIOR_ART.md must cite ${h}, added after reading the other entry`);
+  // Seven, not five: the attacks and the registry with no admin had an equivalent there too (reader of Dec 28, 2026).
+  for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.doesNotMatch(flat(doc), /\bfive (more )?(pieces|things)\b/i, `${doc}: seven pieces were added after reading the other entry, not five`);
+  assert.match(other, /added the seven pieces in this table/);
+  assert.match(other, /Dec 15, 2026 at 14:27/);
+  assert.doesNotMatch(other, /a day apart|Dec 16, \[`c4cbd26`\]/, "the first commit of the other entry is of Dec 15, 22:47, Brasília time");
   assert.match(section("README.md", "Guardians"), /The author's, admin and manager of its registry until [A-Z][a-z]{2} \d+, 2026, gave up both roles for good[\s\S]*With two shares lost, nothing recovers it\./);
   // What only the transactions can say (docs/EVIDENCE.md, section 29) must be filled in before this is published.
   for (const doc of ["README.md", "docs/EVIDENCE.md", "docs/REFERENCE.md", "docs/THREAT_MODEL.md", "docs/PRIOR_ART.md", "docs/KEY_LIFECYCLE.md", "examples/gate/README.md"]) assert.doesNotMatch(read(doc), /AFTER-TX/, `${doc} still has a mark to fill in`);

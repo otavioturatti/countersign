@@ -4,7 +4,7 @@
 
 1. [The project's README](../README.md), down to "What is new": what it is, for whom, and what each instance shows. 4 minutes.
 2. [Five things to check](EVIDENCE.md), the table at the top. 1 minute to read; the commands take longer.
-3. [The limits](REFERENCE.md#limits-stated-plainly), all 14. 5 minutes.
+3. [The limits](REFERENCE.md#limits-stated-plainly), all 15. 5 minutes.
 
 The rest is reference and record, not required reading.
 
