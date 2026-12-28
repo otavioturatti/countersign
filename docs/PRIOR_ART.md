@@ -55,6 +55,9 @@ roles and the registry is left with no admin). Of the other two we found no equi
 transfer. The token is unmodified. A warrant's scope can stay sealed until a notice deadline, and a missed deadline goes on record (here since Dec 15, there since
 Dec 16). The custodians can change while the key stays (here since Dec 17, there since Dec 21). Since Dec 27, also the five pieces above, which it had before us.
 
+<details>
+<summary>Table: what is here and not there (4 rows)</summary>
+
 **Here, and not there, as far as we can tell:**
 
 | | This repository | OoJae/warrant |
@@ -63,6 +66,11 @@ Dec 16). The custodians can change while the key stays (here since Dec 17, there
 | Shares made on separate machines, in public (Dec 27 and 28) | Two public runs where three GitHub machines, with three operating systems, each made and held one share, all following one script ([EVIDENCE.md](EVIDENCE.md), section 26) | The custodians are separate processes on one machine |
 | Several transfers under one seal (Dec 15), with their number hidden (Dec 27) | Up to 8 in one sealed scope. In a checked warrant, always eight blinded points and sealed orders of one size, so their number does not show either ([PROTOCOL.md](PROTOCOL.md), section 16) | A sealed warrant names one transfer. A case names up to 8, in public from the filing |
 | A guardian that hands over something else is suspended (Dec 15) | On an ordinary warrant, an item outside the scope is recorded and suspends the guardian once the delivery is published; a guardian that commits to a delivery nobody can publish avoids that, and the delivery stays on record as unpublished. On a checked warrant, a false point found after the reveal suspends the guardians that gave a part for it | A share answers the warrant's own points and nothing else, and a wrong one is refused. No rule suspends a custodian. In a further contract, whoever proves that they know a custodian's share takes its bond |
+
+</details>
+
+<details>
+<summary>Table: what is there and not here (6 rows)</summary>
 
 **There, and not here:**
 
@@ -74,6 +82,11 @@ Dec 16). The custodians can change while the key stays (here since Dec 17, there
 | Size of the group | 2 to 16 custodians and the threshold, chosen at deployment; its runs use 2 of 3 | Always 2 of 3 |
 | Notice that waits for no party | In a further contract, a sealed warrant's opening is encrypted to a future drand round, after which anyone can give the notice | At the notice date the authority or a guardian must reveal the scope; if nobody does, anyone can record it as late |
 | Around the core | Eleven further contracts, run together on testnet: several judges, passkeys, holder consent, a court file with objections and vetoes, a seat that waits for that file, cases of several transfers, bonds and fees for custodians, freeze orders, a board for the ceremony's shares, one council for several issuers, and warrants for transfers made under the old key | One contract, and a [second use](../examples/sealed-records/README.md) of it |
+
+</details>
+
+<details>
+<summary>Table: what is in both, done differently, and who had it earlier (12 rows)</summary>
 
 **In both, done differently:**
 
@@ -91,6 +104,8 @@ Dec 16). The custodians can change while the key stays (here since Dec 17, there
 | A seat held by an organisation | OoJae/warrant | A contract enforces the rule: groups of members, each with its own threshold, must approve before the seat's share is accepted | A Stellar account with several officers, any two of three in our run. The network's signature check enforces it, not our contract, and our guardian command has no hand-off between officers. In both projects one machine holds the seat's share |
 | Attacks sent to the testnet, each a failed transaction with the contract's error code | OoJae/warrant | 31 in two published runs: 13 on the core contracts and 18 on the further ones | 27 in one run, on our one contract, 18 of them also on its earlier build ([EVIDENCE.md](EVIDENCE.md), section 24), and eight refused calls in the run with checked warrants (section 27) |
 | After the RPC forgets a run | The history archives: OoJae/warrant. The archive of events: here, since Dec 16 | Reads every transaction from the network's history archives | Reads an archive of events kept in this repository. The recorded transactions of the reference instance, of the attacks and of the runs with joint accounts (ledger and outcome, and the call where recorded) are also checked against two of the network's history archives; their events are not |
+
+</details>
 
 ## Related work
 
