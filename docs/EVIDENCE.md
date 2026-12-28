@@ -7,6 +7,16 @@ contract address cited here was written down by a run, in `gate/`,
 `contracts/warrant/evidence/`, `fixtures/demo/`, `reference/joint-testnet.json`,
 `reference/machines-testnet.json` or `reference/machines-testnet-sealed.json`.
 
+If you check only five things (a clone and `npm ci`; the commands read the testnet and send nothing):
+
+| Check | What it shows |
+|---|---|
+| `npm run verify -- --reference` | The instance three people hold: its key, both warrants and the seat that changed hands, recomputed from the chain. One warning is expected: the author's account can still replace the registry's key |
+| The seat [passes to Sec.Esp](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who then [helps open](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) a transfer sent before | The key outlives a change of guardian (section 21) |
+| `npm run verify -- --attacks` | 27 attacks the contract refused, each a failed transaction on the testnet (section 24). One warning is expected: that instance's test account can still replace its registry's key |
+| `npm run machines -- check` | The run on Linux, macOS and Windows machines, with every part checked as it was posted (section 26) |
+| `npm run verify -- --instance reference/no-admin.json` | An instance whose key only the quorum's contract can write: no warning (section 28) |
+
 The runs a reader is most often sent to, and what each does not prove:
 
 | Run | What it shows | What it does not |
