@@ -44,7 +44,7 @@ and only the registry can point the auditor id at it.
 
 | Event | What works today | What does not |
 |---|---|---|
-| Replace a guardian | A redistribution of the shares, same key and instance: proposed with `npm run guardian -- reshare --cards ...`, approved by a second guardian, in both registry modes and after the admin renounced. Ran on testnet on Dec 18, 20 and 23, 2026, the last two on the current build `warrant-dec20`, and the one of Dec 23 between three people, on the reference instance | Taking the old share away from the guardian that left |
+| Replace a guardian | A redistribution of the shares, same key and instance: proposed with `npm run guardian -- reshare --cards ...`, approved by a second guardian, in both registry modes and after the admin renounced. Ran on testnet on Dec 18, 20 and 23, 2026, the last two on the build `warrant-dec20`, and the one of Dec 23 between three people, on the reference instance | Taking the old share away from the guardian that left |
 | Refresh the shares | A redistribution to three new identities of the same guardians: new shares of the same key, out of reach of the old `identity.json` files (with the same three cards: new shares, but not against a stolen `identity.json`) | Making a leaked old share useless unless every old folder is destroyed |
 | Back up a share | `npm run guardian -- backup <file>` and `restore <file>`, tested offline | Rebuilding a share from the chain with the guardian command |
 | Lose one share | The other two still open every warrant, as 2 of 2, and can redistribute to three again | Getting the old share back without a backup |
@@ -219,7 +219,7 @@ opened exactly as the SDK's `auditTransfer` does with the whole key
 The same run was repeated on Dec 20 on `warrant-dec18` (instance
 `CCWK5AW5DHHPDXH2F34D5V4GA7IWIOJX2OPYSTAVTZBG6JTSBV4EVXTK`,
 [evidence/testnet-reshare-dec18.json](../contracts/warrant/evidence/testnet-reshare-dec18.json))
-and on the current build (instance
+and on `warrant-dec20` (instance
 `CAZGCHWEPMA6OCZCUJSAEUNOMCYKCBVIUIBOWWRSFFVPTY3YWYDCKCEI`,
 [evidence/testnet-reshare-dec20.json](../contracts/warrant/evidence/testnet-reshare-dec20.json)),
 where the second approval names the cards (`cards_hash`). On Dec 23 the

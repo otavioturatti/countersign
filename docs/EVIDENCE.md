@@ -48,7 +48,7 @@ separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
 mainnet, in
 [contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
 Sections 15 and 18 are the key ceremonies of the reference instance, on
-`warrant-rfc9591` and on the current build, whose three guardians are three
+`warrant-rfc9591` and on `warrant-dec20`, whose three guardians are three
 people, each on their own computer; section 19 is the first warrant on that
 instance, approved and delivered by two of them from their own computers.
 
@@ -115,7 +115,7 @@ instruction count and fee in
 
 | What | Evidence |
 |---|---|
-| A guardian whose DKG share does not verify is named in a complaint (`complain`); in that build the epoch started again; the current build disqualifies a dealer whose revealed share does not match its commitments, and blames nobody when it matches | [7abc484a...](https://stellar.expert/explorer/testnet/tx/7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f) |
+| A guardian whose DKG share does not verify is named in a complaint (`complain`); in that build the epoch started again; later builds disqualify a dealer whose revealed share does not match its commitments, and blame nobody when it matches | [7abc484a...](https://stellar.expert/explorer/testnet/tx/7abc484ab4f3588baab147e1ec408dcbf743715d33f22ede991af0f2e4c4015f) |
 | The key waits while the contract is not yet a manager of the registry; anyone writes it later (`finalize_key`, `npm run operator -- finalize-key`) | [5584eca3...](https://stellar.expert/explorer/testnet/tx/5584eca3654cf318646ada863d3e9c1547f09d5cf8829b8d5fce9d9130cf917b) |
 | The authority asks to move a notice date under a new order (`npm run authority -- extend`); two guardians approve the same date and order hash (`npm run guardian -- extend`), and the second vote applies it | request [a966d71f...](https://stellar.expert/explorer/testnet/tx/a966d71f75b5a4894557cb4a52b848d12b4f10021414f9f2a9ba1503aee844b8); votes [70ea19c6...](https://stellar.expert/explorer/testnet/tx/70ea19c6cb90755a0807b6f5ea30fd8e4c28745a22a8bd08bec2af973f5f265d), [72ed3d54...](https://stellar.expert/explorer/testnet/tx/72ed3d549b58184db3748c2e5d7fdf3212d9e9e347900d879d2bd1240fa6484e) |
 | At the new date the scope is revealed; an item outside it becomes an `OutOfScope` violation and that guardian is suspended | reveal [678e6296...](https://stellar.expert/explorer/testnet/tx/678e6296ede0697a8ab462029fdddb6d5ca5ddab6cfc40bde12c76afda713b0d); publish [8662163c...](https://stellar.expert/explorer/testnet/tx/8662163cf7fd79f6d474a5622e38ea7e631864d150660345fcc95417f33c5efa) |
@@ -164,7 +164,7 @@ at the registry's request for the bound contract's authorization.
 
 Contract `CBIVJ4Q4LIM7O74YQCPVZYXDY6JXA6IUPCHCT6U7KBUH3EP4LWN7TMBW`. The run was
 the recording in [fixtures/demo](../fixtures/demo/README.md) until Dec 20,
-when the run of the current build replaced it (section 17); every line it
+when the run of `warrant-dec20` replaced it (section 17); every line it
 printed is kept in
 [contracts/warrant/evidence/testnet-demo-live-dec16.json](../contracts/warrant/evidence/testnet-demo-live-dec16.json):
 
@@ -228,7 +228,7 @@ its own folder; the proof of possession ran as separate guardian processes:
 
 The other deadline, `dkg_timeout` for a DKG stalled for a day
 (`DKG_STEP_WINDOW`, 86,400 s, also a constant), needed no other build, only a
-day of waiting: it ran on testnet on Dec 17, and on the current build on Dec
+day of waiting: it ran on testnet on Dec 17, and on `warrant-dec20` on Dec
 22, section 13. It is also covered by
 `contracts/warrant/src/test/review.rs` and
 `packages/guardian/test/dkg-timeout.test.ts`.
@@ -386,8 +386,8 @@ in the guardian command, closed in the same change: a dealer that had already
 confirmed did not answer a complaint filed after its confirmation, and would
 have been disqualified a day later; it now answers whenever a complaint
 against it is open (`packages/guardian/test/complaint.test.ts`). The same
-run was repeated on `warrant-dec18` on Dec 20 (section 16) and on the current
-build (section 17).
+run was repeated on `warrant-dec18` on Dec 20 (section 16) and on
+`warrant-dec20` (section 17).
 
 ## 13. Dec 16 and 17: the two one-day deadlines of the DKG
 
@@ -423,7 +423,7 @@ proof of possession also checks off chain, and every guardian's share matches
 its `K_i`, guardian 3's included. The same steps run offline against the
 in-memory contract in `packages/guardian/test/dkg-deadlines.test.ts`.
 
-Both deadlines ran again on the current build, `warrant-dec20`: set up on Dec
+Both deadlines ran again on the build `warrant-dec20`: set up on Dec
 20 (section 17; instances T
 `CDZVGVVC4FDV5UMDJYEV6I6DZNV2DF7AKRERYXA7AW6Q25RRNLMNNBKU` and R
 `CDCL4I34BJ4AG3ZLMRTJS4LT2WW3IOIGSFKOWHEVKBF33GQMVFBBP2TP`, in
@@ -489,7 +489,7 @@ secrets, the old and new shares, and `k`). The third confirmation paid
 1.86 XLM, almost all of it the rent of the new generation's record, kept for
 the trail's lifetime; the proposal and each dealing about 1.2 XLM, the rent
 of records also kept with the trail. The redistribution ran again on
-`warrant-dec18` on Dec 20 (section 16) and on the current build, whose second
+`warrant-dec18` on Dec 20 (section 16) and on `warrant-dec20`, whose second
 approval names the cards (`cards_hash`) (section 17).
 
 ## 15. Dec 18: the key ceremony of the reference instance
@@ -528,7 +528,7 @@ token, which it did not read on Dec 18: 12 facts, 11 ok, 1 warning, 0 failed.
 On the record of Dec 18, which holds no reading of the token,
 `npm run verify -- --snapshot` checks 11 facts (10 ok, the same warning) and
 says that the token is not checked. The same three guardians then made a key
-on the current build (section 18).
+on `warrant-dec20` (section 18).
 
 ## 16. Dec 20: a rehearsal on `warrant-dec18`
 
@@ -550,7 +550,7 @@ were accounts on one machine, each command its own process.
 Every line of output of the guardian runs is in the `.log` file next to each
 `.json`.
 
-## 17. Dec 20: the current build, `warrant-dec20`
+## 17. Dec 20: the build `warrant-dec20`
 
 On Dec 20, 2026, the runs of sections 5, 6, 12, 13 and 14 ran three times on
 the build pinned as `warrant-dec20`, the current one, with the same wasm each
@@ -586,8 +586,8 @@ of output of the guardian runs is in the `.log` file next to each `.json`.
 
 ## 18. Dec 22: the key ceremony of the reference instance on `warrant-dec20`
 
-The three guardians of section 15 made a key again on an instance of the
-current build, which [reference/testnet.json](../reference/testnet.json) names
+The three guardians of section 15 made a key again on an instance of
+`warrant-dec20`, which [reference/testnet.json](../reference/testnet.json) names
 since: contract `CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX`,
 the pinned build `warrant-dec20` in `V080` mode, on auditor id 21 of the
 registry of the gate runs (section 1),
@@ -613,8 +613,8 @@ read, with the output of both checks in
 Those 12 facts are the key ceremony's. Since the warrant of section 19,
 `npm run verify -- --reference` checked 27 facts on this instance, all ok
 (Dec 23, 2026). On Dec 27, with both warrants and the guardian replacement, it
-prints "50 facts checked: 49 ok, 1 warnings, 0 failed", and with `--history`
-"94 facts checked: 93 ok, 1 warnings, 0 failed". The warning: the author's
+prints "50 facts checked: 49 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed", and with `--history`
+"94 facts checked: 93 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed". The warning: the author's
 account is the registry's admin and a manager, so it can still replace the key
 for future transfers ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin").
 
@@ -795,9 +795,9 @@ facts, all ok. It is a test between throwaway accounts, not a real order.
 
 ## 23. Dec 27: a two-key authority and an organisation's seat
 
-`npm run demo:joint`, on the current build, contract
-`CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO`. The contract is
-unchanged: each write needs the authorization of the account that sends it,
+`npm run demo:joint`, with an ordinary warrant on `warrant-dec20`, contract
+`CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO`. The contract has
+no rule about them: each write needs the authorization of the account that sends it,
 and these two accounts are set on the ledger to need two signatures. Record:
 [reference/joint-testnet.json](../reference/joint-testnet.json). The same file
 holds a second run, on another contract, where the requester and the court
@@ -826,7 +826,7 @@ thresholds.
 
 **The requester and the court in separate processes.**
 `npm run demo:joint -- --separate --record`, on a fresh instance, contract
-`CBUCLHFYP3X263RQBT3HLCZ3L6NFJBO4YMA2V4NZPIEWDBXTXYU6MGRD`. On testnet, a
+`CDMBVEJWLMI4U4CDWL5VUREZVIU2X42JTLNHKCIKPTJANAHROZTYNK5B`, with a checked warrant on `warrant-dec27`, 12 min 53 s. On testnet, a
 requester and a court signed every transaction of a joint authority (register,
 open, extend, publish) in separate processes, each holding only its own key,
 passing a file between them. Both processes ran on one computer; the commands
@@ -836,30 +836,32 @@ signs that file and sends it.
 
 | Command of the requester | What both signed | Evidence |
 |---|---|---|
-| `joint --cosigner` | Before the hand-offs, by the requester's key alone: the authority's account set to need two keys, the requester's and the court's | [a801a655...](https://stellar.expert/explorer/testnet/tx/a801a655bcec8c38332c01ffee93283d1f9438b3799eac5da838a780e70edb95) |
-| `register --handoff` | `propose_authority` | [f8e12a50...](https://stellar.expert/explorer/testnet/tx/f8e12a5013448e9b248958feec93631927983b5897f06dbe00e7fcfa9518b1bd) |
-| `open --handoff` | `open_warrant`, warrant 1 | [5b7e7454...](https://stellar.expert/explorer/testnet/tx/5b7e74548f099fba93cb940c4fb97570a3789a99762c413469d82a598fa1cbd4) |
-| `extend --handoff` | `request_extension`, a later notice date | [e577ae60...](https://stellar.expert/explorer/testnet/tx/e577ae60eefbc98c73ef2faf9334ba092240ed7883abfa97dd239bf7bc9d0413) |
-| `publish --handoff` | `reveal_scope` and the two `publish_delivery` | [52f60e73...](https://stellar.expert/explorer/testnet/tx/52f60e7331a365cbf50b52de5d2ab603f100f601bedf86ce2fcc75cea1c0d408), [46c1748a...](https://stellar.expert/explorer/testnet/tx/46c1748a33bf7dc833e126faad856c422c6e5c136af98b7a92a3c340552302b2), [971d85f0...](https://stellar.expert/explorer/testnet/tx/971d85f0bdae6f29b93590dd7f733130d40930db99289c5cbd9e53f3761b30d1) |
+| `joint --cosigner` | Before the hand-offs, by the requester's key alone: the authority's account set to need two keys, the requester's and the court's | [ff7ffd33...](https://stellar.expert/explorer/testnet/tx/ff7ffd33ab8f7ca8a248f36346ea231eb4a8efc90d7eb290d07d8a7ee419c4a9) |
+| `register --handoff` | `propose_authority` | [a4543737...](https://stellar.expert/explorer/testnet/tx/a4543737bcdf6d6d2dc98c6f66516947c6d4d2fbf079d5787f2f7a6961f3efb9) |
+| `open --handoff` | `open_checked_warrant`, warrant 1 | [aa88293f...](https://stellar.expert/explorer/testnet/tx/aa88293fe1ebdee0c763b2bcd438c638a2a43b8a78a9e416d78e6125b58b0974) |
+| `extend --handoff` | `request_extension`, a later notice date | [154d7794...](https://stellar.expert/explorer/testnet/tx/154d7794b02948ab39e3899843a02dd1ec691dcdf1d802daacc9589625541667) |
+| `publish --handoff` | `reveal_scope`: the parts have been on chain since they were posted, so there is no delivery left to publish | [959269e8...](https://stellar.expert/explorer/testnet/tx/959269e86459608504bc98e7a5033b820aa48c3b9b07f9d2208de6ed9f006614) |
 
-The requester's process opened 12.5 XLM, what the sender's wallet had sent.
+The contract verified the eight parts of each of guardians 1 and 2 when they were posted. The
+requester's process opened 12.5 XLM, what the sender's wallet had sent. An earlier run of the same day, with an ordinary
+warrant on `warrant-dec20` (contract `CBUCLHFYP3X263RQBT3HLCZ3L6NFJBO4YMA2V4NZPIEWDBXTXYU6MGRD`), was the record until this one replaced it; it is kept in
+[testnet-joint-separate-dec27-first.json](../contracts/warrant/evidence/testnet-joint-separate-dec27-first.json).
 
 **Checking both runs.** `npm run verify -- --joint --offline` checks the record
 alone. Without `--offline` it also reads the signers, the warrants and the code
-of both contracts from the testnet, and with `--history` it checked 32
-transactions, the 26 of the main run and the 6 handed off, in two of the
-network's history archives. On Dec 27 it prints "76 facts checked: 74 ok, 2 warnings, 0 failed": in each
+of both contracts from the testnet, and with `--history` it checked 30
+transactions, the 26 of the main run and the 4 handed off, in two of the
+network's history archives. On Dec 27 it prints "71 facts checked: 69 ok, 2 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed": in each
 of the two instances, the test account that set it up can still replace the registry's key. The second run's
-account setup is linked above but is not among those 32, and its record does
+account setup is linked above but is not among those 30, and its record does
 not list its deployment, key ceremony, transfer or guardians' transactions.
 
 What they do not show: one computer played every part, each with its own key
 and folder; two real computers were not tried. In the second run the script
 passed the files and ran `cosign` with `--yes`, so the question it asks a
 person was not exercised, and the script played the guardians through the
-library. The files of that run carried the calls alone: since then the file also
-carries the transfers and the order, and `cosign` recomputes their hashes and
-refuses a mismatch, which tests cover and no recorded run does. In the main run the demo signed for the officers in one process,
+library. The files of that run carried the transfers and the order too, and `cosign`
+recomputed their hashes before it signed; a mismatch, which it refuses, is in the tests only. In the main run the demo signed for the officers in one process,
 through the library: `npm run guardian` has no hand-off between officers. After
 the main run, a test of the commands registered one more joint authority on
 that instance, labelled "CLI check"
@@ -869,7 +871,7 @@ no guardian endorsed it and it opened no warrant. The other limits are in
 
 ## 24. Dec 27: 18 attacks sent to the testnet
 
-`npm run attacks`, on the current build, contract
+`npm run attacks`, on `warrant-dec20`, contract
 `CAWHKSHJI42CXJVA2SDGBJ2CBIMEX7TXJKD7BPMZE2HW7E67MGSY3Q7Y`, with
 fresh accounts. Each attack was sent as a real transaction, applied by the
 network, and failed because the contract refused it. Record:
@@ -905,7 +907,7 @@ other two guardians served: [f4578049...](https://stellar.expert/explorer/testne
 
 `npm run attacks -- --check` checks the record with no network.
 `npm run verify -- --attacks --history` found all 51 transactions on the RPC and in
-two of the network's history archives, with the recorded outcomes. On Dec 27 it prints "93 facts checked: 92 ok, 1 warnings, 0 failed":
+two of the network's history archives, with the recorded outcomes. On Dec 27 it prints "93 facts checked: 92 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed":
 the test account that set the instance up can still replace the registry's key.
 
 What it does not show: the error codes come from the diagnostic events the
@@ -917,7 +919,7 @@ folder (its imports and one comment changed), and the run was not repeated.
 
 ## 25. Dec 27: a request by account and period, in two warrants
 
-`npm run request-run`, on the current build, contract
+`npm run request-run`, on `warrant-dec20`, contract
 `CAJ3XNVCFIAAOM4IBE2MXR75IHU7JVSHNBSLCIRYSZ3X7M6ES5QLZ6J6`, with
 fresh accounts, 1,325 seconds. The authority named an account and a period, not
 transactions. Each guardian, authority and verify command ran as its own process,
@@ -950,7 +952,7 @@ The review of warrants 1 and 2 said `COMPLETE`. For warrant 3 it said
 and named it, and `approve` refused. The authority opened the nine amounts.
 
 `npm run verify -- --request --history` found the request complete twice, from the
-RPC and from two of the network's history archives. On Dec 27 it prints "97 facts checked: 96 ok, 1 warnings, 0 failed":
+RPC and from two of the network's history archives. On Dec 27 it prints "97 facts checked: 96 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed":
 the test account that set the instance up can still replace the registry's key.
 `npm run verify -- --snapshot reference/request-snapshot.json` repeats the
 comparison with no network, against what that file recorded: 70 facts, all ok.
@@ -971,7 +973,7 @@ five jobs, all passed, from 18:23 to 18:40 UTC. Three jobs were the guardians, e
 its own runner; a fourth was the issuer, the sender's wallet and the
 authority. While running, the jobs met only on the testnet, and the workflow
 uses no repository secret. Contract
-`CDCNDQ5MEPIJL5SPGDATEXPXMQCYCTFYSODEJGPNNNY75HM7RV7C6HMO`, on the current build.
+`CDCNDQ5MEPIJL5SPGDATEXPXMQCYCTFYSODEJGPNNNY75HM7RV7C6HMO`, on `warrant-dec20`.
 Record: [reference/machines-testnet.json](../reference/machines-testnet.json).
 
 | Guardian | Operating system, as its job printed it | Account it made | Job log |
@@ -1067,6 +1069,28 @@ recomputes the recorded state with no network, without the read of the registry'
 checks the record against itself (11 facts, all ok), and `npm run verify -- --attacks` with that file asks the testnet for
 each transaction, and with `--history` two of the network's history archives. What it cost, and what it would cost on the
 mainnet: [COSTS.md](COSTS.md) and [costs-checked-dec27.json](../contracts/warrant/evidence/costs-checked-dec27.json).
+
+**The demo and the three machines, with checked warrants.** Two more runs of the same evening, on this build:
+
+- `npm run demo -- --fresh`, 7 min 59 s, contract `CC7W7T7SK2BCPSHUEXR57XHRMWQCTNNRNJ5QFZNVBO3NTPNGV77G3IZE`. Warrant 1 is
+  a checked one ([6b86eb8c...](https://stellar.expert/explorer/testnet/tx/6b86eb8c16badf2bbc773e9f4d30927765d34764704b88879a7f49faa8162070)). In place of its part for transfer 1, guardian 2 posts one of transfer 2: the contract
+  refuses it with `BadProof` ([f526a293...](https://stellar.expert/explorer/testnet/tx/f526a293441751871de046d8fe75ae7aa0b140706260e455ccac78b3f36eb2bb), failed on the ledger). Then both guardians deliver
+  ([b288c031...](https://stellar.expert/explorer/testnet/tx/b288c03155fe2e3372076a4d5441e9dae8273d4f633dedee98dda8fecf4e2237), [089df272...](https://stellar.expert/explorer/testnet/tx/089df2729e43f534afa2641310bb9c184db58821905eff7cf4a2c0b39bd32a9f): each one's last part), and the authority opens 25 XLM, what the sender's
+  wallet had sent. Warrant 2, an ordinary one over the same transfer
+  ([0687b502...](https://stellar.expert/explorer/testnet/tx/0687b50283df2d47384add81222c05230b01eae0469d33e8ca269156aebf51ac)), is where guardian 2 hides that partial in its sealed bundle
+  ([ca87b939...](https://stellar.expert/explorer/testnet/tx/ca87b9396a7ddd7ec2950dc27103fd8b115841dd646442446a26ce388c9baa13)): the contract accepts the delivery, and at publication
+  records `WrongPoint` and suspends the guardian ([a4c9de1d...](https://stellar.expert/explorer/testnet/tx/a4c9de1d882c7415dd7ea64982b7203ba974f1338e6d4bfba9683b7dfada26dd)). It ends with
+  "npm run verify recomputed 43 facts from public chain data: 41 ok, 2 warnings (misbehaviour, correctly recorded), 0 FAIL".
+- `npm run machines -- local`, 11 min 28 s from a clone that had never run it, contract
+  `CBQ47E7RIHAG2JBL6YA6RVQ2OSDA62CK4BZNX3ACBDUX4QCPD3BIEGIT`: the four processes of section 26 on one computer, with a
+  checked warrant ([3358e715...](https://stellar.expert/explorer/testnet/tx/3358e715585dc7a0591d38a77e394d3e9dfa55b694e300e88d6d8918e6068ba3)) and sixteen parts accepted. Its last line is
+  "46 facts checked: 46 ok, 0 warnings, 0 failed". The public run of section 26 is an earlier one, with sealed deliveries.
+
+The demo's lines are in [testnet-demo-checked-dec27.json](../contracts/warrant/evidence/testnet-demo-checked-dec27.json) and its
+chain data in [testnet-demo-checked-dec27-snapshot.json](../contracts/warrant/evidence/testnet-demo-checked-dec27-snapshot.json), which
+`npm run verify -- --snapshot` recomputes with no network; the machines' record is
+[testnet-machines-local-dec27.json](../contracts/warrant/evidence/testnet-machines-local-dec27.json). The recorded request
+(section 25) and the main run of section 23 used ordinary warrants.
 
 **The reference instance** runs `warrant-dec20`, without checked deliveries. Its two warrants had four published
 proofs that its contract had not been asked to verify. On Dec 27 a throwaway account asked for all four with

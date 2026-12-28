@@ -445,8 +445,8 @@ screen showed (cryptography R3-1 and R3-2, `e90b9be`, `ae3862c`); `update-guardi
 redistribution (protocol S1, guardian command R3-1, `cc98122`); and a
 departure read after a run had started erases nothing without the instance
 file (R3b, found while writing these documents, `7792653`). Three points of
-the tools' round 2 followed: `npm run verify` and the page name the current
-build of a superseded one's chain and read `previousGuardians` (`f245977`,
+the tools' round 2 followed: `npm run verify` and the page name the
+build at the end of a superseded one's chain and read `previousGuardians` (`f245977`,
 `5a49a76`, `eaa31b7`).
 
 Round 4 looked at that fix. A dealer that used its own key in a form the
@@ -522,7 +522,7 @@ which the contract allows until the warrant expires (`892ad3b`).
 - `dkg_timeout` ran in tests only for this review: its window is a day. It
   ran on testnet later, on Dec 17, together with `resolve_complaint`
   (`contracts/warrant/evidence/testnet-dkg-deadlines.json`), and both again
-  on the current build on Dec 22
+  on `warrant-dec20` on Dec 22
   (`contracts/warrant/evidence/testnet-dkg-deadlines-dec20.json`). The
   `pop_silent` blame ran in tests for this review, and later the same day on
   testnet (`contracts/warrant/evidence/testnet-pop-silent.json`).

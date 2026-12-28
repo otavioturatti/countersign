@@ -12,13 +12,13 @@ the terms, and the limits in full.
 | The registry key is the DKG's output, every commitment with a proof of knowledge checked on chain | `npm run verify -- --setup` recomputes the proofs, `K`, each `K_i` and the registry key | Works |
 | One opening covers one event; one share opens nothing | Tests `opening_is_per_event`, `single_share_fails` | Works |
 | Deliveries are correct without revealing the share | `verifyDelivery`, vectors shared with the Rust code; `npm run verify -- --warrant <id>` | Works |
-| Deviations in a published delivery become on-chain violations; a delivery nobody can publish brings none | `WrongPoint` above; `OutOfScope` and `BadProof` in [docs/EVIDENCE.md](EVIDENCE.md); `npm run demo -- --rogue label`; contract tests | Works |
-| A trail left unrevealed past its notice date shows on chain as `LATE`; notice moves only by a new order two guardians approve | Transactions above; `npm run demo -- --full` | Works |
+| Deviations in a published delivery become on-chain violations; a delivery nobody can publish brings none | `WrongPoint` in `npm run demo`; `OutOfScope` and `BadProof` in [docs/EVIDENCE.md](EVIDENCE.md); `npm run demo -- --rogue label`; contract tests | Works |
+| A trail left unrevealed past its notice date shows on chain as `LATE`; notice moves only by a new order two guardians approve | Transactions below; `npm run demo -- --full` | Works |
 | Until the notice date a court order's text is sealed to each guardian, and only a salted commitment is public | `npm run verify` shows it sealed, then checks the published text and salt against the commitment; `orders.test.ts`, `sealed-order.test.ts`; the guide cycle on testnet ([docs/EVIDENCE.md](EVIDENCE.md)) | Works; a guardian can still warn the target ([docs/THREAT_MODEL.md](THREAT_MODEL.md)) |
 | Some accounts keep a standing compliance key while others sit behind warrants, in one token | `npm run demo` (Carol under the compliance desk); `testnet-mixed` test | Works |
 | The quorum passes the proof of possession of our #983 fix without assembling the key | `npm run demo:pop`; three `npm run guardian` processes on testnet ([docs/EVIDENCE.md](EVIDENCE.md)); `src/test/pop.rs`, `src/test/rfc9591.rs`, `packages/core/test/pop.test.ts`, `packages/guardian/test/pop.test.ts`, vectors `pop-v2.json`, `pop-v1.json` and RFC 9591's own (`rfc9591-e5.json`) | Works |
 | A signer that goes silent in the proof of possession is blamed, and the other two finish | `pop_restart` on testnet ([docs/EVIDENCE.md](EVIDENCE.md)); `src/test/review.rs`, `packages/guardian/test/pop.test.ts` | Works |
-| A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](EVIDENCE.md)) | Works (on testnet: a complaint answered and decided, on the current build too, and both one-day deadlines called on Dec 17 and, on the current build, on Dec 22) |
+| A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](EVIDENCE.md)) | Works (on testnet: a complaint answered and decided, on `warrant-dec20` too, and both one-day deadlines called on Dec 17 and, on `warrant-dec20`, on Dec 22) |
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
 | The contract refuses votes, deliveries, reveals, publications and key ceremony messages that break its rules | `npm run attacks -- --check`; `npm run verify -- --attacks`; 18 refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), section 24) | Works, for the 18 attacks listed |
 | On a checked warrant the contract refuses a wrong part when a guardian posts it, and what it checks shows neither the transfers nor how many there are | `cargo test --release checked` in `contracts/warrant`; `npm run verify -- --instance reference/checked.json`; `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`; 8 refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), section 27) | Works; the reference instance runs the earlier build, where parts are checked once published |
@@ -31,10 +31,11 @@ the terms, and the limits in full.
 
 ```
 npm run judge -- --live   # the judge's path plus read-only checks of the testnet and of Remura's mainnet contracts
-npm run demo              # the whole story on testnet with fresh accounts, 6 to 8 minutes, resumable
+npm run demo              # the whole story on testnet with fresh accounts, about 8 minutes, resumable: a checked warrant whose wrong part the contract refuses, then an ordinary one with a hidden extra item
 npm run demo -- --fresh   # starts over from zero in a new folder (the old one is kept)
 npm run demo -- --offline # no network: replays the recorded run and recomputes every check
-npm run demo -- --full    # adds an extension approved by two guardians and challenge_item, about 9 minutes
+npm run demo -- --full    # adds an extension approved by two guardians, challenge_point and challenge_item, about 10 minutes
+npm run demo -- --ordinary   # the story of the recorded demo, with one ordinary warrant only, 6 to 8 minutes (--full works with it)
 npm run verify            # read-only: recomputes the setup and every warrant of the demo from chain data
 npm run verify -- --reference   # the same for the instance held by three people
 npm run guardian -- review <id> --history   # a guardian: a request whose period the RPC no longer covers, read from the history archives (approve takes it too)
@@ -43,21 +44,21 @@ npm run holder -- <G...> --reference   # read-only: which warrants name a transf
 npm run attacks           # sends 18 attacks to a fresh testnet instance, each refused by the contract, about 9 minutes
 npm run attacks -- --check   # no network: the committed record of that run against itself
 npm run verify -- --attacks  # read-only: each transaction of that record on the testnet (--history: also in the archives)
-npm run demo:joint        # one warrant with a two-key authority and an organisation's seat, on testnet, 6 to 10 minutes
-npm run demo:joint -- --record   # records that run again, keeps the recorded separate one, and refuses before sending if it is of another build
-npm run demo:joint -- --separate --record   # the authority's commands, requester and court in two processes, about 15 minutes
+npm run demo:joint        # one ordinary warrant with a two-key authority and an organisation's seat, on testnet, 6 to 10 minutes
+npm run demo:joint -- --record   # records that run again and keeps the recorded separate one, whatever build each ran on
+npm run demo:joint -- --separate --record   # a checked warrant by the authority's commands, requester and court in two processes, about 15 minutes
 npm run verify -- --joint    # read-only: both recorded runs of demo:joint and their accounts' signers (--offline, --history)
 npm run authority -- request --account <G...> --from <2026-12-20> --until <2026-12-27> --legal-file <path>   # asks for a person and a period (--dry-run shows it, --record files the sealed orders)
 npm run verify -- --request --history   # read-only: the recorded request by account and period names every transfer, and no other
 npm run verify -- --statement <file>    # the statement someone holds is the one the chain commits to (with --request, --instance or --contract)
-npm run request-run       # that request again with fresh accounts on testnet, about 22 minutes
+npm run request-run       # that request again with fresh accounts on testnet, about 22 minutes (its warrants are ordinary ones, with sealed deliveries)
 npm run authority -- joint --cosigner <G...>     # makes the authority's account need another party's signature too
 npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, request, extend and publish
 npm run cosign -- <file>  # the other party sees the transfers and the order, checked against the call's hashes, signs and sends it (npm run cosign -- init makes its key)
 npm run checked-run       # checked deliveries with fresh accounts on testnet: wrong parts refused, a false blinded point caught, about 20 minutes
 npm run authority -- open --ordinary ...   # sealed bundles, one transaction per guardian, where the instance's build has checked deliveries
 npm run verify -- --instance reference/checked.json   # read-only: the recorded run of checked-run (--snapshot reference/checked-snapshot.json: no network)
-npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, about 13 minutes
+npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, with a checked warrant, about 12 minutes
 npm run machines -- check # read-only: the public run on three machines, its guardians and the sender of each transaction (--offline, --history)
 npm run guardian-proofs   # each guardian's account signed its GitHub name, and posted it from there
 npm test                  # every package, the page and the example, no network
@@ -72,7 +73,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 1018 tests (1053 in the runner's count, with subtests) and `npm run test:repo` runs 69
+On Dec 27, 2026, `npm test` runs 1029 tests (1064 in the runner's count, with subtests) and `npm run test:repo` runs 69
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -109,7 +110,7 @@ check; the guardians do. The file reveals the sealed scope: send it by a private
 account's signers are on chain; and losing one key of the two locks the
 account. On testnet, a requester and a court signed every transaction of a joint authority (register, open, extend,
 publish) in separate processes, each holding only its own key, passing a file between them. Both processes ran on one
-computer; the commands are made for two. `cosign` ran with `--yes`, so its question to a person was not exercised, and before it recomputed those hashes
+computer; the commands are made for two. `cosign` ran with `--yes`, so its question to a person was not exercised
 ([docs/EVIDENCE.md](EVIDENCE.md), section 23).
 
 **Organisation seat.** A guardian's account can belong to an organisation: three officers, any two of whom must sign
@@ -127,7 +128,7 @@ committed record alone. The transfers in the scopes are synthetic.
 
 **Three machines.** `npm run machines -- local` runs three guardians and a coordinator as four processes that share
 only the testnet. `.github/workflows/machines.yml`, started by hand from the Actions tab, runs the same roles on Linux,
-macOS and Windows runners, without repository secrets; [docs/EVIDENCE.md](EVIDENCE.md), section 26, has one such run.
+macOS and Windows runners, without repository secrets; [docs/EVIDENCE.md](EVIDENCE.md), section 26, has one such run, with sealed deliveries: since then both use a checked warrant.
 They find each other through an account whose key anyone can derive from the run's public id: an outsider who writes there can make the run fail, and the run checks what it reads. `npm run machines -- check`
 compares its record (or another, given as a file) with the testnet: the contract's guardians, and the account that sent
 each transaction; `--history` reads the transactions from the history archives, and `--offline` checks only that each
@@ -182,9 +183,9 @@ prove possession of the key with a two-round threshold Schnorr signature that fo
 (FROST), with the registry's challenge in place of RFC 9591's `H2` ([docs/PROTOCOL.md](PROTOCOL.md), section 9), run by `npm run guardian` after the key ceremony.
 What is proven and what is not: [docs/PROTOCOL.md](PROTOCOL.md), [docs/THREAT_MODEL.md](THREAT_MODEL.md).
 
-## The recorded run of the current build
+## The recorded run of Dec 20
 
-The current build, `warrant-dec20` (see [Terms used here](#terms-used-here)), ran end
+The build `warrant-dec20`, the one the reference instance runs (see [Terms used here](#terms-used-here)), ran end
 to end on Dec 20, 2026 in the recorded `npm run demo -- --full`, contract
 `CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF`, on a token, registry and verifier whose wasm is byte-identical to Remura's mainnet contracts:
 
@@ -278,7 +279,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
   id to the contract, which writes the key only with a proof of possession.
 - **Pinned build.** Each Countersign build we deployed, in [deployments/warrant-wasm.json](../deployments/warrant-wasm.json)
   with its wasm SHA-256 and commit; `npm run verify` passes only `warrant-dec20` (the
-  current one) and `warrant-dec27` (the same with checked deliveries), warns on older instance builds, fails the gate skeleton and cost bench; a warning names the fixes that build lacks, and CI rebuilds and compares each.
+  reference instance's) and `warrant-dec27` (the same with checked deliveries, which new instances get), warns on older instance builds, fails the gate skeleton and cost bench; a warning names the fixes that build lacks, and CI rebuilds and compares each.
 - **Gate runs.** The first testnet runs, on Dec 15, 2026, by the `gate:*`
   scripts in [examples/gate](../examples/gate/README.md).
 
@@ -305,7 +306,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    A delivery cut off halfway may already open a transfer: it counts as one, and its guardian reveals the scope at the notice date.
    The reference instance runs `warrant-dec20`, without it: its four published proofs were
    checked by its contract on Dec 27 ([EVIDENCE.md](EVIDENCE.md), section 27).
-7. **A silent DKG guardian costs a day per stalled step** before `dkg_timeout` (it ran on testnet on Dec 17, 2026, and on the current build on Dec 22). Any two guardians can replace the third, keeping the key; that cannot take the old share away: a guardian that left, with another old share, still opens everything under the key, past and future; from generation 2 on, a share also comes back from the chain with the `identity.json` of its guardian, so a refresh that should outlive a stolen `identity.json` moves the guardians to new identities; a stalled redistribution blames nobody; a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
+7. **A silent DKG guardian costs a day per stalled step** before `dkg_timeout` (it ran on testnet on Dec 17, 2026, and on `warrant-dec20` on Dec 22). Any two guardians can replace the third, keeping the key; that cannot take the old share away: a guardian that left, with another old share, still opens everything under the key, past and future; from generation 2 on, a share also comes back from the chain with the `identity.json` of its guardian, so a refresh that should outlive a stolen `identity.json` moves the guardians to new identities; a stalled redistribution blames nobody; a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).
 8. **No clawback, D-auditor or continuous monitoring** under a Countersign key:
    those circuits need one prover with the whole key (use mixed mode, whose choice of accounts needs a hook in the token). Only
    `Transfer` events are opened.
@@ -324,8 +325,8 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 12. **Publication depends on one honest guardian or the authority**; there is
     no time lock, and `LATE` makes silence visible.
 13. **Fees are mostly rent** ([docs/COSTS.md](COSTS.md)), whose rates move
-    with each network. A warrant of one transfer cost 4.12 to 7.80 XLM
-    on the testnet on Dec 16 and 20 and 1.02 to 1.11 XLM from Dec 23 to 27, and an estimated 1.85 to 1.98 XLM on the mainnet; keeping the
+    with each network. An ordinary warrant of one transfer cost 4.12 to 7.80 XLM
+    on the testnet on Dec 16 and 20 and 1.02 to 1.11 XLM from Dec 23 to 27, and an estimated 1.85 to 1.98 XLM on the mainnet; a checked one of two transfers cost 2.05 XLM on the testnet, an estimated 2.15 to 2.16 XLM on the mainnet; keeping the
     wasm alive 30 more days, shared by every instance of the build, would cost 213.21 XLM
     on the testnet and about 27.6 XLM on the mainnet.
     The guardians' fees are far larger ([docs/MARKET.md](MARKET.md)).

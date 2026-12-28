@@ -15,12 +15,12 @@ A confidential token on Stellar hides the amount of every transfer, but one audi
 ```
 git clone https://github.com/otavioturatti/countersign.git && cd countersign
 npm ci
-npm run judge             # about a minute, no network: rechecks the recorded run
-npm run demo              # 6 to 8 minutes: the whole story on testnet, cheating guardian included
+npm run judge             # a minute, no network: rechecks the recorded runs
+npm run demo              # about 8 minutes, on testnet, with a cheating guardian
 npm run verify -- --reference   # read-only: rechecks the instance held by three people
 ```
 
-`npm test` runs 1000 tests (1034 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 130 contract tests. Every command: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 1029 tests (1064 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Every command: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The project was named Warrant until Dec 27, 2026; commands and folders keep that name.
 
@@ -29,8 +29,8 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The project w
 **The issuer of a tokenized real-world asset whose holders are served by regulated intermediaries** ([why not just ask them](docs/MARKET.md#why-not-ask-the-intermediary)).
 
 - **What it gives up.** Reading those accounts at will, and seizing their funds (freezing still works). An issuer that must see every balance should use [OpenZeppelin's permissioned profile](docs/MARKET.md#where-openzeppelin-points-the-other-way).
-- **To adopt it:** one role grant on the auditor registry, no change to the token's contracts, and three guardians from outside the issuer's team, such as a law and an audit firm ([docs/ADOPTION.md](docs/ADOPTION.md), [proposed terms](docs/GUARDIAN-TERMS.md), signed by nobody yet). With auditor ids, an account cannot change id later, and a rule on who may pick which id needs a hook that Countersign does not ship.
-- **What it costs:** we propose US$18,000 to 72,000 a year for three seats, plus US$600 to 3,000 per court order ([a year, itemized](docs/MARKET.md#what-a-year-costs)). In network fees, a one-transfer warrant paid 1.02 to 1.11 XLM on testnet (Dec 23 to 27), an estimated 1.85 to 1.98 XLM on mainnet; rent varies a lot ([docs/COSTS.md](docs/COSTS.md)).
+- **To adopt it:** one role grant on the auditor registry, no change to the token's contracts, and three guardians from outside the issuer's team ([docs/ADOPTION.md](docs/ADOPTION.md), [proposed terms](docs/GUARDIAN-TERMS.md), signed by nobody yet). With auditor ids, an account cannot change id later, and a rule on who may pick which id needs a hook that Countersign does not ship.
+- **What it costs:** we propose US$18,000 to 72,000 a year for three seats, plus US$600 to 3,000 per court order ([itemized](docs/MARKET.md#what-a-year-costs)). In network fees, a one-transfer warrant paid 1.02 to 1.11 XLM on testnet, an estimated 1.85 to 1.98 XLM on mainnet; a checked one 2.05 XLM and 2.15 to 2.16 XLM ([docs/COSTS.md](docs/COSTS.md)).
 
 **Why now.** SDF's meeting notes summarize Alex Voto's view, SDF's senior product manager of privacy ([Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the auditor key should "only answer scoped requests when a regulator compels one". Today's market is small: Remura's pilot, the only public mainnet deployment we found of these contracts, had two confidential transfers on Dec 11, 2026.
 
@@ -40,14 +40,15 @@ Built for Stellar Hacks: Full Orbit (December 2026). Testnet only. The project w
 
 The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for the auditor key of OpenZeppelin's Confidential Tokens, with no change to the token:
 
-- **A sealed, scoped request.** A warrant names up to 8 transfers. The list and the order stay sealed until a notice date.
-- **Violations on chain.** A guardian that slips another transfer into its official delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
-- **Requests as courts make them,** by account and period. Guardians check that nothing is missing before voting (about 7 days back; [older periods have limits](docs/ISSUERS.md#orders-name-an-account-and-a-period)); once published, [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
-- **A seat that changes hands, same key.** The contract checks each dealing and each new guardian's proof; [it happened](#guardians) on the reference instance.
-- **Joint accounts.** The authority can need both a requester's and a court's key, and the court sees what it signs; a seat, two officers of an organisation ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
+- **Delivery the contract checks.** On a checked warrant, the default for new instances, the contract verifies each guardian's part as posted and refuses a wrong one, seeing neither the transfers nor their number ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)).
+- **A sealed, scoped request.** A warrant names up to 8 transfers. List and order stay sealed until a notice date.
+- **Violations on chain.** On an ordinary warrant, a guardian that slips another transfer into its delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
+- **Requests as courts make them,** by account and period. Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
+- **A seat that changes hands, same key.** The contract checks each new guardian's proof; [it happened](#guardians) on the reference instance.
+- **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers of an organisation ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
-Others, in this event too, combine these techniques: [docs/PRIOR_ART.md](docs/PRIOR_ART.md) compares them.
+Others, in this event too, combine these techniques: [docs/PRIOR_ART.md](docs/PRIOR_ART.md).
 
 ## How it works
 
@@ -61,37 +62,37 @@ sequenceDiagram
     Note over G,W: Key ceremony (DKG), once
     G->>W: post_dkg: commitments, proof of knowledge
     G->>W: post_dkg_shares: each share sealed to its guardian
-    G->>W: confirm_dkg: shares checked against the commitments
-    W->>R: third confirmation: rotate_key writes the group key K
+    G->>W: confirm_dkg: shares checked
+    W->>R: rotate_key writes the group key K
     Note over A,W: One warrant
     A->>W: propose_authority, endorsed by two guardians
-    A->>W: open_warrant: scope_hash, legal basis commitment, notice date
+    A->>W: open_checked_warrant or open_warrant: scope_hash, notice date
     G->>W: approve (two of three)
-    G->>W: deliver: bundle_hash and a box only the authority opens
+    G->>W: deliver_item: each part verified, or deliver: a sealed bundle
     A->>A: two partials k_i·R_e open the named transfer
     Note over W,X: At the notice date
     A->>W: reveal_scope: checked against scope_hash
-    G->>W: publish_delivery: checked against bundle_hash, violations recorded
+    G->>W: publish_delivery: sealed bundles checked, violations recorded
     X->>W: challenge_item checks one delivery proof, flag_late records LATE
 ```
 
-**What an opening reveals:** the amount, and the sender's balance right after the transfer, with the blinding factors. Transfers made before adoption stay readable by the old key.
+**What an opening reveals:** the amount, the sender's balance right after the transfer and the blinding factors. Transfers made before adoption stay readable by the old key.
 
-**What the violations deter:** using the official delivery to hand over more than the warrant names (`OutOfScope`, `WrongPoint`, `BadProof`). Leaks through a side channel are undetectable.
+**What the violations deter:** an official delivery that hands over more than the warrant names (`WrongPoint`). Leaks through a side channel are undetectable.
 
 [Step by step](docs/REFERENCE.md#how-each-step-works), [what is proven](docs/PROTOCOL.md), [what is not](docs/THREAT_MODEL.md).
 
 ## What runs on testnet today
 
-The current build ran end to end on Dec 20, 2026, with contracts byte-identical to Remura's on mainnet, which Remura identifies as OpenZeppelin v0.8.0:
+New instances get the build `warrant-dec27`, with checked delivery. The reference instance runs `warrant-dec20`, as did the demo recorded on Dec 20, 2026, with contracts byte-identical to Remura's on mainnet, which Remura identifies as OpenZeppelin v0.8.0:
 
 | What | Transaction |
 |---|---|
-| The key ceremony ends: the group key enters the unmodified registry | [05e0b422...](https://stellar.expert/explorer/testnet/tx/05e0b422cefe67c9a4665767f139741ac24a798b6f49bbb7e519e5138ee5868c) |
-| A warrant for a transfer of 25 XLM; two guardians deliver, and the amount matches the sender's wallet | open [6a41a474...](https://stellar.expert/explorer/testnet/tx/6a41a474aebfb068e75665aee1c073489cbf7e21ba6f1c72bedfa9586236bde7), deliver [359546f2...](https://stellar.expert/explorer/testnet/tx/359546f2905d2b2f26f26f42a6d3edc7d002e3d8a8ec059daf7ce7b75ed94173), [b58bac56...](https://stellar.expert/explorer/testnet/tx/b58bac5637f211b79990cd4974158871ddac37057fd5c1882abffcf9ae60c5f4) |
-| A cheating guardian's extra item becomes a violation and suspends it | [c1c6a893...](https://stellar.expert/explorer/testnet/tx/c1c6a8935654c87292359763955d74b734d0758b298168cfe97a9b638d41c911) |
+| The key ceremony writes the group key into the unmodified registry | [05e0b422...](https://stellar.expert/explorer/testnet/tx/05e0b422cefe67c9a4665767f139741ac24a798b6f49bbb7e519e5138ee5868c) |
+| A warrant for 25 XLM; two guardians deliver, and the amount matches the sender's wallet | open [6a41a474...](https://stellar.expert/explorer/testnet/tx/6a41a474aebfb068e75665aee1c073489cbf7e21ba6f1c72bedfa9586236bde7), deliver [359546f2...](https://stellar.expert/explorer/testnet/tx/359546f2905d2b2f26f26f42a6d3edc7d002e3d8a8ec059daf7ce7b75ed94173), [b58bac56...](https://stellar.expert/explorer/testnet/tx/b58bac5637f211b79990cd4974158871ddac37057fd5c1882abffcf9ae60c5f4) |
+| A cheating guardian's extra item: recorded, suspended | [c1c6a893...](https://stellar.expert/explorer/testnet/tx/c1c6a8935654c87292359763955d74b734d0758b298168cfe97a9b638d41c911) |
 
-We sent [18 attacks](docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet); the contract refused each. [Every step](docs/REFERENCE.md#the-recorded-run-of-the-current-build), [every run](docs/EVIDENCE.md).
+The contract refused each of the [18 attacks](docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet) we sent. [Every step](docs/REFERENCE.md#the-recorded-run-of-dec-20), [every run](docs/EVIDENCE.md).
 
 ## Guardians
 
@@ -108,7 +109,7 @@ The [reference instance](reference/testnet.json) is held by three different peop
 
 GitHub runners on Linux, macOS and Windows held another instance's shares in [a public run](https://github.com/otavioturatti/countersign/actions/runs/52151938910) ([section 26](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public)).
 
-Setup: [packages/guardian](packages/guardian/README.md).
+[Setup](packages/guardian/README.md).
 
 ## For a regulated issuer
 

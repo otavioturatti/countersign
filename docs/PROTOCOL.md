@@ -126,15 +126,15 @@ qualified dealers) encrypted at rest (section 14), and confirms.
 **Blame, `complain`, `answer_complaint`, `resolve_complaint` (implemented and
 run on testnet: a complaint answered and decided `ShareRevealed` on
 `warrant-phase4`, [EVIDENCE.md](EVIDENCE.md), section 12, and again on
-`warrant-dec18` and on the current build, sections 16 and 17; an unanswered
+`warrant-dec18` and on `warrant-dec20`, sections 16 and 17; an unanswered
 one decided `DealerFault` by `resolve_complaint` a day later, on
-`warrant-phase4` and again on the current build, section 13).**
+`warrant-phase4` and again on `warrant-dec20`, section 13).**
 A share that does not verify, or does not open, leads to a complaint
 `(by, against)`, filed once per pair and epoch and only before the complainer
 confirms, so a guardian cannot stall the DKG by complaining again and again.
 The accused reveals `f_against(by)` in clear; the contract checks
 `share·H == A_0 + by·A_1` against the accused's round 1 (118.0M
-instructions on `warrant-phase4`, 117.7M on the current build):
+instructions on `warrant-phase4`, 117.7M on `warrant-dec20`):
 
 - if it holds (`ShareRevealed`), the revealed share is the right one and the
   complainer uses it. Nobody is blamed: the sealed share is not verifiable on
@@ -267,7 +267,7 @@ against an honest dealer: availability, not confidentiality.
 
 **Deadline, `dkg_timeout` (implemented and run on testnet on `warrant-phase4`:
 set up on Dec 16, called by guardian 1's command on Dec 17,
-[EVIDENCE.md](EVIDENCE.md), section 13; set up again on the current build on
+[EVIDENCE.md](EVIDENCE.md), section 13; set up again on `warrant-dec20` on
 Dec 20 and called by guardian 1's command on Dec 22, sections 13 and 17).** A
 guardian that stops answering must not hold the key back. When the epoch has
 not changed for `DKG_STEP_WINDOW` (one day) and no complaint is open, anyone
@@ -416,7 +416,7 @@ limit, and was refused on testnet. Splitting each scalar with the GLV
 endomorphism of Grumpkin (`contracts/warrant/src/glv.rs`) and one Straus
 multi-scalar multiplication brought it down. Measured on testnet:
 `challenge_item` took 255.2M (valid) and 248.0M (`BadProof`) on the phase 2 build;
-`challenge_item` took 253.1M on a valid proof on the phase 3 build and 253.7M on `warrant-phase4`, 63% of the limit, in `npm run demo -- --full`, and 250.6M on the current build `warrant-dec20` in the run recorded in `fixtures/demo` (Dec 20).
+`challenge_item` took 253.1M on a valid proof on the phase 3 build and 253.7M on `warrant-phase4`, 63% of the limit, in `npm run demo -- --full`, and 250.6M on the build `warrant-dec20` in the run recorded in `fixtures/demo` (Dec 20).
 
 **Why not at delivery, for a sealed bundle.** At `deliver` the items are sealed. Checking the proof
 there would put the event and its `R_e` on chain before the notice date and
@@ -474,8 +474,8 @@ and such a bundle is never published, so its violation is never recorded
 (verification of Dec 20, N3). `WrongPoint` catches the realistic disguise: a guardian
 labels an item as an event in scope but computes it on the point of another
 event, so the authority would open something the warrant does not name. On
-testnet, guardian 2 does exactly that in `npm run demo` and is suspended by
-`publish_delivery`. Publication stores the items and drops the sealed copy of
+testnet, guardian 2 does exactly that in `npm run demo`: in the ordinary warrant it is suspended by
+`publish_delivery`; in the checked one before it, `deliver_item` refuses the part (`BadProof`). Publication stores the items and drops the sealed copy of
 the bundle; the commitment stays in the trail.
 
 What publication does not catch: an item with the right label and point but
@@ -991,7 +991,7 @@ every transfer made before. The code is `contracts/warrant/src/reshare.rs`
 and `packages/core/src/reshare.ts`; the guardian command runs it
 (`npm run guardian -- reshare`; the calls are in INTERFACE.md, section 3).
 Run on testnet on Dec 18, 2026 (`warrant-reshare`), and again on Dec 20 on
-`warrant-dec18` and on the current build, whose approval names the cards:
+`warrant-dec18` and on `warrant-dec20`, whose approval names the cards:
 guardian 3 replaced by a guardian 4, a transfer from before opened by
 guardians 1 and 4 ([EVIDENCE.md](EVIDENCE.md), sections 14, 16 and 17).
 
