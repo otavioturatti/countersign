@@ -6654,6 +6654,7 @@
     verificationKeys: { ...confidential_token_default.code.verificationKeys },
     verifiers: confidential_token_default.verifiers.filter((v) => v.network === "testnet").map((v) => v.address)
   };
+  var notAsked = (l) => l.verdict === "unchecked" && /^refused parts after ledger \d+ were NOT looked for/.test(l.text);
   function checkGroups(s2, pinned) {
     return [
       { title: "Guardians, key creation, registry", lines: setupChecks(s2, pinned && pinned.length > 0 ? pinned : PAGE_PINS, PAGE_TOKEN_PINS) },
@@ -6983,7 +6984,7 @@
     const risk = warned.filter(keyAtRisk).length;
     if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
     const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
-    const refusals2 = skippedItems.filter((x) => /^refused parts after ledger/.test(x.text)).length;
+    const refusals2 = skippedItems.filter(notAsked).length;
     const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the RPC keeps" : `${old} transfers are older than the RPC keeps`, refusals2 ? "newer refusals need npm run verify" : "", skipped > old + refusals2 ? "another reason is inside" : ""].filter(Boolean).join("; ");
     const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
     const bad = live.failed.length + archive.failed.length > 0;
@@ -8331,8 +8332,10 @@
   function recheckBlock(e, r) {
     const fails = r.lines.filter((l) => l.verdict === "fail");
     const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
-    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
-    const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(r.unchecked ? "Not fully checked" : "Rechecked here", r.unchecked ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
+    const byDesign = r.lines.filter(notAsked).length;
+    const unread = r.unchecked - byDesign;
+    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${unread ? `, ${unread} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.${byDesign ? ` ${byDesign} ${byDesign === 1 ? "check" : "checks"} this page does not make: parts refused after this record; npm run verify asks Horizon for them.` : ""}`;
+    const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(unread ? "Not fully checked" : "Rechecked here", unread ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
     return h(
       "details",
       { class: "recheck" },

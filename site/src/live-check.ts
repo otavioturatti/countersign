@@ -19,7 +19,7 @@ import { warrantChecks, type CheckLine, type Pinned } from "../../packages/tools
 
 import type { InstanceRecord } from "./archive.js";
 import { instanceEntry, lastWrittenAt, readInstance, readTokenWiring, readTransfer, simulateRead, type ReadOptions, type TransferSource } from "./reader.js";
-import { checkGroups, type Recheck } from "./recheck.js";
+import { checkGroups, notAsked, type Recheck } from "./recheck.js";
 import { accessLines, askRegistryAhead } from "./registry.js";
 import { pool, type Rpc } from "./rpc.js";
 import { addr, u32, type ScVal } from "./xdr.js";
@@ -322,7 +322,7 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   const risk = warned.filter(keyAtRisk).length;
   if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
   const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
-  const refusals = skippedItems.filter((x) => /^refused parts after ledger/.test(x.text)).length;
+  const refusals = skippedItems.filter(notAsked).length;
   const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the RPC keeps" : `${old} transfers are older than the RPC keeps`, refusals ? "newer refusals need npm run verify" : "", skipped > old + refusals ? "another reason is inside" : ""].filter(Boolean).join("; ");
   const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
   const bad = live.failed.length + archive.failed.length > 0;

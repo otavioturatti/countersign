@@ -19,7 +19,7 @@ import { REPO_ROOT } from "../src/paths.js";
 import { instanceView } from "../src/model.js";
 import { renderCase } from "../src/render.js";
 import { NO_ADMIN, RUNS } from "../src/runs.js";
-import { countOf, liveCheck, readCheck, recordedCheck, verdictOf, type CheckReport } from "../src/live-check.js";
+import { countOf, demosVerdict, liveCheck, readCheck, recheckOf, recordedCheck, verdictOf, type CheckReport } from "../src/live-check.js";
 import { mountCheck, type CheckViewOptions } from "../src/live-check-view.js";
 import { useDocument } from "../src/dom.js";
 import { referenceOptions } from "../src/main.js";
@@ -330,4 +330,40 @@ test("its case file shows verify's line on the registry when a live read gave it
   assert.deepEqual(draw(asRead([closed])), [`Registry, read live N${closed.text.slice(1)}.`]);
   assert.deepEqual(draw(asRead([{ ...closed, verdict: "unchecked" }])), []);
   assert.deepEqual(draw(recordedCheck(noAdmin, PAGE_PINS)), []);
+});
+
+/** The line and the stamp of the checks in that instance's case file, for a report. */
+function checkedLine(report: CheckReport): { text: string; ok: number; warn: number } {
+  useDocument(new FakeDocument() as unknown as Document);
+  const run = RUNS.find((r) => r.contract === NO_ADMIN)!;
+  const file = renderCase({ contract: NO_ADMIN, role: "demo", run, archived: noAdmin, live: null, liveError: null, comparison: null, view: instanceView(noAdmin, { pins: [...PAGE_PINS] }), sources: new Map(), report, recheck: recheckOf(report), recheckTransfersFromArchive: false, recheckRunning: false }, null) as unknown as FakeElement;
+  const summary = file.byClass("recheck")[0]!.all().find((x) => x.tagName === "summary")!;
+  return { text: summary.textContent, ok: summary.byClass("tag-ok").length, warn: summary.byClass("tag-warn").length };
+}
+/** The live read of `noAdmin`, this many ledgers after its record; the page does not ask Horizon. */
+const readLater = (ledgers: number, access: Parameters<typeof readCheck>[4]) => {
+  const { refused, ...s } = noAdmin.snapshot!;
+  const live = { ...noAdmin, snapshot: { ...s, ledger: s.ledger + ledgers } };
+  return readCheck({ ...live, snapshot: { ...live.snapshot, refused: refused! } }, live, new Set(), PAGE_PINS, access)!;
+};
+
+test("a check the page never makes does not turn the stamp amber: it is counted apart and named", () => {
+  const report = readLater(5_000, [closed]);
+  assert.equal(countOf(report).skipped.length, 1);
+  const { text, ok, warn } = checkedLine(report);
+  assert.deepEqual([ok, warn], [1, 0]);
+  assert.match(text, /^Rechecked here In your browser, the checks of npm run verify: 27 ok, 0 warning\(s\) \(.*\), 0 failed, in \d+ ms\. 1 check this page does not make: parts refused after this record; npm run verify asks Horizon for them\.$/);
+  assert.doesNotMatch(text, /could not read/);
+  // The summary at the top still counts it.
+  assert.equal(demosVerdict([{ name: "x", contract: NO_ADMIN, report }], 1, true).leftOut, "1 check not made: newer refusals need npm run verify");
+});
+
+test("what the page tried to read and could not keeps the amber stamp, also next to a check it never makes", () => {
+  const failed = { verdict: "unchecked" as const, text: "who can replace the registry's key was NOT checked: no answer from the testnet in 10 s" };
+  const alone = checkedLine(readLater(0, [failed]));
+  assert.deepEqual([alone.ok, alone.warn], [0, 1]);
+  assert.match(alone.text, /^Not fully checked .*26 ok, .*, 0 failed, 1 not checked \(data the page could not read: npm run verify checks them\), in \d+ ms\.$/);
+  const both = checkedLine(readLater(5_000, [failed]));
+  assert.deepEqual([both.ok, both.warn], [0, 1]);
+  assert.match(both.text, /^Not fully checked .*1 not checked \(data the page could not read.* 1 check this page does not make: parts refused after this record/);
 });
