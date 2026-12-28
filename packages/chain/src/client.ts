@@ -550,6 +550,16 @@ export async function grantManager(admin: Keypair, registry: string, warrant: st
   return strip(await invokeContract(admin, registry, "grant_role", [addrVal(warrant), xdr.ScVal.scvSymbol("manager"), addrVal(admin.publicKey())]));
 }
 
+/** registry.renounce_role("manager", signer): the signer gives up its own manager role. */
+export async function renounceManager(signer: Keypair, registry: string): Promise<TxResult> {
+  return strip(await invokeContract(signer, registry, "renounce_role", [xdr.ScVal.scvSymbol("manager"), addrVal(signer.publicKey())]));
+}
+
+/** registry.renounce_admin(), signed by the admin: the registry has none from then on, for good. */
+export async function renounceAdmin(admin: Keypair, registry: string): Promise<TxResult> {
+  return strip(await invokeContract(admin, registry, "renounce_admin", []));
+}
+
 /**
  * #983 registry: registry.bind_auditor(auditor_id, warrant, manager), signed
  * by the registry's manager. From then on only the Warrant contract registers

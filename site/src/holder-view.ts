@@ -121,6 +121,7 @@ function warrantCard(e: Entry, w: HolderWarrant): HTMLElement {
         ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc(v.recordedAt)}`)),
       ]),
       w.refusedParts?.length ? row("Not kept", w.refusedParts.map((r) => h("span", { class: "o-warn holder-violation" }, `${refusedPartText(r).replace(/^[ag]/, (c) => c.toUpperCase())} `, tx(r.tx, undefined, "the failed transaction with the refused part")))) : null,
+      w.refusedGaps.length ? row("Not checked", w.refusedGaps.map((g) => h("span", { class: "holder-violation" }, `${g.text[0]!.toUpperCase()}${g.text.slice(1)}. `, g.tx ? tx(g.tx, undefined, "the transaction not laid to the guardian") : null))) : null,
     ),
   );
 }

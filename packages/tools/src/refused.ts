@@ -12,8 +12,12 @@
  *
  * What it trusts: Horizon (the SDF, as the RPC) for the list being whole.
  * Each transaction it does give is held against its own envelope: the hash
- * must be the envelope's, and the signature the account's. What it cannot
- * see: a part sent from an account that is no guardian's, in another call, through another
+ * must be the envelope's, and one without a signature of the account's own key
+ * is marked, so that it is not laid at the guardian's door. That a transaction
+ * failed, and in which ledger, is Horizon's word until npm run verify --
+ * --history holds it against the network's archives. A guardian's account has
+ * transactions (it registered), so an account Horizon does not know, or knows
+ * with none, is a reading that failed. What it cannot see: a part sent from an account that is no guardian's, in another call, through another
  * contract, or outside the network.
  */
 
@@ -107,9 +111,10 @@ export async function readRefusedParts(q: RefusedQuery, get: HorizonGet = horizo
   const from = Math.max(oldest, q.fromLedger ?? 0);
   const parts = new Map<string, RefusedPartJson>();
   for (const account of new Set(q.accounts)) {
+    const listed = `Horizon's list of the transactions of the guardian's account ${account}`;
     for (let cursor = ""; ; ) {
       const page = (await get(`/accounts/${account}/transactions?include_failed=true&order=desc&limit=${PAGE}${cursor ? `&cursor=${cursor}` : ""}`)) as { _embedded?: { records?: HorizonTx[] } } | null;
-      if (page === null) break; // no such account: it sent nothing
+      if (page === null) throw new Error(`${listed} answered HTTP 404`);
       const records = page._embedded?.records;
       if (!Array.isArray(records)) throw new Error("Horizon's answer is not a list of transactions");
       for (const t of records) {
@@ -117,6 +122,7 @@ export async function readRefusedParts(q: RefusedQuery, get: HorizonGet = horizo
         const p = refusedPart(t, account, q.contract);
         if (p) parts.set(t.hash, p);
       }
+      if (records.length === 0 && !cursor) throw new Error(`${listed} is empty, and a guardian's account has some`);
       const last = records.at(-1);
       if (!last || last.ledger < from) break;
       cursor = last.paging_token;

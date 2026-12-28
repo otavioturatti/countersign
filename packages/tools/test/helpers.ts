@@ -67,7 +67,7 @@ export const tokenWiringOf = (registry: string): TokenWiring => ({
 });
 
 /** A v0.8.0 registry whose admin renounced and whose only manager is the quorum's contract. */
-export const quorumOnly: AccessReader = async (contract) => ({ registry: "R", auditorId: 0, wasm: Object.keys(REGISTRY_BUILDS).find((k) => REGISTRY_BUILDS[k] === "v0.8.0")!, admin: null, managers: [contract], granters: [], bound: null, contracts: {} });
+export const quorumOnly: AccessReader = async (contract) => ({ registry: "R", auditorId: 0, wasm: Object.keys(REGISTRY_BUILDS).find((k) => REGISTRY_BUILDS[k] === "v0.8.0")!, admin: null, managers: [contract], roleAdmin: null, granters: [], bound: null, contracts: {} });
 
 export interface Scenario {
   chain: MemoryWarrant;

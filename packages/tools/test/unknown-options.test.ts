@@ -100,6 +100,8 @@ test("the commands themselves stop at an unknown option, before the network and 
       ["authority", ["open", "--tx", "a".repeat(64), "--legal", "x", "--expire", "5m"], /error: unknown option --expire for open: did you mean --expires\?/],
       ["authority", ["init", "--label", "x", "--force"], /error: unknown option --force for init/],
       ["operator", ["init", "--import-secret", "X"], /error: unknown option --import-secret for init: did you mean --import-secret-env\?/],
+      ["operator", ["renounce", "--confrim", "ab12cd34"], /error: unknown option --confrim for renounce: did you mean --confirm\?/],
+      ["operator", ["grant", "--confirm", "ab12cd34"], /error: unknown option --confirm for grant/],
       ["cosign", ["init", "--identty", home], /error: unknown option --identty.*did you mean --identity\?/],
     ] as const) {
       const r = spawnSync(process.execPath, ["--import", "tsx", `packages/cli/src/${file}.ts`, ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });

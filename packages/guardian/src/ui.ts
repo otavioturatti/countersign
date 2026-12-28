@@ -91,6 +91,18 @@ export async function discardTyped(input: Terminal["input"], ms = 60): Promise<v
 }
 
 /**
+ * Ends the process once everything it said is written. On Windows, a question
+ * asked after discardTyped leaves Node reading the console, and the command
+ * stayed open after its last line (seen on Dec 28, 2026, Node 26, in a real
+ * PowerShell window). Without a terminal the process ends by itself.
+ */
+export async function endAtTerminal(input: { isTTY?: boolean } = process.stdin, outputs: NodeJS.WritableStream[] = [process.stdout, process.stderr], exit: () => void = () => process.exit()): Promise<void> {
+  if (!input.isTTY) return;
+  await Promise.all(outputs.map((o) => new Promise<void>((done) => o.write("", () => done()))));
+  exit();
+}
+
+/**
  * Asks until the answer is yes or no, counting only what is typed after the
  * question appears. Without a terminal it answers no (never approves by accident).
  */

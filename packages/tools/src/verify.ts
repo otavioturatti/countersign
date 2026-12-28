@@ -432,7 +432,7 @@ function changes(prev: Snapshot | null, s: Snapshot): string[] {
     if (w.extensions.length > p.extensions.length) out.push(`warrant ${w.id}: notice date extended`);
   }
   const before = new Set(prev.refused?.read?.parts.map((p) => p.tx));
-  for (const p of prev.refused?.read ? (s.refused?.read?.parts ?? []) : []) if (!before.has(p.tx)) out.push(`warrant ${p.warrant ?? "?"}: the contract refused a part guardian ${s.guardians.find((g) => g.address === p.account)?.index ?? p.account} sent for slot ${p.slot ?? "?"}: ${explorerTx(p.tx)}`);
+  for (const p of prev.refused?.read ? (s.refused?.read?.parts ?? []) : []) if (p.signed && !before.has(p.tx)) out.push(`warrant ${p.warrant ?? "?"}: the contract refused a part guardian ${s.guardians.find((g) => g.address === p.account)?.index ?? p.account} sent for slot ${p.slot ?? "?"}: ${explorerTx(p.tx)}`);
   for (const g of s.guardians) if (g.suspended && !prev.guardians.find((x) => x.index === g.index)?.suspended) out.push(`guardian ${g.index} suspended (warrant ${g.suspendedIn})`);
   return out;
 }
