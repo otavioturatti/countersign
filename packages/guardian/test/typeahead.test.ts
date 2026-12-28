@@ -7,14 +7,14 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PassThrough } from "node:stream";
 import { after, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { askYesNo } from "../src/ui.js";
+import { askYesNo, endAtTerminal } from "../src/ui.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(HERE, "../../..");
@@ -99,4 +99,14 @@ test("ui: in a real terminal, an s typed while the program works does not answer
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /answer 1: true/);
   assert.match(r.stdout, /answer 2: false/, `the s typed before Q2 answered it:\n${r.stdout}`);
+});
+
+test("ui: at a terminal the command ends by itself once everything it said is written; without one it is left alone", async () => {
+  const order: string[] = [];
+  const slow = { write: (_: string, done: () => void) => (setTimeout(() => (order.push("written"), done()), 20), true) } as unknown as NodeJS.WritableStream;
+  await endAtTerminal({ isTTY: true }, [slow, slow], () => order.push("exit"));
+  assert.deepEqual(order, ["written", "written", "exit"]);
+  await endAtTerminal({}, [slow], () => assert.fail("a pipe is not cut"));
+  // A console that keeps being read would hold the process open for ever: main ends it after its last line.
+  assert.match(readFileSync(join(HERE, "../src/main.ts"), "utf8"), /await main\(\);\nawait endAtTerminal\(\);\n$/);
 });
