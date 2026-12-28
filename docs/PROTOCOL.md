@@ -1506,7 +1506,9 @@ transaction failed, and its ledger, are too until `--history`. When Horizon does
 not answer, does not know a guardian's account or gives an empty list for it,
 the line is a SKIP and the command exits 3: it never reads as "none refused".
 A transaction without a signature of the account's own key is not laid to the
-guardian: it is a SKIP with the reason, left out of `--history`. A part is a
+guardian: it is a SKIP with the reason, left out of `--history`. So is every
+refused part of a joint account whose own key does not sign. A Horizon that
+leaves one refused part out of its list hides it, and no line says so. A part is a
 warning, except a right one refused when the contract already had it, which
 leaves nothing new; a right part refused before the contract accepted that
 guardian's is a warning too. A recorded snapshot holds what was read when it was
