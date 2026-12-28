@@ -112,7 +112,7 @@ test("a guardian's account Horizon does not know, or lists nothing for, is a rea
   const s = await collect({ ...sc.reader, refusedParts: (accounts) => readRefusedParts({ contract: CONTRACT, accounts }, horizon({}).get) }, sc.info, { readTxs: false });
   const lines = warrantChecks(s, sc.id, TOKEN_PINS);
   assert.ok(has(lines, "unchecked", /refused parts were NOT looked for.*HTTP 404/));
-  assert.ok(!lines.some((l) => /no part refused/.test(l.text)));
+  assert.ok(!lines.some((l) => /Horizon lists/.test(l.text)));
 });
 
 test("what Horizon no longer has is part of the answer: the reading starts at its oldest ledger", async () => {
@@ -196,7 +196,7 @@ test("verify names each refused part: the guardian, the warrant, the slot, the t
   assert.match(early.text, /^REFUSED PART: guardian 3, warrant 1, slot 0: .*is the right one.*the contract kept nothing.*the authority can decrypt it.*with another guardian's part for slot 0/);
   assert.match(checkLine(wrong), new RegExp(`: https://stellar\\.expert/explorer/testnet/tx/${"aa".repeat(32)}$`), "the terminal shows the transaction");
   assert.equal(lines.find((l) => l.tx === "cc".repeat(32))!.verdict, "info", "the contract had that part: nothing new left");
-  assert.ok(has(lines, "info", /^failed transactions of the guardians' accounts.*ledgers 1 to 60.*3 parts refused for this warrant.*in another call, from another account or outside the network does not show/), lines.map((l) => l.text).join("\n"));
+  assert.ok(has(lines, "info", /^failed transactions of the guardians' accounts.*ledgers 1 to 60: Horizon lists 3 refused parts from the guardians' accounts for this warrant.*in another call, from another account or outside the network does not show/), lines.map((l) => l.text).join("\n"));
   // Nothing that was accepted changes, and no refused part is a failure of the instance.
   assert.equal(lines.filter((l) => l.verdict === "fail" || l.verdict === "unchecked").length, 0);
 });
@@ -272,7 +272,7 @@ test("a transaction without the guardian's signature is not laid to the guardian
   const skip = lines.find((l) => l.tx === forged.hash)!;
   assert.equal(skip.verdict, "unchecked");
   assert.match(skip.text, /no signature of that account's own key.*NOT laid to the guardian/);
-  assert.ok(has(lines, "info", /no part refused for this warrant/));
+  assert.ok(has(lines, "info", /Horizon lists no refused part from the guardians' accounts for this warrant, apart from 1 not checked below\./));
   const a = holderLookup(s, s.transfers[0]!.transfer.from);
   assert.deepEqual(a.named[0]!.refusedParts, []);
   const text = holderLines(a).join("\n");
@@ -301,7 +301,7 @@ test("a trail that could not be read is not checked, and one that was never look
   const without = await lines({});
   assert.ok(has(without, "info", /did not look for refused parts/));
   assert.ok(!has(without, "unchecked", /./));
-  assert.ok(has(await lines({ refusedParts: async () => readingOf([]) }), "info", /no part refused for this warrant/));
+  assert.ok(has(await lines({ refusedParts: async () => readingOf([]) }), "info", /: Horizon lists no refused part from the guardians' accounts for this warrant\. .*a refused part it left out would not show here/));
 });
 
 test("the holder of a transfer a warrant names is told of the parts refused on it", async () => {
@@ -312,11 +312,15 @@ test("the holder of a transfer a warrant names is told of the parts refused on i
   assert.deepEqual(a.named[0]!.refusedParts, [{ guardian: 2, slot: 0, tx: "aa".repeat(32), right: false, takenLater: false }]);
   assert.match(holderLines(a).join("\n"), /not kept +guardian 2 sent a part for slot 0, which the contract refused.*the authority can read it in the failed transaction a{64}/);
   const none = holderLookup({ ...s, refused: { read: readingOf([]) } }, s.transfers[0]!.transfer.from);
-  assert.doesNotMatch(holderLines(none).join("\n"), /not kept|SKIP/);
+  assert.match(holderLines(none).join("\n"), /not kept +Horizon lists no refused part from the guardians' accounts for this warrant$/m);
+  assert.doesNotMatch(holderLines(none).join("\n"), /SKIP/);
+  const p = (await sc.chain.checkedDelivery(sc.id, 1))!.parts.find((x) => x.slot === 0)!;
+  const repeated = holderLookup({ ...s, refused: { read: readingOf([sent(sc, 1, 0, p, "cc", AFTER)]) } }, s.transfers[0]!.transfer.from);
+  assert.match(holderLines(repeated).join("\n"), /not kept +Horizon lists refused parts for this warrant, each a repetition/);
   // A snapshot from before refused parts were read does not pass for one with none.
   const { refused: _r, ...old } = s;
   const silentOne = holderLookup(old, s.transfers[0]!.transfer.from);
-  assert.equal(silentOne.named[0]!.refusedNotRecorded, true);
+  assert.match(silentOne.named[0]!.refusedNone!, /^not recorded/);
   assert.match(holderLines(silentOne).join("\n"), /not kept +not recorded: this reading did not look for parts the contract refused/);
   // A right part refused before the contract took one for that slot: the holder is told, too.
   const { right } = { right: await makePart(1, shareOf(sc, 1), (await sc.chain.blindedPoints(sc.id))![0]!, (await sc.chain.authority(sc.auth.address))!.key, instanceOf(sc), sc.id, 0) };

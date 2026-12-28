@@ -3425,6 +3425,7 @@
     return null;
   }
   var acceptedEvent = (s2, id, g, slot) => s2.events.find((e) => e.name === "part_accepted" && e.topics[0] === id && Number(e.data?.guardian) === g && Number(e.data?.slot) === slot);
+  var NONE_LISTED = "Horizon lists no refused part from the guardians' accounts for this warrant";
   var doubts = (s2, id) => (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id).flatMap((p) => {
     const why = doubtOf(s2, p);
     return why === null ? [] : [{ text: `refused parts, one NOT checked: ${why}`, tx: p.tx }];
@@ -3476,7 +3477,8 @@
     if (!refused) return [line("info", "this reading did not look for refused parts (the failed transactions of the guardians' accounts)")];
     const r = refused.read;
     const n2 = found.length;
-    if (r) lines.push(line("info", `failed transactions of the guardians' accounts, ledgers ${r.fromLedger} to ${r.toLedger}, as the testnet's Horizon lists them: ${n2 === 0 ? "no part" : `${n2} ${n2 === 1 ? "part" : "parts"}`} refused for this warrant. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show. That the list is whole, that each transaction failed and in which ledger is Horizon's word; npm run verify -- --history holds the transactions in it against the network's archives`));
+    const doubted = doubts(s2, id).length;
+    if (r) lines.push(line("info", `failed transactions of the guardians' accounts, ledgers ${r.fromLedger} to ${r.toLedger}: ${n2 === 0 ? NONE_LISTED : `Horizon lists ${n2} refused ${n2 === 1 ? "part" : "parts"} from the guardians' accounts for this warrant`}${doubted === 0 ? "" : `, apart from ${doubted} not checked below`}. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show. That the list is whole, that each transaction failed and in which ledger is Horizon's word: a refused part it left out would not show here; npm run verify -- --history holds the transactions in it against the network's archives`));
     return [...lines, ...refusedGaps(s2, id).map((g) => line("unchecked", g.text, g.tx))];
   }
   var isRefusedPart = (l) => l.verdict === "warn" && l.text.startsWith("REFUSED PART");
@@ -8473,7 +8475,7 @@
         late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
         violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
         refusedParts: s2.refused?.read ? refusedPartsOf(s2, w).filter((r) => !(r.right && r.again)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right, takenLater: r.right && r.taken !== null })) : null,
-        refusedNotRecorded: w.checked !== void 0 && s2.refused === void 0,
+        refusedNone: w.checked ? noneText(s2, w) : null,
         refusedGaps: w.checked ? refusedGaps(s2, w.id) : [],
         authorityFaults: authorityFaults(w)
       });
@@ -8512,6 +8514,13 @@
     return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.takenLater ? " before it took one for that slot, or at a time not known here; no" : `${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no`} violation was recorded, and the authority can read it in the failed transaction`;
   }
   var NOT_RECORDED = "not recorded: this reading did not look for parts the contract refused, so it does not say whether there were any";
+  function noneText(s2, w) {
+    if (!s2.refused) return NOT_RECORDED;
+    if (refusedGaps(s2, w.id).length > 0) return null;
+    const found = refusedPartsOf(s2, w);
+    if (found.length === 0) return NONE_LISTED;
+    return found.every((r) => r.right && r.again) ? "Horizon lists refused parts for this warrant, each a repetition of one the contract had already" : null;
+  }
 
   // site/src/holder-view.ts
   var count = (n2, one, many) => `${n2} ${n2 === 1 ? one : many}`;
@@ -8583,7 +8592,7 @@
           ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc(v.recordedAt)}`))
         ]),
         w.refusedParts?.length ? row("Not kept", w.refusedParts.map((r) => h("span", { class: "o-warn holder-violation" }, `${refusedPartText(r).replace(/^[ag]/, (c) => c.toUpperCase())} `, tx(r.tx, void 0, "the failed transaction with the refused part")))) : null,
-        w.refusedNotRecorded ? row("Not kept", `${NOT_RECORDED[0].toUpperCase()}${NOT_RECORDED.slice(1)}.`) : null,
+        w.refusedNone !== null ? row("Not kept", `${w.refusedNone[0].toUpperCase()}${w.refusedNone.slice(1)}.`) : null,
         w.refusedGaps.length ? row("Not checked", w.refusedGaps.map((g) => h("span", { class: "holder-violation" }, `${g.text[0].toUpperCase()}${g.text.slice(1)}. `, g.tx ? tx(g.tx, void 0, "the transaction not laid to the guardian") : null))) : null
       )
     );

@@ -119,6 +119,9 @@ export function doubtOf(s: Snapshot, p: RefusedPartJson): string | null {
 const acceptedEvent = (s: Snapshot, id: number | null, g: number | null, slot: number | null) =>
   s.events.find((e) => e.name === "part_accepted" && e.topics[0] === id && Number((e.data as { guardian?: unknown } | null)?.guardian) === g && Number((e.data as { slot?: unknown } | null)?.slot) === slot);
 
+/** What a reading that found no refused part may say: the claim is Horizon's, which can leave one out unseen. */
+export const NONE_LISTED = "Horizon lists no refused part from the guardians' accounts for this warrant";
+
 /** The transactions Horizon gave for this warrant that are not taken for refusals, each a fact not checked. */
 const doubts = (s: Snapshot, id: number): { text: string; tx: string }[] =>
   (s.refused?.read?.parts ?? []).filter((p) => p.warrant === id).flatMap((p) => {
@@ -191,7 +194,8 @@ export function refusedLines(s: Snapshot, o: CheckedInput): CheckLine[] {
   if (!refused) return [line("info", "this reading did not look for refused parts (the failed transactions of the guardians' accounts)")];
   const r = refused.read;
   const n = found.length;
-  if (r) lines.push(line("info", `failed transactions of the guardians' accounts, ledgers ${r.fromLedger} to ${r.toLedger}, as the testnet's Horizon lists them: ${n === 0 ? "no part" : `${n} ${n === 1 ? "part" : "parts"}`} refused for this warrant. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show. That the list is whole, that each transaction failed and in which ledger is Horizon's word; npm run verify -- --history holds the transactions in it against the network's archives`));
+  const doubted = doubts(s, id).length;
+  if (r) lines.push(line("info", `failed transactions of the guardians' accounts, ledgers ${r.fromLedger} to ${r.toLedger}: ${n === 0 ? NONE_LISTED : `Horizon lists ${n} refused ${n === 1 ? "part" : "parts"} from the guardians' accounts for this warrant`}${doubted === 0 ? "" : `, apart from ${doubted} not checked below`}. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show. That the list is whole, that each transaction failed and in which ledger is Horizon's word: a refused part it left out would not show here; npm run verify -- --history holds the transactions in it against the network's archives`));
   return [...lines, ...refusedGaps(s, id).map((g) => line("unchecked", g.text, g.tx))];
 }
 
