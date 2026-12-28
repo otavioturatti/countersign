@@ -11,6 +11,8 @@
  * field by field.
  */
 
+import type { RecordedTx } from "./runs.js";
+
 import type { EventJson, Snapshot, ViolationJson } from "../../packages/tools/src/snapshot.js";
 
 export const ARCHIVE_KIND = "warrant-transparency-archive";
@@ -85,6 +87,27 @@ export interface Pin {
   lacks?: string;
 }
 
+/** An instance known by its file, not by runs.ts: everything the page says of it comes from here and from the chain. */
+export interface PeopleArchive {
+  /** reference/three-people.json as it was. */
+  file: Record<string, unknown>;
+  record: InstanceRecord;
+  /** The verifier's line, read from the registry when the record was made: nobody but the quorum's contract can replace the key. */
+  registryClosed: string;
+  /** The run's record in contracts/warrant/evidence, when it is there, and the transactions it lists outside the contract's events. */
+  evidence: string | null;
+  recordedTxs: RecordedTx[];
+}
+
+/** Why the instance is not one to show yet, or null: it needs its guardians' key in the registry, and a registry no account can write to. */
+export function notReady(record: InstanceRecord, registryClosed: string | null | undefined): string | null {
+  const s = record.snapshot;
+  if (!s) return "its state could not be read";
+  if (!s.groupKey?.key) return "its guardians have not made their key yet";
+  if (s.registryKey !== s.groupKey.key) return "its registry does not hold its guardians' key";
+  return registryClosed?.startsWith("nobody but the quorum's contract can replace") ? null : "its registry was not read as closed: an account can still replace the key, or the read failed";
+}
+
 export interface Archive {
   kind: typeof ARCHIVE_KIND;
   version: typeof ARCHIVE_VERSION;
@@ -96,6 +119,8 @@ export interface Archive {
   rpcWindow: { oldestLedger: number; latestLedger: number };
   /** reference/testnet.json as it was, and the reference instance when it named a contract. */
   reference: { file: Record<string, unknown>; record: InstanceRecord | null };
+  /** The second instance of the three people, once reference/three-people.json is in the repository (npm run site:snapshot -- --people). */
+  people?: PeopleArchive;
   /** Records of the demonstration runs, by contract. */
   records: Record<string, InstanceRecord>;
   /** The Warrant builds pinned in deployments/warrant-wasm.json. */
