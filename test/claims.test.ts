@@ -337,5 +337,6 @@ test("the README opens with the new name, the people and the customer, and says 
   assert.doesNotMatch(readme, /OoJae/, "the comparison stays in docs/PRIOR_ART.md");
   for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.match(flat(doc), /(The|This) project was named Warrant until Dec 27, 2026/, `${doc} must say the old name`);
   assert.match(read("docs/PRIOR_ART.md"), /<a id="the-other-warrant"><\/a>/, "older links to the comparison must keep working");
+  assert.doesNotMatch(section("docs/PRIOR_ART.md", "Another entry with the same goal"), /does (more|less) than/i, "the comparison states facts, not a verdict");
   assert.match(section("README.md", "Guardians"), /still admin and manager of its auditor registry, and alone could replace the key for future transfers/);
 });
