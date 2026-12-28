@@ -108,7 +108,7 @@ The demo recorded on Dec 20, 2026, on `warrant-dec20`, with contracts byte-ident
 
 The [reference instance](reference/testnet.json) is held by three different people, each running `npm run guardian` on their own computer with their own testnet account: Sec.Esp, an outsider the author invited, and kristen and Arthur, two friends of the author. The three wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
-**No account can replace the key.** The author's, admin and manager of its registry until AFTER-TX{date}, gave up both roles for good ([AFTER-TX{manager-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{manager-tx}), [AFTER-TX{admin-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{admin-tx})). With two shares lost, nothing recovers it.
+**No account can replace the key.** The author's, admin and manager of its registry until Dec 28, 2026, gave up both roles for good ([3eb22b87...](https://stellar.expert/explorer/testnet/tx/3eb22b8730bd695e9963deeafb52eb6389a7fd3a6c1f2b9cf60287d1264b39a1), [cd086e8d...](https://stellar.expert/explorer/testnet/tx/cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947)). With two shares lost, nothing recovers it.
 
 | What they did, Dec 22 and 23, 2026 | Transaction |
 |---|---|

@@ -379,7 +379,7 @@ registry key is not the group key, and `npm run verify -- --watch` prints the
 change as it happens. Transfers made before the rotation stay under the
 quorum key.
 
-**On the reference instance the operator renounced on AFTER-TX{date}.** The account that deployed it, the author's
+**On the reference instance the operator renounced on Dec 28, 2026.** The account that deployed it, the author's
 (`GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5`), was the admin of its registry and one of the 17 members of
 the `manager` role, and gave up both ([EVIDENCE.md](EVIDENCE.md), section 29). Until then that account alone could have put
 another key on auditor id 21 and read the transfers made from then on. The 16 members left are contracts: the instance and 15 others.
