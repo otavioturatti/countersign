@@ -46,10 +46,10 @@ const SECRET_KEYS = ["singleKeySecret", "sharesTestOnly", "complianceKeySecret"]
 const INSECURE = "test-vectors/INSECURE";
 const INSECURE_VECTORS = ["testnet-single-key.json", "testnet-quorum-key-id0.json", "testnet-mixed.json"];
 
-/** Everything the runs wrote down: deployments, transaction lists, logs, wasm sums, the evidence (testnet, and the mainnet reads), the sealed-records run, the run with joint accounts, the two three-machines runs and the recorded demo. */
+/** Everything the runs wrote down: deployments, transaction lists, logs, wasm sums, the evidence (testnet, and the mainnet reads), the sealed-records run, the run with joint accounts, the two three-machines runs, the snapshot of the three people's second instance (the guardians sent their transactions themselves, so the run's record does not list them) and the recorded demo. */
 function recordedText(): string {
   return projectFiles()
-    .filter((p) => /^gate\/(deployments|logs)\//.test(p) || /^contracts\/warrant\/evidence\//.test(p) || /^examples\/sealed-records\/evidence\//.test(p) || /^fixtures\/demo\//.test(p) || p === "reference/joint-testnet.json" || p === "reference/machines-testnet.json" || p === "reference/machines-testnet-sealed.json" || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
+    .filter((p) => /^gate\/(deployments|logs)\//.test(p) || /^contracts\/warrant\/evidence\//.test(p) || /^examples\/sealed-records\/evidence\//.test(p) || /^fixtures\/demo\//.test(p) || p === "reference/joint-testnet.json" || p === "reference/machines-testnet.json" || p === "reference/machines-testnet-sealed.json" || p === "reference/three-people-snapshot.json" || p === "wasm/SHA256SUMS" || p === "wasm/README.md" || p.startsWith("examples/gate/src/"))
     .map(read)
     .join("\n");
 }

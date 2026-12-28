@@ -15,19 +15,20 @@ If you check only five things (a clone and `npm ci`; the commands read the testn
 | The seat [passes to Sec.Esp](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who then [helps open](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) a transfer sent before | The key outlives a change of guardian (section 21) |
 | `npm run verify -- --attacks` | 27 attacks the contract refused, each a failed transaction on the testnet (section 24). One warning is expected: that instance's test account can still replace its registry's key |
 | `npm run machines -- check` | The run on Linux, macOS and Windows machines, with every part checked as it was posted (section 26) |
-| `npm run verify -- --instance reference/no-admin.json` | An instance whose key only the quorum's contract can write: no warning (section 28) |
+| `npm run verify -- --instance reference/three-people.json` | A second instance held by the same three accounts: every part checked as it was posted, and a key only the quorum's contract can write. No warning is expected (section 30) |
 
 The runs a reader is most often sent to, and what each does not prove:
 
 | Run | What it shows | What it does not |
 |---|---|---|
 | The reference instance, Dec 22 and 23 (sections 18, 19, 21, 22), its registry given up on Dec 28, 2026 (section 29) | Three people made a key on their own computers, opened a transfer twice, and passed a seat to another person with the same key; now only the quorum's contract can replace that key | That the three are independent: the author chose them and two are friends. While they did all that, the author's account was the registry's admin and could have replaced the key ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin") |
+| The same three people, a second instance, AFTER-PEOPLE{dates} (section 30) | They made a key on the build with checked deliveries, the operator gave up the registry before any account registered, and two of them opened a warrant, every part checked as posted | That the three are independent, as above. No seat changed hands there. The author ran the operator's, the authority's and the senders' commands |
 | The full demo, Dec 20 (section 17) | The whole cycle, with a guardian that cheats and is suspended | Separate operators: one machine |
 | 27 attacks on `warrant-dec27`, Dec 28, and 18 of them on `warrant-dec20`, Dec 27 (section 24) | The contract refused each one, as a real transaction | That no other attack works |
 | A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
 | A request by account and period, Dec 27 (section 25) | Nothing left out and nothing extra, checked by the guardians and by anyone | Enforcement by the contract, which does not know the request |
 | Checked deliveries, Dec 27 (section 27) | The contract refused wrong parts as they were posted, with the transfers still sealed; a false blinded point was caught | That the points are right before the notice date: the guardians check that, not the contract |
-| A registry with no admin, Dec 28 (section 28) | After the operator renounced, only the quorum's contract can replace the key; `npm run verify` has no warning | Three people: one script. The reference instance's registry was given up later (section 29) |
+| A registry with no admin, Dec 28 (section 28) | After the operator renounced, only the quorum's contract can replace the key; `npm run verify` has no warning | Three people: one script. The reference instance's registry was given up later (section 29); with three people, section 30 |
 | Three machines, Dec 27 and 28 (section 26): one run with a checked warrant, an earlier one with sealed deliveries | Three operating systems each made and held one share; in the checked run the contract accepted sixteen parts as they were posted | Three independent people: one script, one company |
 
 Two words used below:
@@ -63,6 +64,7 @@ Sections 15 and 18 are the key ceremonies of the reference instance, on
 `warrant-rfc9591` and on `warrant-dec20`, whose three guardians are three
 people, each on their own computer; section 19 is the first warrant on that
 instance, approved and delivered by two of them from their own computers.
+Section 30 is a second instance, of the three people who hold the reference instance since Dec 23.
 
 One mainnet read is not about Countersign: the source of what the README says of
 Mandacaru, the author's earlier project, in "Prior work and pre-existing
@@ -1318,8 +1320,53 @@ What that rests on, and what it cost:
 - **Recovery is gone.** With two of the three shares lost, transfers under this key can never be read again, and no new key can take
   its place for id 21. A guardian can still be replaced with the same key.
 - **The build is fixed.** The reference instance runs `warrant-dec20`, whose deliveries are checked after they are published. A later
-  build, `warrant-dec27` with checked deliveries included, can never take over id 21: it would need a new registry and token.
+  build, `warrant-dec27` with checked deliveries included, can never take over id 21: it would need a new registry and token,
+  as the second instance of the same guardians has (section 30).
 - **No new contract can join this registry.** The scripts that grant a role or write a key there no longer run on it
   ([examples/gate](../examples/gate/README.md)).
 - **It says nothing of the time before.** From Dec 22 to Dec 28 the author's account could have replaced the key. `npm run verify`
   reads that the registry's key is still the one the guardians made.
+
+<a id="same-three-people"></a>
+
+## 30. AFTER-PEOPLE{dates}: the same three people, on the build with checked deliveries
+
+A second instance, on `warrant-dec27`, held by the same three accounts as the reference instance: Sec.Esp, kristen and Arthur. It does not
+replace the reference instance, which stays as it was. The seat that changed hands and the two warrants of Dec 23 are of that one
+(sections 19, 21 and 22); this one shows a key ceremony, a registry given up before any account registered with the token, and a warrant whose parts the
+contract checked as each was posted.
+
+Contract `AFTER-PEOPLE{contract}`, registry
+`AFTER-PEOPLE{registry}`, token `AFTER-PEOPLE{token}`,
+instance file [reference/three-people.json](../reference/three-people.json), snapshot
+[reference/three-people-snapshot.json](../reference/three-people-snapshot.json), record
+[AFTER-PEOPLE{record}](../contracts/warrant/evidence/AFTER-PEOPLE{record}).
+The guardians ran `npm run guardian`; the author ran the other side with `npm run no-admin-run`, one step at a time (`setup`, `renounce`, `open`, `finish`): the operator,
+the authority, which is fictional, and the wallets of Alice and Bob. Times are UTC.
+
+| What | Evidence |
+|---|---|
+| The operator deploys the registry, as its admin and its only manager, and the token | AFTER-PEOPLE{tx-registry}, AFTER-PEOPLE{tx-token} |
+| It creates the instance from the three guardians' public cards and makes its contract a manager | AFTER-PEOPLE{tx-instance}, AFTER-PEOPLE{tx-grant} |
+| Each guardian confirms the key; the third confirmation, AFTER-PEOPLE{key-time}, writes it to the registry | AFTER-PEOPLE{tx-confirm-1} (AFTER-PEOPLE{confirm-1}), AFTER-PEOPLE{tx-confirm-2} (AFTER-PEOPLE{confirm-2}), AFTER-PEOPLE{tx-confirm-3} (AFTER-PEOPLE{confirm-3}) |
+| The operator gives up its manager role, and then the registry's admin, AFTER-PEOPLE{renounce-time} | AFTER-PEOPLE{tx-renounce-manager}, AFTER-PEOPLE{tx-renounce-admin} |
+| The operator then asks for `rotate_key`, `register_key`, `grant_role` and `revoke_role`: the registry refuses the four, in simulation, so none was sent | the record's `operatorRefusedInSimulation` |
+| Only now do Alice and Bob register with the token, and Alice sends two confidential transfers | AFTER-PEOPLE{tx-alice}, AFTER-PEOPLE{tx-bob}, AFTER-PEOPLE{tx-transfer-1}, AFTER-PEOPLE{tx-transfer-2} |
+| The authority opens checked warrant AFTER-PEOPLE{warrant} over the two | AFTER-PEOPLE{tx-open} |
+| AFTER-PEOPLE{approver-1} and AFTER-PEOPLE{approver-2} approve it; the second vote, AFTER-PEOPLE{vote-time}, decides | AFTER-PEOPLE{tx-vote-1}, AFTER-PEOPLE{tx-vote-2} |
+| Each posts eight parts, accepted by the contract one by one (the last of each) | AFTER-PEOPLE{tx-delivery-1}, AFTER-PEOPLE{tx-delivery-2} |
+| The authority opens AFTER-PEOPLE{amounts}, the amounts Alice sent, and after the notice date, AFTER-PEOPLE{reveal-time}, reveals the scope | AFTER-PEOPLE{tx-reveal} |
+| The AFTER-PEOPLE{ttl-entries} live entries of the three contracts that the run touched, extended to about 90 days | AFTER-PEOPLE{tx-ttl} |
+AFTER-PEOPLE{earlier-warrants}
+`npm run verify -- --instance reference/three-people.json` said on AFTER-PEOPLE{finish-date}
+"AFTER-PEOPLE{verify}". The snapshot, with no network, gives
+"AFTER-PEOPLE{verify-offline}".
+
+**Who the three are.** The same three accounts as the reference instance's, whose owners each posted a signed proof on
+[issue 1](https://github.com/otavioturatti/countersign/issues/1) for that instance. Those proofs name its contract, not this one: nobody signed one for this
+instance. A test (`test/people.test.ts`) fails if the three addresses in the two instance files differ.
+
+What it does not show: that the three are independent. The author chose them and two are friends, and the ledger shows three
+accounts, not three computers. Until the operator gave up its roles, during the key ceremony included, it could have replaced the key; no account had
+registered with the token yet. No guardian was replaced here, and none posted a wrong part: sections 21, 24 and 27 have those. What is given up is recovery, as in section 28: with two shares
+lost, no new key can take the place of this one.

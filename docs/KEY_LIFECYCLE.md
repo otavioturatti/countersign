@@ -441,7 +441,7 @@ grant `manager`, then `renounce_admin`
 ([packages/tools/src/check-mainnet.ts](../packages/tools/src/check-mainnet.ts)).
 On testnet, `npm run operator -- renounce --instance <file>` does it for the operator that deployed the registry: alone it
 shows what it would do and a code, and `--confirm <code>` sends it. It ran on Dec 28, 2026 on an instance of its own, and on Dec 28, 2026 on the
-reference instance ([EVIDENCE.md](EVIDENCE.md), sections 28 and 29): there, from then on, two lost shares cannot be recovered from.
+reference instance, and on AFTER-PEOPLE{renounce-date} on the second instance of its guardians ([EVIDENCE.md](EVIDENCE.md), sections 28, 29 and 30): there, from then on, two lost shares cannot be recovered from.
 Whether a binding should be transferable is one of the two questions we asked
 OpenZeppelin on the issue ([upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)).
 
