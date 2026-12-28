@@ -554,7 +554,8 @@ and accepted for this version:
   deliveries live 30 days after their last use, and a notice date can be up to
   120 days away in the deployment profile. Publication then reads entries the
   network has archived; anyone can restore them (`stellar contract restore`),
-  but this path has not been run on testnet: every run used notice dates of
+  as was done for other entries on Dec 28 ([EVIDENCE.md](EVIDENCE.md#how-long-the-testnet-keeps-this)),
+  but publishing after a restore has not been run on testnet: every run used notice dates of
   minutes.
 - **Revealing a rejected or expired warrant.** `reveal_scope` is allowed for
   any warrant at its notice date, as the design says (whoever holds the scope

@@ -92,6 +92,38 @@ added there: it is every account by rotating id 0, or new accounts only, under a
   [OCC](https://www.federalregister.gov/d/2026-21706)
   and the [FDIC](https://www.federalregister.gov/d/2026-25361) for payment stablecoin issuers do too.
 
+## The same key in other projects built this month
+
+On Dec 28, 2026 we read ten other projects built on Stellar this month where one auditor key opens
+everything sealed to it, in its scope. Seven use OpenZeppelin's confidential token. We found none that splits the key. Each link goes to the line we read, at the commit
+we read; the words here are ours, but for one quote. Eight of the ten name this event in their repository, its description or their video; for overnight and private-payday we did not confirm a link to it. We searched public READMEs, so there may be more.
+
+**On OpenZeppelin's confidential token:**
+
+| Project, and the line we read | What the key opens, at least | Who holds it, by their account | Do they mention the risk? |
+|---|---|---|---|
+| [stubseal](https://github.com/QuyTu9868/stubseal/blob/664b63fc482344f126a42cd9452583edd7d3fda9/README.md#L68) | All its accounts | The company's auditor | Not that we saw |
+| [confidential-issuer-wizard](https://github.com/farhanqaz/confidential-issuer-wizard/blob/1a1e762c66fc8aba5cb50ec9f741bdd86785b888/README.md#L133) | Every holder of the issued token | The regulator or auditor the issuer names | In part: it says production would keep the key in secure hardware or on the auditor's machine |
+| [ledgerline](https://github.com/growthmindsetgg/ledgerline/blob/69e6490d0bb8f02bd69e3879e2ca857b45366b36/docs/ARCHITECTURE.md#L46) | One company's token | The owner, whose browser makes it, and the auditor, who gets a copy | Yes: [a leaked key](https://github.com/growthmindsetgg/ledgerline/blob/69e6490d0bb8f02bd69e3879e2ca857b45366b36/docs/SECURITY.md#L61) is in its security notes |
+| [Opal](https://github.com/eugenennamdi/Opal/blob/dbaf7ab0e529e4e2eff14b8931050f36832419d0/README.md#L68) | The demo's payroll | The auditor | Not that we saw |
+| [Hushfold](https://github.com/Shanks-btc/Hushfold/blob/cf1f4549ec39f896136d22f07f9976a7009c98dd/README.md#L230) | Accounts that keep the default auditor | Its operator; a company can register a key of its own instead | In part: the company's own key is the way out |
+| [overnight](https://github.com/kamalbuilds/overnight/blob/e430977deeb8f26d3b3be7af3aea0bc5b2451006/DESK.md#L75) | The sealed trades that name that auditor | The auditor named at registration; the contract does not choose it | Not that we saw |
+| [private-payday](https://github.com/sarinr/private-payday/blob/1b047a3329c7cf93145616f047b0e5b402f52d3f/docs/PRIVACY.md#L19) | One company's vault; a worker can register a key of their own | The company's auditor | It asks for the key to be kept secret |
+
+**The same pattern, on other technology:**
+
+| Project, and the line we read | What the key opens, at least | Who holds it, by their account | Do they mention the risk? |
+|---|---|---|---|
+| [terna](https://github.com/JaDi03/terna/blob/76e2cc2539bc1fad9177fb29e3e1370d02f83fef/README.md#L217) | One pool, on Stellar Private Payments | An independent auditor; on testnet, its team | Yes: "choosing who holds that key matters" |
+| [tranche](https://github.com/kaizen-builds/tranche/blob/5032db9b503deddcbd38795942b24691d0b6422d/docs/threat-model.md#L70) | One order book, with a circuit of its own | The auditor the book names | Yes, in its threat model |
+| [stellar-zk-agent-payment-hackathon](https://github.com/ghost-cy829/stellar-zk-agent-payment-hackathon/blob/8be3ed15b3616427a4fea503628fa2454cee49c4/HOW_IT_WORKS.md#L105) | The payments of its contract, in sealed notes | Whoever runs the auditor key | Yes, on the same line |
+
+**How to read this.** A single auditor key is how OpenZeppelin's library works by default, and all ten are testnet projects: it is not a mistake of theirs. It shows that the question of who holds the key comes up in practice. It does not show that any of them wants, or would pay for, another answer.
+
+**What Countersign would add.** For the seven on OpenZeppelin's token, the auditor key could be made by three guardians: two would have to agree to open
+named transfers, each request and vote would be on the ledger, and no single holder could read alone. That is also a cost: some of them offer
+an auditor a live view of every payment, which a Countersign key does not give. The other three use other technology, so Countersign does not apply to them directly.
+
 ## What a practitioner told us
 
 On Dec 22, 2026 we asked Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br) (Grilo Consultoria em Segurança da Informação, an information security and data protection consultancy in Brazil), who should hold the key and whether compliance could do without reading every transfer. On the key: a split custody, enforced like a smart contract, and not the holder's own wallet. On compliance: "It doesn't need to see everything all the time. It looks by sampling and checks that you are following good practice." (translated from Portuguese, cited with his permission). He has no part in building Countersign.

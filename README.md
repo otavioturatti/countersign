@@ -11,13 +11,13 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 |[No registry admin](docs/EVIDENCE.md#28-dec-28-a-registry-with-no-admin-and-no-manager-but-the-contract), `warrant-dec27`|Registry given up before any account registered|Three people: one script, one computer|
 |[27 attacks](docs/EVIDENCE.md#24-dec-27-and-28-attacks-sent-to-the-testnet), `warrant-dec27`|All refused; nine against checked delivery|That no other attack works|
 
-**Who it is for, and why they would pay.** The auditor key exists whether or not anyone uses it, so someone must hold it; the issuer's question is who. Countersign is for issuers of tokenized funds and bonds, held through banks and brokers, that do not want, or may not have, sight of balances. Today one stolen key exposes every holder's transfers. For a proposed US$18,000 to 72,000 a year for three guardian seats, no single key does. That price is a hypothesis: no issuer has validated it or adopted Countersign yet, and two guardians who collude could still open everything ([limits](#limits-stated-plainly)).
+**Who it is for, and why they would pay.** Someone must hold the auditor key; the issuer's question is who. Countersign is for issuers of tokenized funds and bonds, held through banks and brokers, that do not want, or may not have, sight of balances. Today one stolen key exposes every holder's transfers. For a proposed US$18,000 to 72,000 a year for three guardian seats, no single key does. That price is a hypothesis: no issuer has validated it or adopted Countersign, and two guardians who collude could still open everything ([limits](#limits-stated-plainly)).
 
 ## Check it in a minute
 
-**In your browser:** [the page](https://otavioturatti.github.io/countersign/) checks, on opening, the reference instance on testnet. [Open one transfer yourself](https://otavioturatti.github.io/countersign/#try) (real cryptography, no chain). [Video](https://youtu.be/2mzx0N8ev48) (2:37).
+**In your browser:** [the page](https://otavioturatti.github.io/countersign/) checks the reference instance on testnet. [Open one transfer yourself](https://otavioturatti.github.io/countersign/#try) (real cryptography, no chain). [Video](https://youtu.be/2mzx0N8ev48) (2:37).
 
-**From a clone:** Node 22.12 or newer, npm and git; no wallet.
+**From a clone:** Node 22.12+, npm and git; no wallet.
 
 ```
 git clone https://github.com/otavioturatti/countersign.git && cd countersign
@@ -27,9 +27,9 @@ npm run demo              # about 8 minutes, on testnet, with a cheating guardia
 npm run verify -- --reference   # the three people's instance
 ```
 
-`npm test` runs 1117 tests (1160 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 1117 tests (1160 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. [Commands](docs/REFERENCE.md), [all documents](docs/README.md).
 
-Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27, 2026; commands and folders keep that name. [Another entry](docs/PRIOR_ART.md#the-other-warrant) has that name and goal: we read it on Dec 27, and what we added after is [listed](docs/PRIOR_ART.md).
+Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27, 2026; commands and folders keep that name. [Another entry](docs/PRIOR_ART.md#the-other-warrant) has that name and goal: [what we added after reading it](docs/PRIOR_ART.md).
 
 ## Who it is for
 
@@ -37,18 +37,18 @@ Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27,
 
 - **What it gives up.** Reading those accounts at will, and seizing their funds (freezing still works). An issuer that must see every balance should use [OpenZeppelin's permissioned profile](docs/MARKET.md#where-openzeppelin-points-the-other-way).
 - **To adopt it:** one role grant on the auditor registry, no change to the token's contracts, and three guardians outside the issuer's team ([docs/ADOPTION.md](docs/ADOPTION.md), [proposed terms](docs/GUARDIAN-TERMS.md), signed by nobody yet). With auditor ids, an account cannot change id later, and a rule on who may pick which id needs a hook that Countersign does not ship.
-- **What it costs:** the seats, plus a proposed US$600 to 3,000 per court order ([itemized](docs/MARKET.md#what-a-year-costs)). [Network fees](docs/COSTS.md) are small.
+- **What it costs:** the seats, plus a proposed US$600 to 3,000 per court order ([itemized](docs/MARKET.md#what-a-year-costs)). [Network fees](docs/COSTS.md).
 
 **Why now.** SDF's meeting notes summarize Alex Voto's view, SDF's senior product manager of privacy ([Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the auditor key should "only answer scoped requests when a regulator compels one". Today's market is small: Remura's pilot, the only public mainnet deployment we found, had two confidential transfers on Dec 11, 2026.
 
-**Interest so far.** No issuer yet. Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian: an offer, not a contract. [His conditions](docs/MARKET.md#what-a-practitioner-told-us); [what counts against us](docs/MARKET.md).
+**Interest so far.** No issuer yet, but at least [seven other projects](docs/MARKET.md#the-same-key-in-other-projects-built-this-month) built on Stellar this month put OpenZeppelin's confidential token under one auditor key; another, on other technology, writes that ["choosing who holds that key matters"](https://github.com/JaDi03/terna/blob/76e2cc2539bc1fad9177fb29e3e1370d02f83fef/README.md#L217). Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian: an offer, not a contract. [His conditions](docs/MARKET.md#what-a-practitioner-told-us); [what counts against us](docs/MARKET.md).
 
 ## What is new
 
 The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for OpenZeppelin's unchanged Confidential Tokens:
 
-- **Up to eight transfers under one seal** until a notice date. On a checked warrant, the default on new instances, their number stays hidden too (since Dec 27).
-- **Three people, and a seat that changed hands, same key.** The contract checks each new guardian's proof; [it happened](#guardians).
+- **Up to eight transfers under one seal** until a notice date. On a checked warrant, the default on new instances, their number stays hidden (since Dec 27).
+- **Three people, and a seat that changed hands, same key.** The contract checks each new guardian's proof.
 - **Violations on chain.** On an ordinary warrant, a guardian that slips another transfer into its delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
@@ -108,14 +108,14 @@ The demo recorded on Dec 20, 2026, on `warrant-dec20`, with contracts byte-ident
 
 The [reference instance](reference/testnet.json) is held by three different people, each running `npm run guardian` on their own computer with their own testnet account: Sec.Esp, an outsider the author invited, and kristen and Arthur, two friends of the author. The three wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
-**No account can replace the key.** The author's was admin and manager of its auditor registry until AFTER-TX{date}, when it gave up both roles for good ([AFTER-TX{manager-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{manager-tx}), [AFTER-TX{admin-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{admin-tx})). With two shares lost, nothing recovers it.
+**No account can replace the key.** The author's, admin and manager of its registry until AFTER-TX{date}, gave up both roles for good ([AFTER-TX{manager-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{manager-tx}), [AFTER-TX{admin-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{admin-tx})). With two shares lost, nothing recovers it.
 
 | What they did, Dec 22 and 23, 2026 | Transaction |
 |---|---|
 | Key ceremony between the author, kristen and Arthur | [7031d319...](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9) |
 | Warrant 1: two guardians opened one transfer of 42.5 XLM | [docs/EVIDENCE.md](docs/EVIDENCE.md), section 19 |
 | The author left the seat to Sec.Esp; same key | [7a90aa37...](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1) |
-| Warrant 2: Sec.Esp and one other opened that same transfer, made before the swap | [6bd1df2c...](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) |
+| Warrant 2: Sec.Esp and one other opened that same transfer | [6bd1df2c...](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) |
 
 [Setup](packages/guardian/README.md).
 
@@ -123,7 +123,7 @@ The [reference instance](reference/testnet.json) is held by three different peop
 
 - **Mixed mode.** Accounts an intermediary serves go under the Countersign key; self-custodied accounts stay under the issuer's own key. When both sides are under Countersign the issuer reads no amount without a warrant; when one side is under its own key, it still reads that transfer. Sender, receiver and time are always public.
 - **US payment stablecoins: not today.** The GENIUS Act asks for the capability to seize, which needs a proof made with the whole key.
-- **Tipping off.** A guardian must read the sealed order, so a dishonest one can warn the target before the notice date. The public trail is optional (`public_trail: false`).
+- **Tipping off.** A guardian must read the sealed order, so a dishonest one can warn the target before the notice date. The public trail (`public_trail`) is optional.
 
 [Duties, personal data, unresponsive guardians](docs/ISSUERS.md).
 

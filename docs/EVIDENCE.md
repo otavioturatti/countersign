@@ -77,6 +77,18 @@ pilot's admin account to 2-of-3 signing and the USDC and PYUSD totals, and
 records them in
 [contracts/warrant/evidence/market-mainnet-dec22.json](../contracts/warrant/evidence/market-mainnet-dec22.json).
 
+## How long the testnet keeps this
+
+The testnet archives contract entries whose rent nobody pays, and the judging comes after the deadline. Some entries of the contracts
+recorded here were already archived, and others were due from Dec 29, 2026. So on Dec 28, 2026, from 12:30 to 12:50 UTC, a throwaway account funded by
+Friendbot, `GCRPRCRSZAJFHGNZIOGGQNG65PQX4YHDABZWUQNLU2HWGZX3WAVUIZOF`, sent 66 transactions: 8 restored 58 entries already archived, and 58 extended
+457 entries, those 58 included, to the network's maximum. Any account can pay for this. It changes how long an entry lives, not what it says: 13
+read-only checks (11 with `npm run verify`, 2 with `npm run machines -- check`) printed the same facts before and after.
+
+The extended entries live until about Jun 26, 2027. Of everything the commands in these documents and the page read, the next entry to be archived is due about Mar 15, 2027. Both
+dates assume 5 seconds per ledger. Older entries that none of them reads stay archived. Each transaction, with the entries it touched:
+[testnet-ttl-dec28.json](../contracts/warrant/evidence/testnet-ttl-dec28.json).
+
 ## 1. Dec 15: the gate runs on the OpenZeppelin contracts
 
 Every transaction of these runs, with instruction counts, is listed in
