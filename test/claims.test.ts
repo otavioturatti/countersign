@@ -288,7 +288,7 @@ test("the fees the README quotes are the ranges of docs/COSTS.md", () => {
   for (const q of quoted) assert.ok(costs.includes(q), `README.md quotes ${q} XLM, which docs/COSTS.md does not give`);
 });
 
-test("the README states how many tests npm test and npm run test:repo declare", () => {
+test("the README and REFERENCE.md state how many tests npm test and npm run test:repo declare", () => {
   const scripts = (JSON.parse(read("package.json")) as { scripts: Record<string, string> }).scripts;
   const declared = (script: string): number => {
     let n = 0;
@@ -299,9 +299,15 @@ test("the README states how many tests npm test and npm run test:repo declare", 
     }
     return n;
   };
-  const readme = flat("README.md");
-  assert.ok(readme.includes(`\`npm test\` runs ${declared("test")} tests`), `README.md must say that npm test runs ${declared("test")} tests`);
-  assert.ok(readme.includes(`\`npm run test:repo\` runs ${declared("test:repo")} repository checks`), `README.md must say that npm run test:repo runs ${declared("test:repo")} repository checks`);
+  for (const doc of ["README.md", "docs/REFERENCE.md"]) {
+    const body = flat(doc);
+    assert.ok(body.includes(`\`npm test\` runs ${declared("test")} tests`), `${doc} must say that npm test runs ${declared("test")} tests`);
+    assert.ok(body.includes(`\`npm run test:repo\` runs ${declared("test:repo")}`), `${doc} must say that npm run test:repo runs ${declared("test:repo")}`);
+  }
+  // The runner's count, with subtests, cannot be read from the source; the two documents must at least give the same one.
+  const withSubtests = (doc: string): string | undefined => flat(doc).match(/`npm test` runs \d+ tests \((\d+) /)?.[1];
+  assert.ok(withSubtests("README.md"));
+  assert.equal(withSubtests("docs/REFERENCE.md"), withSubtests("README.md"), "README.md and docs/REFERENCE.md give two counts with subtests");
 });
 
 // Verification of Dec 20, N6: a section said the archive still refused fee bumps after the archive learned to read them.
