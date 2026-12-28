@@ -2,7 +2,7 @@
 
 A confidential token on Stellar hides every amount, but one auditor key reads them all. **Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.** One order can name up to eight transfers; on a checked warrant, even their number stays sealed until a notice date.
 
-**Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) is held by three people, each on their own computer. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author ([who they are, and what is unproven](#guardians)). This instance runs the earlier build, which checks parts only after publication. On [another instance](docs/EVIDENCE.md#28-dec-28-a-registry-with-no-admin-and-no-manager-but-the-contract) (scripted guardians, one computer), the operator gave up the registry's roles: only the quorum's contract can write the auditor key, and `npm run verify -- --instance reference/no-admin.json` has no warning.
+**Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) is held by three people, each on their own computer. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author ([who they are, and what is unproven](#guardians)). This instance runs the earlier build, which checks parts only after publication. Since AFTER-TX{date} only the quorum's contract can write the auditor key ([docs/EVIDENCE.md](docs/EVIDENCE.md), section 29).
 
 **Who it is for, and why they would pay.** Issuers of tokenized funds and bonds, held through banks and brokers, that do not want, or may not have, sight of balances. Today one stolen key exposes every holder's transfers. For a proposed US$18,000 to 72,000 a year for three guardian seats, no single key does. That price is a hypothesis: no issuer has validated it or adopted Countersign yet, and two guardians who collude could still open everything ([limits](#limits-stated-plainly)).
 
@@ -98,7 +98,7 @@ The new build refused all [27 attacks](docs/EVIDENCE.md#24-dec-27-and-28-attacks
 
 The [reference instance](reference/testnet.json) is held by three different people, each running `npm run guardian` on their own computer with their own testnet account: Sec.Esp, an outsider the author invited, and kristen and Arthur, two friends of the author. The three wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
-**One power remains:** the author's account that set the instance up is still admin and manager of its auditor registry, and alone could replace the key for future transfers (limit 5); `npm run verify` warns of it.
+**The author's account can no longer replace the key.** It was admin and manager of its auditor registry until AFTER-TX{date}, when it gave up both roles for good ([AFTER-TX{manager-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{manager-tx}), [AFTER-TX{admin-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{admin-tx})). The price: with two shares lost, no new key can take this one's place.
 
 | What they did, Dec 22 and 23, 2026 | Transaction |
 |---|---|
@@ -125,7 +125,7 @@ GitHub's Linux, macOS and Windows runners held other instances' shares in public
 2. **Two colluding guardians open anything**, without a trace. The key is designed never to be assembled; that cannot be proven from outside.
 3. **A guardian that left keeps an old share**, which still works with another old one ([docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md)).
 4. **No clawback or continuous monitoring** under a Countersign key.
-5. **With the v0.8.0 registry, its admin can take the key back** unless it renounces, for good. Our [fix](upstream/openzeppelin-983/README.md) is an unreviewed [draft pull request](https://github.com/OpenZeppelin/stellar-contracts/pull/1066).
+5. **With the v0.8.0 registry, its admin can take the key back** unless it renounces, for good, as on the reference instance. Our [fix](upstream/openzeppelin-983/README.md) is an unreviewed [draft pull request](https://github.com/OpenZeppelin/stellar-contracts/pull/1066).
 
 [All 14, in full](docs/REFERENCE.md#limits-stated-plainly).
 

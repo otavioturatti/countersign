@@ -110,14 +110,14 @@ test("the reference instance's file that never arrives does not hold the check",
   const f = network(() => "answers");
   const { page, panel } = open(((url: string, init?: RequestInit) => (String(url).endsWith("reference/testnet.json") ? never : f(url, init))) as typeof fetch, "https://example.org/site/index.html");
   await page.done;
-  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
+  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed\./);
 });
 
 test("one silent demonstration holds neither the first line nor the others; it is named, and Check again reads it", { timeout: 240_000 }, async () => {
   let silent = true;
   const { page, panel, button } = open(network((_m, key) => (silent && onlyPop(key) ? "no body" : "answers")));
   await page.done;
-  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
+  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed\./);
   assert.match(panel.textContent, /And \d+ checks on 1 demonstration: /);
   const line = panel.byClass("demo-more").map((x) => x.textContent).find((x) => x.includes("could not be read from the testnet"))!;
   assert.match(line, new RegExp(`${nameOf(POP.contract)}.*the \\d+ checks? on (its|their) recorded state stands? in, counted with the archive\\. Press Check again to try once more\\.`));

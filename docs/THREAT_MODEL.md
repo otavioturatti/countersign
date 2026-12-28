@@ -379,15 +379,15 @@ registry key is not the group key, and `npm run verify -- --watch` prints the
 change as it happens. Transfers made before the rotation stay under the
 quorum key.
 
-**On the reference instance nobody renounced.** Read on the testnet on Dec 27, 2026: the account that deployed it,
-the author's (`GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5`), is the admin of its registry and one of the
-17 members of the `manager` role; the instance is another, and the other 15 are contracts. So that account alone
-can put another key on auditor id 21 and read the transfers made from then on. It cannot open the ones already made.
+**On the reference instance the operator renounced on AFTER-TX{date}.** The account that deployed it, the author's
+(`GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5`), was the admin of its registry and one of the 17 members of
+the `manager` role, and gave up both ([EVIDENCE.md](EVIDENCE.md), section 29). Until then that account alone could have put
+another key on auditor id 21 and read the transfers made from then on. The 16 members left are contracts: the instance and 15 others.
 `npm run verify`, when it checks the setup live, and the page read the registry's code, admin and managers and warn when anyone but the quorum's
-contract can replace the key. Here they name that account, and say that the 15 contracts cannot: each runs one of our
-builds, which writes only its own auditor id. A warning is not a failure: the command still exits 0. A recorded snapshot does not hold these roles.
+contract can replace the key. Here they say that the 15 contracts cannot: each runs one of our
+builds, which writes only its own auditor id. The registry itself would accept a key for id 21 from any of them, so this rests on their code, which cannot be upgraded. A warning is not a failure: the command still exits 0. A recorded snapshot does not hold these roles.
 
-**On another instance the operator did.** On Dec 28, 2026, on the instance of `reference/no-admin.json`, the operator gave up
+**On another instance too.** On Dec 28, 2026, on the instance of `reference/no-admin.json`, the operator gave up
 the registry's manager role and then its admin, after the key ceremony ([EVIDENCE.md](EVIDENCE.md), section 28; scripted guardians
 on one computer). `npm run operator -- renounce` does it, and nobody can undo it. It refuses while anyone but contracts of our pinned
 builds could still write the key afterwards, and also when the registry has a role that administers `manager`, with or without

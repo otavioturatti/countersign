@@ -54,16 +54,16 @@ test("the checks and their count are those of npm run verify -- --reference, all
   // The page's archive is of Dec 24, before verify printed the ledger the token was read at: every other line is the same text.
   // The two lines on the registry's roles end the setup, where the command prints them; the rest are the snapshot's.
   const setup = r.groups[0]!.items;
-  assert.deepEqual(setup.slice(-2).map((x) => x.verdict), ["warn", "info"]);
-  assert.match(setup.at(-2)!.text, /can still replace the registry's key of auditor id 21 without the quorum/);
+  assert.deepEqual(setup.slice(-2).map((x) => x.verdict), ["ok", "info"]);
+  assert.match(setup.at(-2)!.text, /nobody but the quorum's contract can replace the registry's key of auditor id 21: the registry has no admin/);
   assert.match(setup.at(-1)!.text, /other contracts hold the manager role and cannot replace this key/);
   const rest = items(r).filter((x) => !setup.slice(-2).includes(x));
   assert.deepEqual(rest.map((x) => [x.verdict, x.text]), cli.map((x) => [x.verdict, x.text]));
   const c = countOf(r);
   assert.equal(c.live.made, cli.filter((x) => ["ok", "warn", "fail"].includes(x.verdict)).length + 1);
-  assert.equal(c.live.passed, 49);
+  assert.equal(c.live.passed, 50);
   assert.deepEqual([c.archive.made, c.skipped.length], [0, 0]);
-  assert.equal(verdictOf(r).head, "50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed.");
+  assert.equal(verdictOf(r).head, "50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed.");
   assert.equal(last, r.answers);
   assert.ok(r.live && r.ledger > snapshot.ledger);
 });
@@ -139,11 +139,11 @@ test("the live transfer is the archived one, field by field, and is read without
   const bare = structuredClone(record!);
   bare.snapshot!.transfers = [];
   const c = countOf(await run(network, { archived: bare }));
-  assert.deepEqual([c.live.passed, c.archive.made, c.skipped.length], [49, 0, 0]);
+  assert.deepEqual([c.live.passed, c.archive.made, c.skipped.length], [50, 0, 0]);
   // With no archive the scan of events starts at the RPC's first ledger, which the recording does not have.
   const start = snapshot.events[0]!.ledger;
   const none = countOf(await run((m, p) => network(m, m === "getEvents" && p?.startLedger === 6_356_163 ? { ...p, startLedger: start } : p), { archived: null }));
-  assert.deepEqual([none.live.passed, none.skipped.length], [49, 0], "no archive at all: the testnet alone answers every check");
+  assert.deepEqual([none.live.passed, none.skipped.length], [50, 0], "no archive at all: the testnet alone answers every check");
 });
 
 test("a published order's text is the repository's, and the check says so", async () => {
@@ -157,9 +157,9 @@ test("once the RPC forgets the transfer, only the checks that need it are the ar
   const c = countOf(r);
   const kept = items(r).filter((x) => x.from === "archive");
   assert.deepEqual(kept.map((x) => x.text.replace(/^event \S+ /, "")), ["the scope's R_e is the transfer's R_e on chain", "the scope's R_e is the transfer's R_e on chain"]);
-  assert.deepEqual([c.live.passed, c.archive.passed, c.skipped.length], [47, 2, 0]);
+  assert.deepEqual([c.live.passed, c.archive.passed, c.skipped.length], [48, 2, 0]);
   const v = verdictOf(r);
-  assert.equal(v.head, "48 checks against the Stellar testnet, just now: 47 ok, 1 warning, 0 failed.");
+  assert.equal(v.head, "48 checks against the Stellar testnet, just now: 48 ok, 0 warnings, 0 failed.");
   assert.match(v.more.join(" "), /2 more checks needed a transfer older than the RPC's 7 days, taken from the archive kept in the repository: 2 ok, 0 warnings, 0 failed/);
   // Links survive the RPC's window: they are the archived events'.
   assert.equal(items(r).filter((x) => x.tx).length, items(await run(network)).filter((x) => x.tx).length);
@@ -177,7 +177,7 @@ test("a transfer neither the RPC nor the archive has is skipped by name, never c
   bare.snapshot!.transfers = [];
   const r = await run(later, { archived: bare });
   const c = countOf(r);
-  assert.deepEqual([c.live.made, c.live.passed, c.archive.made, c.skipped.length], [48, 47, 0, 2]);
+  assert.deepEqual([c.live.made, c.live.passed, c.archive.made, c.skipped.length], [48, 48, 0, 2]);
   const v = verdictOf(r);
   assert.equal(v.tone, "warn");
   assert.match(v.more.join(" "), /2 checks could not be made, so this run is not complete/);
@@ -209,7 +209,7 @@ test("a fact of the chain that does not check is a failure in the headline, not 
   const r = await run(otherKey);
   const v = verdictOf(r);
   assert.equal(v.tone, "bad");
-  assert.equal(v.head, "50 checks against the Stellar testnet, just now: 48 ok, 1 warning, 1 failed.");
+  assert.equal(v.head, "50 checks against the Stellar testnet, just now: 49 ok, 0 warnings, 1 failed.");
   assert.match(countOf(r).live.failed[0]!.text, /is NOT the group key/);
 });
 
@@ -245,7 +245,7 @@ test("before it is pressed the control claims no result; after, the count, the t
   const body = mounted({ run: (on) => run(network, { onAnswer: on }), recorded });
   assert.doesNotMatch(body.textContent, /\d+ ok/);
   await press(body);
-  assert.match(body.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
+  assert.match(body.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed\./);
   assert.match(body.textContent, /All 50 read live/);
   assert.match(body.textContent, /ledger \d+/);
   assert.equal(body.byClass("check").length, items(await run(network)).length);
@@ -303,11 +303,11 @@ test("the archive's record of that instance gives the counts of the repository's
   assert.ok(items(r).some((x) => /not in the archive: only a live read says/.test(x.text)));
 });
 
-test("next to the reference instance's warning the page names that instance, and says its check has no warning only once it has made it", async () => {
+test("while the reference instance had that warning the page named that instance next to it, and says its check has no warning only once it has made it", async () => {
   const doc = new FakeDocument();
   useDocument(doc as unknown as Document);
   const body = doc.createElement("div");
-  const view = mountCheck(body as unknown as HTMLElement, { run: async () => await run(network), recorded: () => null });
+  const view = mountCheck(body as unknown as HTMLElement, { run: async () => await run(roles(ISSUER, [ISSUER, record!.contract])), recorded: () => null });
   await view.start();
   const said = () => body.byClass("check-why").map((x) => x.textContent);
   const bare = "On an instance recorded on Dec 28 the operator gave up that role after the key ceremony (scripted guardians on one computer).";

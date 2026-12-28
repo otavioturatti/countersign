@@ -11,13 +11,13 @@ The runs a reader is most often sent to, and what each does not prove:
 
 | Run | What it shows | What it does not |
 |---|---|---|
-| The reference instance, Dec 22 and 23 (sections 18, 19, 21, 22) | Three people made a key on their own computers, opened a transfer twice, and passed a seat to another person with the same key | That the three are independent: the author chose them and two are friends. The author's account is still the registry's admin ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin") |
+| The reference instance, Dec 22 and 23 (sections 18, 19, 21, 22), its registry given up on AFTER-TX{date} (section 29) | Three people made a key on their own computers, opened a transfer twice, and passed a seat to another person with the same key; now only the quorum's contract can replace that key | That the three are independent: the author chose them and two are friends. While they did all that, the author's account was the registry's admin and could have replaced the key ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin") |
 | The full demo, Dec 20 (section 17) | The whole cycle, with a guardian that cheats and is suspended | Separate operators: one machine |
 | 27 attacks on `warrant-dec27`, Dec 28, and 18 of them on `warrant-dec20`, Dec 27 (section 24) | The contract refused each one, as a real transaction | That no other attack works |
 | A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
 | A request by account and period, Dec 27 (section 25) | Nothing left out and nothing extra, checked by the guardians and by anyone | Enforcement by the contract, which does not know the request |
 | Checked deliveries, Dec 27 (section 27) | The contract refused wrong parts as they were posted, with the transfers still sealed; a false blinded point was caught | That the points are right before the notice date: the guardians check that, not the contract |
-| A registry with no admin, Dec 28 (section 28) | After the operator renounced, only the quorum's contract can replace the key; `npm run verify` has no warning | Three people: one script. Nor the reference instance, whose registry keeps its admin |
+| A registry with no admin, Dec 28 (section 28) | After the operator renounced, only the quorum's contract can replace the key; `npm run verify` has no warning | Three people: one script. The reference instance's registry was given up later (section 29) |
 | Three machines, Dec 27 and 28 (section 26): one run with a checked warrant, an earlier one with sealed deliveries | Three operating systems each made and held one share; in the checked run the contract accepted sixteen parts as they were posted | Three independent people: one script, one company |
 
 Two words used below:
@@ -617,8 +617,9 @@ Those 12 facts are the key ceremony's. Since the warrant of section 19,
 (Dec 23, 2026). On Dec 27, with both warrants and the guardian replacement, it
 prints "50 facts checked: 49 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed", and with `--history`
 "94 facts checked: 93 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed". The warning: the author's
-account is the registry's admin and a manager, so it can still replace the key
-for future transfers ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin").
+account was then the registry's admin and a manager, so it could replace the key
+for future transfers ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). It
+gave up both roles on AFTER-TX{date}, and the warning is gone (section 29).
 
 The first five ceremony steps paid 0.17 to 22 XLM each and the first two
 confirmations 2.93 XLM each. The third confirmation, which made the key and
@@ -1258,7 +1259,40 @@ Time of each guardian's commands, on one Windows computer:
 
 What it does not show: three people. One script started every command, the guardians' included, on one computer, and approved
 with the code its own review had printed. The renunciation holds for this registry only: the reference instance's
-registry still has the author's account as its admin (section 18). What is given up is recovery: the key of this id never changes again. Guardians
+is another, given up later (section 29). What is given up is recovery: the key of this id never changes again. Guardians
 can still be replaced with the same key, but with two shares lost or stolen no new key can take its place, and a later
 build of the contract needs a new registry and token ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)). The token keeps its own admin, which cannot change its registry
 ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). Whoever holds two shares can still read what is encrypted to the key, as in every instance.
+
+## 29. AFTER-TX{date-short}: the reference instance's registry given up
+
+On AFTER-TX{date} the account that deployed the reference instance, the author's
+(`GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5`), gave up its two roles in the auditor registry
+`CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU`, with
+`npm run operator -- renounce --instance reference/testnet.json`: alone it showed what it would do and a code, and with
+`--confirm` and the code it sent two transactions.
+
+| What | Evidence |
+|---|---|
+| The account gives up the `manager` role: it can no longer write a key | [AFTER-TX{manager-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{manager-tx}), ledger AFTER-TX{manager-ledger}, AFTER-TX{manager-time} UTC |
+| The account gives up the admin: nobody can grant the `manager` role again | [AFTER-TX{admin-short}...](https://stellar.expert/explorer/testnet/tx/AFTER-TX{admin-tx}), ledger AFTER-TX{admin-ledger}, AFTER-TX{admin-time} UTC |
+
+`npm run verify -- --reference` said before "50 facts checked: 49 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed", and after
+"AFTER-TX{verify-count}"; with `--history`, "AFTER-TX{history-count}". Of the registry it now says "nobody but the quorum's contract can
+replace the registry's key of auditor id 21: the registry has no admin, no account holds a role that writes it, and no role grants
+that one".
+
+What that rests on, and what it cost:
+
+- **15 other contracts keep the `manager` role**, from earlier runs of this repository on the same registry. That role is for any
+  auditor id: the registry would accept a key for id 21 from any of them. What stops them is their code: each runs a build pinned in
+  [deployments/warrant-wasm.json](../deployments/warrant-wasm.json), which writes only the auditor id fixed when it was deployed
+  (2, 3, 5, 7, 8, 9, 13, 18, 19, 20) and has no upgrade. `npm run verify` reads the code and the configuration of each, and lists them in a line of its own.
+- **Recovery is gone.** With two of the three shares lost, transfers under this key can never be read again, and no new key can take
+  its place for id 21. A guardian can still be replaced with the same key.
+- **The build is fixed.** The reference instance runs `warrant-dec20`, whose deliveries are checked after they are published. A later
+  build, `warrant-dec27` with checked deliveries included, can never take over id 21: it would need a new registry and token.
+- **No new contract can join this registry.** The scripts that grant a role or write a key there no longer run on it
+  ([examples/gate](../examples/gate/README.md)).
+- **It says nothing of the time before.** From Dec 22 to AFTER-TX{date-short} the author's account could have replaced the key. `npm run verify`
+  reads that the registry's key is still the one the guardians made.

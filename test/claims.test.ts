@@ -338,5 +338,7 @@ test("the README opens with the new name, the people and the customer, and says 
   for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.match(flat(doc), /(The|This) project was named Warrant until Dec 27, 2026/, `${doc} must say the old name`);
   assert.match(read("docs/PRIOR_ART.md"), /<a id="the-other-warrant"><\/a>/, "older links to the comparison must keep working");
   assert.doesNotMatch(section("docs/PRIOR_ART.md", "Another entry with the same goal"), /does (more|less) than/i, "the comparison states facts, not a verdict");
-  assert.match(section("README.md", "Guardians"), /still admin and manager of its auditor registry, and alone could replace the key for future transfers/);
+  assert.match(section("README.md", "Guardians"), /was admin and manager of its auditor registry until [A-Z][a-z]{2} \d+, 2026, when it gave up both roles for good[\s\S]*with two shares lost, no new key can take this one's place/);
+  // What only the transactions can say (docs/EVIDENCE.md, section 29) must be filled in before this is published.
+  for (const doc of ["README.md", "docs/EVIDENCE.md", "docs/REFERENCE.md", "docs/THREAT_MODEL.md", "docs/PRIOR_ART.md", "docs/KEY_LIFECYCLE.md", "examples/gate/README.md"]) assert.doesNotMatch(read(doc), /AFTER-TX/, `${doc} still has a mark to fill in`);
 });

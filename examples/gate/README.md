@@ -11,6 +11,13 @@ and keeps test keys in `.state/` (mode 600, ignored by git). Mainnet is only
 read, never written. The scripts resume: steps already recorded in
 `gate/deployments/testnet.json` are skipped.
 
+**The registry recorded there takes no new contract and no key from the deployer.** It is also the registry of the reference
+instance, and on AFTER-TX{date} its admin and manager gave up both roles for good ([docs/EVIDENCE.md](../../docs/EVIDENCE.md),
+section 29). `gate:warrant`, `gate:cycle` and the test runs `testnet.e2e.ts` and `network-gaps.e2e.ts` need a role granted there, and can no longer
+finish; `gate:threshold` and `gate:mixed` cannot write a key that is not there yet. To run them all again, on a registry of your own: in a copy of the
+repository, move `gate/deployments/testnet.json` aside and run `npm run gate:stack`, which deploys a new verifier, registry and token
+with your own accounts and writes that file again. Do not commit it over this record.
+
 
 ## What each script proves
 

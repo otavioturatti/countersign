@@ -4,8 +4,10 @@
  * proof of possession, one on an older build, and the reference instance as
  * the page's "Check it now" reads it. Read-only.
  *
- *   npx tsx site/test/record.ts [--reference | --registry]
- *     --reference: that one only; --registry: adds the reads of each registry's roles to the recordings there are
+ *   npx tsx site/test/record.ts [--reference | --registry | --reference-registry]
+ *     --reference: that one only; --registry: adds the reads of each registry's roles to the recordings there are;
+ *     --reference-registry: reads again who holds the roles of the reference instance's registry, and keeps the
+ *     rest of its recording (the RPC forgets the transfer in it after 7 days, and a contract's roles can change)
  */
 
 import { writeFileSync } from "node:fs";
@@ -40,8 +42,21 @@ async function addRegistry(rpc: Rpc): Promise<void> {
   }
 }
 
+/** The reference instance's recording with the registry's roles as they are now, in place of the ones it holds. */
+async function renewReferenceRegistry(rpc: Rpc): Promise<void> {
+  const rec = loadRecording("rpc-reference.json");
+  const calls: Record<string, unknown> = {};
+  const lines = await accessLines(recording(rpc, calls), rec.contract, PAGE_PINS);
+  if (lines.some((l) => l.verdict === "unchecked")) throw new Error(`nothing written: ${lines.map((l) => l.text).join("; ")}`);
+  rec.calls = { ...rec.calls, ...calls };
+  rec.registryRecordedAt = new Date().toISOString();
+  writeFileSync(join(FIXTURES, "rpc-reference.json"), `${JSON.stringify(rec, null, 1)}\n`);
+  process.stdout.write(`rpc-reference.json: ${Object.keys(calls).length} of ${Object.keys(rec.calls).length} calls read again\n${lines.map((l) => `${l.verdict} ${l.text}\n`).join("")}`);
+}
+
 async function main(): Promise<void> {
   const rpc = makeRpc();
+  if (process.argv.includes("--reference-registry")) return renewReferenceRegistry(rpc);
   if (process.argv.includes("--registry")) return addRegistry(rpc);
   for (const r of process.argv.includes("--reference") ? [] : RECORDED) {
     const run = RUNS.find((x) => x.contract === r.contract);

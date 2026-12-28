@@ -68,7 +68,7 @@ const demos = (panel: FakeElement) => panel.byClass("check-demos")[0]!;
 test("nobody presses anything: the page opens, checks the reference instance and shows the count, and the button offers it again", async () => {
   const { page, panel } = open(network().fetch);
   await page.done;
-  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
+  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed\./);
   assert.equal(panel.all().find((e) => e.tagName === "button")!.textContent, "Check again");
 });
 
@@ -119,7 +119,7 @@ test("a demonstration the RPC fails to answer for is named, and does not stop th
   const { page, panel } = open(network((m, p) => (only.has(callKey(m, p)) ? 503 : null)).fetch);
   await page.done;
   assert.equal(page.live.state, "done");
-  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed/);
+  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed/);
   const box = demos(panel).textContent;
   assert.match(box, new RegExp(`${nameOf(FULL).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: could not be read just now.*HTTP 503`));
   assert.match(box, /And \d+ checks on 1 demonstration: /);
@@ -149,7 +149,7 @@ test("pressed again, the reference instance is checked again and the demonstrati
   button.click();
   while (!/again/.test(button.textContent) || net.asked.length === before) await new Promise((r) => setTimeout(r, 5));
   await page.checked();
-  assert.match(panel.textContent, /49 ok, 1 warning, 0 failed\./);
+  assert.match(panel.textContent, /50 ok, 0 warnings, 0 failed\./);
   assert.match(demos(panel).textContent, /And \d+ checks on 2 demonstrations: /);
 });
 
