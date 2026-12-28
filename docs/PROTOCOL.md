@@ -1486,12 +1486,29 @@ partial of a transfer the warrant does not name, the contract refuses it
 (`BadProof`), and the authority has that partial all the same; with a second
 guardian's it opens the transfer. On an ordinary warrant such an item, once
 published, is a violation and suspends the guardian. Here nobody is suspended:
-a failed call writes nothing to the contract and emits no event, so neither
-the trail nor `npm run verify` shows it. What stays visible is the failed
-transaction itself, sent by the guardian's account with the part in its
-arguments, in the network's history for whoever looks there. As a deterrent it
-is a limit of the same kind as a leak through a side channel, which the
-contract cannot see either; the difference is this trace.
+a failed call writes nothing to the contract and emits no event, so the
+trail does not show it. What stays visible is the failed transaction itself,
+sent by the guardian's account with the part in its arguments.
+
+One guardian's refused part opens nothing by itself. Refused parts of two
+guardians for the same transfer open it. So does a right part refused for
+another reason, such as one from a guardian that did not vote, together with
+another guardian's part for the same slot.
+
+`npm run verify` looks for these transactions and lists each refused part:
+guardian, warrant, slot and transaction. It asks the testnet's Horizon for the
+transactions of every account that was a guardian, since the RPC cannot list
+them and forgets them after about 7 days. On Dec 28 Horizon had them back to
+ledger 128, before any instance of ours. Each one's hash and signature are checked
+against its envelope, and `--history` also looks it up in two of the network's
+history archives. That the list is whole rests on Horizon. When Horizon does
+not answer, the line is a SKIP and the command exits 3: it never reads as "none
+refused". A part is a warning, except a right one the contract already had,
+which leaves nothing new. A recorded snapshot holds what was read when it was
+made. What does not show: a refused `deliver`, or whatever a guardian sends in
+another call, from another account or outside the network. As a deterrent the
+refusal stays a limit of the same kind as a leak through a side channel, which
+the contract cannot see either; the difference is this trace.
 
 An RPC that lies to a client can make it take the instance for one of the
 earlier build. The authority's client would then open an ordinary warrant.

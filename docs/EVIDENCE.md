@@ -1174,10 +1174,13 @@ failed, with the contract's error, and none changed what the contract holds:
 | Guardian 2 commits to a sealed bundle, which nobody could check, instead of posting its parts. | `deliver` | `CheckedWarrant` (79) | [6278438a...](https://stellar.expert/explorer/testnet/tx/6278438aa1051feda7fb029ad20a04fc8d7f40be2b5f39d69a372741da0eaaaf) |
 
 `npm run verify -- --instance reference/checked.json` recomputes the instance: each part again, and the
-eight points of each warrant from the revealed salt and scope. On Dec 27 it counted 33 facts: 31 ok and
-2 warnings, the authority's false point and the registry's admin, who can replace the key as in every `V080` run
-that has not renounced. `npm run verify -- --snapshot reference/checked-snapshot.json`
-recomputes the recorded state with no network, without the read of the registry's admin. `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`
+eight points of each warrant from the revealed salt and scope. On Dec 28 it counted 38 facts: 31 ok and
+7 warnings. Two are the authority's false point and the registry's admin, who can replace the key as in every `V080` run
+that has not renounced. The other five are parts in the table above that the contract refused, four from guardian 2 and one from
+guardian 3, which had not voted; `npm run verify` reads them from the guardians' failed transactions ([PROTOCOL.md](PROTOCOL.md), section 16).
+The repeated part is a sixth, shown as a note, since the contract already had it. With `--history`: 46 facts, 39 ok and the same 7 warnings.
+`npm run verify -- --snapshot reference/checked-snapshot.json`
+recomputes the recorded state with no network, without the read of the registry's admin: 37 facts, 31 ok and 6 warnings. `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`
 checks the record against itself (11 facts, all ok), and `npm run verify -- --attacks` with that file asks the testnet for
 each transaction, and with `--history` two of the network's history archives. What it cost, and what it would cost on the
 mainnet: [COSTS.md](COSTS.md) and [costs-checked-dec27.json](../contracts/warrant/evidence/costs-checked-dec27.json).
@@ -1193,6 +1196,7 @@ mainnet: [COSTS.md](COSTS.md) and [costs-checked-dec27.json](../contracts/warran
   ([ca87b939...](https://stellar.expert/explorer/testnet/tx/ca87b9396a7ddd7ec2950dc27103fd8b115841dd646442446a26ce388c9baa13)): the contract accepts the delivery, and at publication
   records `WrongPoint` and suspends the guardian ([a4c9de1d...](https://stellar.expert/explorer/testnet/tx/a4c9de1d882c7415dd7ea64982b7203ba974f1338e6d4bfba9683b7dfada26dd)). It ends with
   "npm run verify recomputed 43 facts from public chain data: 41 ok, 2 warnings (misbehaviour, correctly recorded), 0 FAIL".
+  `npm run verify` now also lists the refused part, so its snapshot below gives 44 facts: 41 ok and 3 warnings.
 - `npm run machines -- local`, 11 min 28 s from a clone that had never run it, contract
   `CBQ47E7RIHAG2JBL6YA6RVQ2OSDA62CK4BZNX3ACBDUX4QCPD3BIEGIT`: the four processes of section 26 on one computer, with a
   checked warrant ([3358e715...](https://stellar.expert/explorer/testnet/tx/3358e715585dc7a0591d38a77e394d3e9dfa55b694e300e88d6d8918e6068ba3)) and sixteen parts accepted. Its last line is

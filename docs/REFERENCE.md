@@ -298,7 +298,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
 3. **In this scheme a side channel is undetectable**, and two colluding guardians can open
-   anything. Violations see only what a guardian commits in its delivery, and on a checked warrant a refused part brings none, though the authority can read it in the failed transaction ([PROTOCOL.md](PROTOCOL.md), section 16); tracing is future work.
+   anything. Violations see only what a guardian commits in its delivery, and on a checked warrant a refused part brings none, though the authority can read it in the failed transaction; `npm run verify` lists those that Horizon shows from the guardians' accounts, and exits 3 when Horizon does not answer ([PROTOCOL.md](PROTOCOL.md), section 16); tracing is future work.
 4. **A share is as safe as the guardian's account.** `share.json` and
    `identity.json` are encrypted at rest by default, the data key held by
    Windows DPAPI, the macOS keychain, the Linux Secret Service or a
@@ -328,7 +328,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
     (`reference/archive/`): `npm run verify -- --reference` reads it, each transfer confirmed by Horizon, once the RPC
     has forgotten those ledgers. The hash, ledger, outcome and call of the instance's own transactions are committed
     there too, and `--history` checks them against the network's history archives; what their events said then rests on
-    this repository's records. A failed transaction emits no event: it is recorded only when named (`--tx <hash>`).
+    this repository's records. A failed transaction emits no event: the archive records it only when named (`--tx <hash>`).
 12. **Publication depends on one honest guardian or the authority**; there is
     no time lock, and `LATE` makes silence visible.
 13. **Fees are mostly rent** ([docs/COSTS.md](COSTS.md)), whose rates move
