@@ -52,6 +52,7 @@ import { loadCoefficients, loadShare } from "../../src/secrets.js";
 import { entryLives, extendTtl } from "../../../tools/src/infra.js";
 import { brasilia, evidenceRows, faultyRound2, finishCase, linkAfter, recordCase, statusRecord, utc, type CaseResult, type CaseSetup } from "./dkg-deadlines.js";
 import { REGISTRY_983_SHA, ROOT, Run, deployStack } from "./pop-stack.js";
+import { commandLine, readLine } from "../../../tools/src/usage.js";
 
 const EVIDENCE = join(ROOT, "contracts/warrant/evidence");
 const SETUP = "testnet-dkg-deadlines-setup";
@@ -490,7 +491,11 @@ async function finishRun(run: Run, s: SetupState, dir: string): Promise<void> {
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
-  const command = argv[0];
+  // Before anything else: `setup --help` must not start a setup, whatever the order of the words.
+  const accepts = { flags: ["--wait"], values: ["--keys"], words: 1 };
+  commandLine(import.meta.url, "dkg-failures", accepts);
+  const line = readLine(argv, "dkg-failures", accepts);
+  const command = line.kind === "run" ? line.words[0] : undefined;
   const k = argv.indexOf("--keys");
   const keys = resolve(k >= 0 && argv[k + 1] ? argv[k + 1]! : join(homedir(), ".warrant-dkg-failures"));
   // The guardian folders of these runs are throwaway testnet ones, written in clear text (mode 600) by the
@@ -508,7 +513,7 @@ async function main(): Promise<void> {
       return finish(keys, argv.includes("--wait"));
     default:
       say("npm run dkg-failures -- <complaint|setup|status|finish> [--keys <dir>] [--wait]  (see the head of packages/guardian/test/e2e/dkg-failures.ts)");
-      process.exitCode = command === undefined || command === "--help" ? 0 : 1;
+      process.exitCode = command === undefined ? 0 : 1;
   }
 }
 

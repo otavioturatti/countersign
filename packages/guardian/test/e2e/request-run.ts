@@ -1,7 +1,7 @@
 /**
  * npm run request-run: a request by account and period on the Stellar testnet,
- * from the transfers to the public check, with a fresh instance (about 25
- * minutes; every guardian, authority and verify command is its own process).
+ * from the transfers to the public check, with a fresh instance (about 22 minutes;
+ * every guardian, authority and verify command is its own process).
  *
  *   Alice makes a transfer before the period; inside it she sends 7 to Bob and
  *   receives 2 from him, while Carol sends 2 to Bob; after it Alice sends one
@@ -14,6 +14,7 @@
  *   verify then checks the request, live, with the statement in hand and from
  *   the recorded snapshot.
  *
+ * It takes no option but --help; two environment variables change what it keeps.
  * With WARRANT_WRITE_EVIDENCE=1 it writes the record: reference/request.json
  * (the instance file), reference/request-snapshot.json, the token's event
  * archive and contracts/warrant/evidence/testnet-request-<date>.json and .log.
@@ -40,12 +41,16 @@ import { closeProvers, deposit, engine, merge, register, sdkClient, transfer, wa
 import { currentVerifier, deployContract, ensureWasm, wasmBytes } from "../../../tools/src/infra.js";
 import { LiveReader, infoOf } from "../../../tools/src/live.js";
 import { toJsonText } from "../../../tools/src/snapshot.js";
+import { commandLine } from "../../../tools/src/usage.js";
 import { ROOT, Run } from "./pop-stack.js";
 
 const AUTHORITY = "Example Court (testnet fiction)";
 const LEGAL = "Example Court (testnet fiction), order 0101/2026: disclose the amounts of every confidential transfer that the account below sent or received in the period below. Test only, not a real order.";
 const XLM = 10_000_000n;
 const NOTICE = 15 * 60;
+
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "request-run");
 
 const run = new Run("request", process.env.WARRANT_RUN_DIR ? { dir: process.env.WARRANT_RUN_DIR } : {});
 const started = Date.now();

@@ -83,6 +83,7 @@ import { bold, checkLine, dim, xlm } from "../ui.js";
 import { runSeparate } from "./joint-separate.js";
 import { DEMO_PROFILE } from "./profile.js";
 import { closeProvers, deposit, engine, merge, register, sdkClient, spendable, transfer, wallet } from "./wallets.js";
+import { usage } from "../usage.js";
 
 const AMOUNT = 250_000_000n;
 const DEPOSIT = 500_000_000n;
@@ -367,7 +368,7 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   if (argv.includes("--help") || argv.includes("-h")) {
-    say(readFileSync(new URL(import.meta.url), "utf8").split("*/")[0]!.replace(/^\/\*\*?|^ \* ?/gm, ""));
+    process.stdout.write(usage(import.meta.url, { flags: ["--record", "--separate"] }));
     return;
   }
   const unknown = argv.find((a) => a !== "--record" && a !== "--separate");

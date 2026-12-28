@@ -27,6 +27,7 @@ import type { CheckLine } from "./checks.js";
 import { REPO_ROOT, codeKey, currentVerifier, demoDir, deployVerifier, ensureWasm, entryLives, extendTtl, instanceKey, saveVerifier, verifierHealthy, wasmBytes, type OzRole } from "./infra.js";
 import { demoKeys, type DemoState } from "./demo/state.js";
 import { bold, checkLine, dim, xlm, type Sink } from "./ui.js";
+import { commandLine } from "./usage.js";
 
 /** Testnet ledgers close about every 5 seconds. */
 export const LEDGERS_PER_DAY = 17_280;
@@ -268,12 +269,11 @@ export async function doctor(argv: string[], out: Sink, deps: DoctorDeps = liveD
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const argv = process.argv.slice(2);
-  if (argv.includes("--help")) process.stdout.write(`${readFileSync(new URL(import.meta.url), "utf8").split("*/")[0]!.replace(/^\/\*\*?|^ \* ?/gm, "")}\n`);
-  else
-    doctor(argv, (l) => process.stdout.write(`${l}\n`))
-      .then((c) => (process.exitCode = c))
-      .catch((err: unknown) => {
-        process.stderr.write(`error: ${errorMessage(err)}\n`);
-        process.exitCode = 1;
-      });
+  commandLine(import.meta.url, "doctor", { flags: ["--fix", "--no-redeploy", "--check"] }, argv);
+  doctor(argv, (l) => process.stdout.write(`${l}\n`))
+    .then((c) => (process.exitCode = c))
+    .catch((err: unknown) => {
+      process.stderr.write(`error: ${errorMessage(err)}\n`);
+      process.exitCode = 1;
+    });
 }

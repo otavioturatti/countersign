@@ -18,7 +18,10 @@ import { opensCommitment, pointHex, scalarHex, transferEventToJson } from "@warr
 import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "./confidential.js";
 import { loadDeployment } from "./deployment.js";
 import { NET, ROOT, log, openLog, secret, writeJson } from "./net.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "gate:flow", { values: ["--transfer"] });
 const { values } = parseArgs({ options: { transfer: { type: "string", default: "250000000" } } });
 const AMOUNT = BigInt(values.transfer!);
 

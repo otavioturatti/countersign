@@ -1,5 +1,5 @@
 /**
- * npm run demo:pop (testnet only): the guardian quorum proves possession of
+ * npm run demo:pop (testnet only, about 6 minutes): the guardian quorum proves possession of
  * the group key to the auditor registry with the fix for OpenZeppelin issue
  * #983, without anyone ever holding the key.
  *
@@ -95,6 +95,7 @@ import { initIdentity } from "../../packages/guardian/src/identity.js";
 import { loadShare } from "../../packages/guardian/src/secrets.js";
 import { REPO_ROOT, codeKey, deployContract, deployVerifier, ensureWasm, extendTtl, sha256hex, wasmBytes } from "../../packages/tools/src/infra.js";
 import { popOutput } from "./output.js";
+import { commandLine } from "../../packages/tools/src/usage.js";
 
 const REGISTRY_983 = "wasm/oz-983/auditor-registry-26551acc.wasm";
 const REGISTRY_983_SHA = "26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185";
@@ -143,6 +144,8 @@ async function record(who: string, what: string, t: { hash: string; instructions
 const xlm = (stroops: bigint) => (Number(stroops) / 1e7).toFixed(4);
 
 async function main(): Promise<void> {
+  // Before anything else: --help and a mistyped option must not start the run.
+  commandLine(import.meta.url, "demo:pop", { flags: ["--record", "--keep"] });
   const tmp = mkdtempSync(join(tmpdir(), "warrant-pop-"));
   // The three guardian folders live in tmp and are deleted at the end: secret files in clear text, nothing in this computer's keystore.
   process.env.WARRANT_KEYSTORE = "off";

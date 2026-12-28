@@ -12,7 +12,7 @@
  * check passed), 1 otherwise, 2 on bad usage.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -23,6 +23,7 @@ import { REPO_ROOT, demoDir } from "../../../tools/src/infra.js";
 import { bold, checkLine, stdout, type Sink } from "../../../tools/src/ui.js";
 import { summary } from "../../../tools/src/verify.js";
 import { ATTACKS_RECORD, loadAttackRecord, recordChecks } from "../../../tools/src/attacks/record.js";
+import { usage } from "../../../tools/src/usage.js";
 
 export type AttacksArgs = { kind: "run"; out: string } | { kind: "check"; path: string };
 
@@ -46,7 +47,7 @@ export function checkRecord(path: string, out: Sink): number {
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   if (argv.includes("--help") || argv.includes("-h")) {
-    process.stdout.write(`${readFileSync(new URL(import.meta.url), "utf8").split("*/")[0]!.replace(/^\/\*\*?|^ \* ?/gm, "")}\n`);
+    process.stdout.write(usage(import.meta.url, { flags: ["--record"], values: ["--check"] }));
     return;
   }
   let a: AttacksArgs;
