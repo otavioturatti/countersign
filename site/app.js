@@ -8683,6 +8683,46 @@
     return { start, settled: () => running ?? Promise.resolve(), demos };
   }
 
+  // site/src/hold.ts
+  var INPUTS = ["wheel", "touchstart", "keydown", "pointerdown"];
+  var SAME = 2;
+  function hold(v) {
+    let target = null;
+    let top = 0;
+    let at2 = 0;
+    let held = true;
+    const show = () => {
+      target = v.show();
+      if (!target) return;
+      top = target.getBoundingClientRect().top;
+      at2 = top + v.scrollY();
+    };
+    const scrolled = () => {
+      if (!target) return;
+      const now = target.getBoundingClientRect().top;
+      if (Math.abs(now - top) <= SAME) return;
+      if (Math.abs(now + v.scrollY() - at2) > SAME) show();
+      else stop();
+    };
+    const stop = () => {
+      held = false;
+      unwatch();
+      v.events.removeEventListener("scroll", scrolled);
+      for (const i of INPUTS) v.events.removeEventListener(i, stop, true);
+    };
+    show();
+    const unwatch = v.onResize(show);
+    v.events.addEventListener("scroll", scrolled);
+    for (const i of INPUTS) v.events.addEventListener(i, stop, { capture: true, passive: true });
+    return {
+      end: () => {
+        if (held) show();
+        stop();
+      },
+      stop
+    };
+  }
+
   // site/src/holder-view.ts
   var count = (n2, one, many) => `${n2} ${n2 === 1 ? one : many}`;
   var nameOf2 = (e) => e.run?.name ?? "Reference";
@@ -9684,15 +9724,34 @@
         seen.observe(tryBody);
       } else mount();
     }
-    const go = () => page.reveal()?.scrollIntoView();
+    let held = null;
+    let reading = true;
+    const show = () => {
+      const target = page.reveal();
+      target?.scrollIntoView();
+      return target;
+    };
+    const onResize = (f) => {
+      if (typeof ResizeObserver !== "function") return () => {
+      };
+      const seen = new ResizeObserver(f);
+      seen.observe(document.body);
+      return () => seen.disconnect();
+    };
+    const go = () => {
+      held?.stop();
+      if (reading) held = hold({ events: window, scrollY: () => window.scrollY, show, onResize });
+      else show();
+    };
     window.addEventListener("hashchange", go);
     document.addEventListener("click", (ev) => {
       const a = ev.target?.closest?.("a[href^='#']");
       if (a && a.getAttribute("href") === window.location.hash) setTimeout(go, 0);
     });
-    if (window.location.hash) {
-      go();
-      void page.done.then(go);
-    }
+    if (window.location.hash) go();
+    void page.done.finally(() => {
+      reading = false;
+      held?.end();
+    });
   }
 })();
