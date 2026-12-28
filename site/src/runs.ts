@@ -41,6 +41,8 @@ export interface Run {
   /** Court order texts the authority published at the notice date, with their salts, by their commitment. */
   publishedDocuments?: Record<string, PublishedDocument>;
   recordedTxs: RecordedTx[];
+  /** Calls the run sent on purpose and the contract refused: failed transactions, which leave no event. */
+  refused?: { hash: string; what: string; error: string }[];
 }
 
 const ONE_COMPUTER = "Three guardian accounts on one computer";
@@ -397,6 +399,16 @@ export const RUNS: Run[] = [
     recordedTxs: [
       { hash: "c55bc8ae723514e91b2d3908650e921a6e83f215756b5e51eaef6e7cdb157206", what: "The Countersign contract is deployed" },
       { hash: "ebb223de9224c40e2f684b0eeb33fbd2f08406547b8bd646fbe292a9c624d3ef", what: "The issuer makes it a manager of the auditor registry" },
+    ],
+    refused: [
+      { hash: "527718cc966a0d1675bbc8c6cd78d56e70331481a224ea0aacda802301fdbe7e", what: "Before the notice date, someone asks the contract to compare a blinded point with the scope, which is still sealed.", error: "ScopeNotRevealed" },
+      { hash: "115f046e914d9870166a0a24884051a756bf448822a917cb808963637162ce97", what: "Guardian 2 posts its part with one bit of the proof changed.", error: "BadProof" },
+      { hash: "3aad4443666cd6dc9eed81a535eb037c9b463669b1a76d50a3d3bfb54f4a36b8", what: "Guardian 2 posts the part guardian 1 already posted for the same slot, proof included, as its own.", error: "BadProof" },
+      { hash: "67c865da64ae83414e071fc64cfd6a2999ef52685acd3c66fdf54b67ab8acbcb", what: "Guardian 2 posts, for one slot, the right part of another slot.", error: "BadProof" },
+      { hash: "1782475063df1fab84e04b999b9571cec910e27b81fee31fa6f9abab2dfa1459", what: "Guardian 2 posts a part made with a number of its choice instead of its share, with a proof that is right for that number.", error: "BadProof" },
+      { hash: "2e55c66c644c10ea94ee78603c3351f4e0de85e5b73a9de7b05af2026177a2d5", what: "Guardian 2 posts a second part for a slot the contract already accepted from it.", error: "AlreadyDelivered" },
+      { hash: "973611aa085bb5be73401ae356b0bde7a89d51d3959b4a17b4c5d8696a582734", what: "Guardian 3, which did not approve the warrant, posts a right part.", error: "NotApprover" },
+      { hash: "6278438aa1051feda7fb029ad20a04fc8d7f40be2b5f39d69a372741da0eaaaf", what: "Guardian 2 commits to a sealed bundle, which nobody could check, instead of posting its parts.", error: "CheckedWarrant" },
     ],
   },
 ];

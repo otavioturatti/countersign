@@ -280,7 +280,8 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   const counts = checked.map((r) => countOf(r.report!));
   const sum = (of: (c: Count) => Tally): Tally => ({ made: counts.reduce((n, c) => n + of(c).made, 0), passed: counts.reduce((n, c) => n + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
   const [live, archive] = [sum((c) => c.live), sum((c) => c.archive)];
-  const skipped = counts.reduce((n, c) => n + c.skipped.length, 0);
+  const skippedItems = counts.flatMap((c) => c.skipped);
+  const skipped = skippedItems.length;
   const read = checked.filter((r) => r.report!.live).length;
   const demonstrations = (n: number) => `${n} ${n === 1 ? "demonstration" : "demonstrations"}`;
   const recordedOnly = done && read === 0;
@@ -303,7 +304,9 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced by ${/superseded \(by ([^)]+)\)/.exec(builds[0]!.text)![1]}; what each lacks is in its case file.`);
   const risk = warned.filter(keyAtRisk).length;
   if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
-  const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made` : ""].filter(Boolean).join(", ");
+  const old = skippedItems.every((x) => /older than the RPC window/.test(x.text));
+  const reason = !old ? "the reason is inside" : skipped === 1 ? "its transfer is older than the testnet RPC keeps" : "their transfers are older than the testnet RPC keeps";
+  const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
   const bad = live.failed.length + archive.failed.length > 0;
   return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
 }

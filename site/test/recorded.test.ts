@@ -149,7 +149,8 @@ function assertMachines(doc: FakeDocument): void {
     assert.ok(row.textContent.startsWith(s.os.split(" image ")[0]!), row.textContent);
     assert.ok(row.textContent.includes(s.os.split(" image ")[1]!));
     assert.deepEqual(hrefs(row), [accountUrl(s.address), ...(deliver ? [txUrl(deliver.hash)] : []), m.run.jobs![i]!.url]);
-    assert.match(row.textContent, deliver ? /Approved and delivered/ : /Did not answer/);
+    assert.match(row.textContent, deliver ? /Approved and delivered.*last of its 8 parts, each verified by the contract when posted/ : /Did not answer/);
+    assert.equal(m.transactions.filter((t) => t.fn === "deliver_item" && t.source === s.address).length, deliver ? 8 : 0);
   }
   assert.equal(rows.filter((r) => /Approved and delivered/.test(r.textContent)).length, 2);
   assert.match(body.textContent, /parts of guardians 2 and 3 the authority opened 17\.5 XLM\. The sender's own wallet says it sent 17\.5 XLM/);

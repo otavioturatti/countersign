@@ -96,8 +96,8 @@ export function trimMachines(r: MachinesRecord) {
       systems: systems.map((s) => ({ index: s.index, address: s.address, os: s.os })),
       warrant,
       opened: { transfer: opened.transfer, amount: opened.amount, walletAmount: opened.walletAmount },
-      // The transaction that completed each guardian's delivery: the last of its eight parts, or the one sealed bundle.
-      transactions: systems.flatMap((s) => transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === s.address).slice(-1)).map((t) => ({ hash: t.hash, source: t.source, fn: t.fn })),
+      // Each guardian's delivery, in order: its eight parts, or the one sealed bundle.
+      transactions: systems.flatMap((s) => transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === s.address)).map((t) => ({ hash: t.hash, source: t.source, fn: t.fn })),
     },
   };
 }

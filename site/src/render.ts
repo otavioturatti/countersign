@@ -452,9 +452,9 @@ export function renderHero(entries: Entry[], archive: Archive | null, reference:
   const pickRef = newest(list.filter((x) => x.e.role === "reference"));
   const pick = pickRef ?? newest(list);
   const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
-  const checked = entries.find((x) => x.role === "demo" && x.view.warrants.some((w) => w.checked && w.openable));
+  const checked = entries.find((x) => x.role === "demo" && x.run?.refused && x.view.warrants.some((w) => w.checked && w.openable));
   const checkedLine = checked
-    ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. ", h("a", { href: `#case-${checked.contract}` }, "See the recorded run"))
+    ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. The refused part stays readable in the guardian's failed transaction. ", h("a", { href: `#refused-${checked.contract}` }, "See the refusals"))
     : null;
   const refLine = ref
     ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file"))
@@ -725,7 +725,7 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
         hash(w.scopeHash, "Scope hash committed at opening"),
         h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)"),
       ),
-      w.checked ? field("Delivery check", "When a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one. Until the notice date the chain shows neither which transfer it opens nor how many there are.") : null,
+      w.checked ? field("Delivery check", "When a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one. A refused part stays readable in the guardian's failed transaction. Until the notice date the chain shows neither which transfer it opens nor how many there are.") : null,
       field("Opened", when(w.openedAt)),
       field("Votes and deliveries close", when(w.expiresAt)),
       field("Notice date", ...notice),
@@ -758,6 +758,20 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
   );
 }
 
+/** The calls a run sent on purpose and the contract refused, and what a refusal does and does not do. */
+function refusals(contract: string, refused: NonNullable<Run["refused"]>): HTMLElement {
+  // The wrong parts lead: they are what the links to this list promise.
+  const wrong = (r: { error: string }) => r.error === "BadProof";
+  const listed = [...refused.filter(wrong), ...refused.filter((r) => !wrong(r))];
+  return h(
+    "section",
+    { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
+    h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
+    h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay in the failed transaction, and the authority can read a part sent to it that way. One guardian's part alone opens nothing."),
+    h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, undefined, `refused with ${r.error}`)))),
+  );
+}
+
 export function renderCase(e: Entry, archive: Archive | null, no: number | null = null): HTMLElement {
   const v = e.view;
   const run = e.run;
@@ -778,6 +792,7 @@ export function renderCase(e: Entry, archive: Archive | null, no: number | null 
         : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
       run ? h("p", { class: "case-summary" }, run.summary) : null,
     ),
+    run?.refused ? refusals(e.contract, run.refused) : null,
     guardianCopies(v, guardianLabels),
     provenance(e),
     h(

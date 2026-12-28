@@ -54,8 +54,8 @@ summary:hover { text-decoration: underline; text-decoration-thickness: 1px; text
 .hero { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(17rem, 1fr); grid-template-areas: "intro seal"; gap: 0 3.5rem; align-items: start; margin-top: 2rem; }
 .hero-intro { grid-area: intro; }
 #reference { grid-area: seal; text-align: center; }
-h1 { font-size: clamp(2.25rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: -0.01em; max-width: 15ch; }
-.lede { font-size: 1.1875rem; max-width: 34em; margin: 1.125rem 0 0; color: #2c3552; }
+h1 { font-size: clamp(1.75rem, 2.7vw, 2.125rem); line-height: 1.14; letter-spacing: -0.01em; }
+.lede { font-size: 1.0625rem; line-height: 1.5; max-width: 38rem; margin: 0.75rem 0 0; color: #2c3552; }
 .people { max-width: 38rem; margin: 0.875rem 0 0; }
 .people:empty { display: none; }
 
@@ -133,7 +133,7 @@ h1 { font-size: clamp(2.25rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: 
 .btn:disabled { background: var(--sheet); color: var(--ink-2); border-color: var(--rule); cursor: default; }
 .btn-quiet { background: transparent; color: var(--ink); }
 .btn-quiet:hover { background: var(--sheet); }
-.hero-try { margin: 0.875rem 0 0; }
+.hero-try { margin: 0.875rem 0 0; display: flex; flex-wrap: wrap; gap: 0.5rem 0.75rem; }
 .hero-links { display: flex; flex-wrap: wrap; gap: 0.375rem 1.25rem; margin: 0.875rem 0 0; max-width: 26rem; font-size: 0.9375rem; }
 #try { scroll-margin-top: 1rem; }
 #try-body { background: var(--sheet); border: 1px solid var(--ink); min-height: 24rem; }
@@ -385,6 +385,9 @@ main { padding-bottom: 3rem; }
 .src { font-size: 0.75rem; color: var(--ink-2); border: 1px solid var(--rule); padding: 0 0.3rem; border-radius: 2px; }
 .src-live { color: var(--green); border-color: var(--green); }
 .recorded { margin: 0.5rem 0 0; font-size: 0.875rem; }
+.refusals { margin-top: 1rem; scroll-margin-top: 1rem; }
+.refusals .tx { white-space: nowrap; }
+.refusals p { margin: 0.375rem 0 0; font-size: 0.9375rem; max-width: var(--measure); }
 .no-warrants, .gaps, .evidence { font-size: 0.9375rem; margin: 1rem 0 0; }
 .gaps { overflow-wrap: anywhere; }
 
@@ -471,11 +474,11 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
     <p class="topline"><span>Countersign, the public register of warrants on the Stellar testnet</span><a href="https://github.com/otavioturatti/countersign" rel="noopener" target="_blank">Source code on GitHub</a></p>
     <div class="hero">
       <div class="hero-intro">
-        <h1>One guardian alone opens nothing.</h1>
-        <p class="lede">The auditor key of a confidential token, split among three guardians. An authority needs two votes to open one named transfer, and the request, the votes and the deliveries are written to the chain.</p>
+        <h1>A confidential token on Stellar hides every amount, but one auditor key reads them all.</h1>
+        <p class="lede">For issuers of tokenized funds and bonds that do not want, or may not have, sight of balances. <strong>Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.</strong></p>
         <p class="people" id="people"></p>
         <div class="check-panel" id="check-body"></div>
-        <p class="hero-try"><a class="btn btn-quiet" href="#try">Open one transfer yourself</a></p>
+        <p class="hero-try"><a class="btn btn-quiet" href="#try">Open one transfer yourself</a> <a class="btn btn-quiet" href="#refused-CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z">See the contract refuse a wrong part</a></p>
         <nav class="hero-links" aria-label="Sections of this page"><a href="#holder">Did a warrant name you?</a> <a href="#attacks">18 attacks refused</a> <a href="#joint">Two keys to ask</a> <a href="#request">Ask by account</a> <a href="#machines">Three machines</a></nav>
       </div>
       <section id="reference" aria-labelledby="reference-title">
@@ -569,7 +572,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
     <details class="ev">
     <summary><h2 id="machines-title">Three machines, three operating systems</h2> <span class="ev-line">Linux, macOS and Windows held one part each. Two answered, and the 17.5 XLM opened is what the sender's wallet says.</span></summary>
     <div class="section-head">
-      <p>In a public GitHub Actions run, a Linux, a macOS and a Windows machine each made a guardian's account and its share of the key. They held the key ceremony and met only on the testnet. Two of them answered a warrant, and the amount opened is what the sender's wallet says it sent.</p>
+      <p>In a public GitHub Actions run, a Linux, a macOS and a Windows machine each made a guardian's account and its share of the key. They held the key ceremony and met only on the testnet. Two of them answered a checked warrant, the contract verified each part as it was posted, and the amount opened is what the sender's wallet says it sent.</p>
     </div>
     <div id="machines-body"></div>
     <ul class="limits">
@@ -594,7 +597,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
   <div class="wrap">
     <div>
       <h2>Check it yourself</h2>
-      <p>The page rechecks in your browser the proofs that <span class="mono">npm run verify</span> checks, for every instance on the current contract format. From a clone of the repository, the same checks run from the command line. The second line checks the reference instance of the three guardians, live on the testnet; the third checks the recorded full demo of Dec 20, on the current build, with no network; the fourth compares the archive with the chain:</p>
+      <p>The page rechecks in your browser the proofs that <span class="mono">npm run verify</span> checks, for every instance on the current contract format. From a clone of the repository, the same checks run from the command line. The second line checks the reference instance of the three guardians, live on the testnet; the third checks the recorded full demo of Dec 20, on the build <span class="mono">warrant-dec20</span>, with no network; the fourth compares the archive with the chain:</p>
 <pre class="cmd">npm ci
 npm run verify -- --reference
 npm run verify -- --snapshot fixtures/demo/snapshot.json --evidence fixtures/demo/evidence.json

@@ -6814,7 +6814,8 @@
     const counts = checked.map((r) => countOf(r.report));
     const sum = (of) => ({ made: counts.reduce((n2, c) => n2 + of(c).made, 0), passed: counts.reduce((n2, c) => n2 + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
     const [live, archive] = [sum((c) => c.live), sum((c) => c.archive)];
-    const skipped = counts.reduce((n2, c) => n2 + c.skipped.length, 0);
+    const skippedItems = counts.flatMap((c) => c.skipped);
+    const skipped = skippedItems.length;
     const read = checked.filter((r) => r.report.live).length;
     const demonstrations = (n2) => `${n2} ${n2 === 1 ? "demonstration" : "demonstrations"}`;
     const recordedOnly = done && read === 0;
@@ -6836,7 +6837,9 @@
     if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced by ${/superseded \(by ([^)]+)\)/.exec(builds[0].text)[1]}; what each lacks is in its case file.`);
     const risk = warned.filter(keyAtRisk).length;
     if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
-    const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made` : ""].filter(Boolean).join(", ");
+    const old = skippedItems.every((x) => /older than the RPC window/.test(x.text));
+    const reason = !old ? "the reason is inside" : skipped === 1 ? "its transfer is older than the testnet RPC keeps" : "their transfers are older than the testnet RPC keeps";
+    const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
     const bad = live.failed.length + archive.failed.length > 0;
     return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
   }
@@ -7717,6 +7720,16 @@
       recordedTxs: [
         { hash: "c55bc8ae723514e91b2d3908650e921a6e83f215756b5e51eaef6e7cdb157206", what: "The Countersign contract is deployed" },
         { hash: "ebb223de9224c40e2f684b0eeb33fbd2f08406547b8bd646fbe292a9c624d3ef", what: "The issuer makes it a manager of the auditor registry" }
+      ],
+      refused: [
+        { hash: "527718cc966a0d1675bbc8c6cd78d56e70331481a224ea0aacda802301fdbe7e", what: "Before the notice date, someone asks the contract to compare a blinded point with the scope, which is still sealed.", error: "ScopeNotRevealed" },
+        { hash: "115f046e914d9870166a0a24884051a756bf448822a917cb808963637162ce97", what: "Guardian 2 posts its part with one bit of the proof changed.", error: "BadProof" },
+        { hash: "3aad4443666cd6dc9eed81a535eb037c9b463669b1a76d50a3d3bfb54f4a36b8", what: "Guardian 2 posts the part guardian 1 already posted for the same slot, proof included, as its own.", error: "BadProof" },
+        { hash: "67c865da64ae83414e071fc64cfd6a2999ef52685acd3c66fdf54b67ab8acbcb", what: "Guardian 2 posts, for one slot, the right part of another slot.", error: "BadProof" },
+        { hash: "1782475063df1fab84e04b999b9571cec910e27b81fee31fa6f9abab2dfa1459", what: "Guardian 2 posts a part made with a number of its choice instead of its share, with a proof that is right for that number.", error: "BadProof" },
+        { hash: "2e55c66c644c10ea94ee78603c3351f4e0de85e5b73a9de7b05af2026177a2d5", what: "Guardian 2 posts a second part for a slot the contract already accepted from it.", error: "AlreadyDelivered" },
+        { hash: "973611aa085bb5be73401ae356b0bde7a89d51d3959b4a17b4c5d8696a582734", what: "Guardian 3, which did not approve the warrant, posts a right part.", error: "NotApprover" },
+        { hash: "6278438aa1051feda7fb029ad20a04fc8d7f40be2b5f39d69a372741da0eaaaf", what: "Guardian 2 commits to a sealed bundle, which nobody could check, instead of posting its parts.", error: "CheckedWarrant" }
       ]
     }
   ];
@@ -8009,8 +8022,8 @@
     const pickRef = newest(list4.filter((x) => x.e.role === "reference"));
     const pick = pickRef ?? newest(list4);
     const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
-    const checked = entries.find((x) => x.role === "demo" && x.view.warrants.some((w2) => w2.checked && w2.openable));
-    const checkedLine = checked ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. ", h("a", { href: `#case-${checked.contract}` }, "See the recorded run")) : null;
+    const checked = entries.find((x) => x.role === "demo" && x.run?.refused && x.view.warrants.some((w2) => w2.checked && w2.openable));
+    const checkedLine = checked ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. The refused part stays readable in the guardian's failed transaction. ", h("a", { href: `#refused-${checked.contract}` }, "See the refusals")) : null;
     const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : reference === "not deployed" ? h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.") : h("p", { class: "seal-key-line" }, REFERENCE_NOT_LOADED);
     if (!pick) {
       return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
@@ -8234,7 +8247,7 @@
           hash(w.scopeHash, "Scope hash committed at opening"),
           h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc2(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)")
         ),
-        w.checked ? field("Delivery check", "When a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one. Until the notice date the chain shows neither which transfer it opens nor how many there are.") : null,
+        w.checked ? field("Delivery check", "When a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one. A refused part stays readable in the guardian's failed transaction. Until the notice date the chain shows neither which transfer it opens nor how many there are.") : null,
         field("Opened", when(w.openedAt)),
         field("Votes and deliveries close", when(w.expiresAt)),
         field("Notice date", ...notice),
@@ -8266,6 +8279,17 @@
       h("details", { class: "custody-box", open: w.violations.length + w.authorityFaults.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked2(e)))
     );
   }
+  function refusals(contract, refused) {
+    const wrong = (r) => r.error === "BadProof";
+    const listed = [...refused.filter(wrong), ...refused.filter((r) => !wrong(r))];
+    return h(
+      "section",
+      { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
+      h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
+      h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay in the failed transaction, and the authority can read a part sent to it that way. One guardian's part alone opens nothing."),
+      h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, void 0, `refused with ${r.error}`))))
+    );
+  }
   function renderCase(e, archive, no = null) {
     const v = e.view;
     const run = e.run;
@@ -8284,6 +8308,7 @@
         e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
         run ? h("p", { class: "case-summary" }, run.summary) : null
       ),
+      run?.refused ? refusals(e.contract, run.refused) : null,
       guardianCopies(v, guardianLabels),
       provenance(e),
       h(
@@ -8623,7 +8648,7 @@
   var joint_testnet_default = { recordedAt: "2026-12-27T16:00:23.524Z", contract: "CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO", authority: { account: "GCZ6FSG6C4RDGSZINWS4CCCPD5SNQ5GZPOL4QCEPYBSIZF7CL72PLVPV", masterWeight: 1, thresholds: { medium: 2 }, signers: [{ key: "GCVE4CY5GS4X647QLYFVQHRSNI2FIP3BQL6R3VB6YFLYDSVF5NL5ZTWC", weight: 1 }], names: { GCZ6FSG6C4RDGSZINWS4CCCPD5SNQ5GZPOL4QCEPYBSIZF7CL72PLVPV: "requester (the account's own key)", GCVE4CY5GS4X647QLYFVQHRSNI2FIP3BQL6R3VB6YFLYDSVF5NL5ZTWC: "court" }, setupTx: "8697d4840be03a259511dbc31164f6e09e90312dfcf8df20b5292c0274b05861" }, organisation: { account: "GDB3VBRIHWS3MOKX4THW7A3G636UNQARNJUCSS5USHZ6YLFEJASJ672A", masterWeight: 0, thresholds: { medium: 2 }, signers: [{ key: "GAWRZNQAI6BMKAXIFSVG4T4RFCWQNTAYQYX7NZTPAQ377V3ESOU5NB2U", weight: 1 }, { key: "GCSKCFNREBPYQKG2TH3TVPMPG44CL5MFHQRBZ3L4FROM55PLR5WL44HD", weight: 1 }, { key: "GDQPRA5HNZXGPCEUESSZZK73LZT4TLBHCCOVFCQI44V3VACED7SSFSKY", weight: 1 }], names: { GDB3VBRIHWS3MOKX4THW7A3G636UNQARNJUCSS5USHZ6YLFEJASJ672A: "the account's own key", GDQPRA5HNZXGPCEUESSZZK73LZT4TLBHCCOVFCQI44V3VACED7SSFSKY: "officer 1", GAWRZNQAI6BMKAXIFSVG4T4RFCWQNTAYQYX7NZTPAQ377V3ESOU5NB2U: "officer 2", GCSKCFNREBPYQKG2TH3TVPMPG44CL5MFHQRBZ3L4FROM55PLR5WL44HD: "officer 3" }, setupTx: "b9d016e6cf4e1843a13073308c68b8f48d391f81d4ae2f4496098cdb78391847", seat: 3 }, refused: [{ what: "open_warrant by the requester alone", account: "authority", code: "txBadAuth" }, { what: "approve by one officer alone", account: "organisation", code: "txBadAuth" }], warrant: { id: 1, openTx: "deb784b3a2f0be36f4c5b9237beac08de59dce0687b6cddaebf0b6182f56e8ed", organisationApproveTx: "00045bafbcbb879c88f2043ca33b47b36198caf515f6ecac593551fa746d56da" }, separate: { recordedAt: "2026-12-27T23:32:18.807Z", contract: "CDMBVEJWLMI4U4CDWL5VUREZVIU2X42JTLNHKCIKPTJANAHROZTYNK5B", warrant: { openTx: "aa88293fe1ebdee0c763b2bcd438c638a2a43b8a78a9e416d78e6125b58b0974" } } };
 
   // reference/machines-testnet.json
-  var machines_testnet_default = { contract: "CCFOOMWAZMOJJWK3ITT7EL6LVHENKURO7EBPOFEZIXSU5E6NAU2UYDTC", machines: { run: { url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/attempts/1", jobs: [{ name: "guardian 1", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342690" }, { name: "guardian 2", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342654" }, { name: "guardian 3", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342565" }, { name: "coordinator and authority", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342405" }, { name: "verify", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161422531519" }] }, finishedAt: "2026-12-28T01:16:16.723Z", systems: [{ index: 1, address: "GDMU6BQMIFE53O7VGRRSY3TRWOMJ7N6KDHTLHLQO7KIAHCJETVA6G77K", os: "Linux X64 image ubuntu26 20261214.36.1" }, { index: 2, address: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", os: "macOS ARM64 image macos15 20261215.0602.1" }, { index: 3, address: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", os: "Windows X64 image win25-vs2026 20261213.340.1" }], warrant: 1, opened: { transfer: "57b4ee3999fc18d83b536022ac28900b0ac7fc9f78465100c5c761adc35ae797", amount: "175000000", walletAmount: "175000000" }, transactions: [{ hash: "97179f7fad08865d7cf08b7ef2b09794ab058ec23ede6e51de821d8b6a334d3b", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "5df12fe2fa7473f66cb56ade34055b93c7abd005d06c96e08bdbc92b051a24e4", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }] } };
+  var machines_testnet_default = { contract: "CCFOOMWAZMOJJWK3ITT7EL6LVHENKURO7EBPOFEZIXSU5E6NAU2UYDTC", machines: { run: { url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/attempts/1", jobs: [{ name: "guardian 1", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342690" }, { name: "guardian 2", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342654" }, { name: "guardian 3", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342565" }, { name: "coordinator and authority", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342405" }, { name: "verify", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161422531519" }] }, finishedAt: "2026-12-28T01:16:16.723Z", systems: [{ index: 1, address: "GDMU6BQMIFE53O7VGRRSY3TRWOMJ7N6KDHTLHLQO7KIAHCJETVA6G77K", os: "Linux X64 image ubuntu26 20261214.36.1" }, { index: 2, address: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", os: "macOS ARM64 image macos15 20261215.0602.1" }, { index: 3, address: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", os: "Windows X64 image win25-vs2026 20261213.340.1" }], warrant: 1, opened: { transfer: "57b4ee3999fc18d83b536022ac28900b0ac7fc9f78465100c5c761adc35ae797", amount: "175000000", walletAmount: "175000000" }, transactions: [{ hash: "121d5abba9d05e3b7f7c7d60af48bf3054ba7be1bacd3673873757b32b8428c4", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "46c3850be59b6474e80efb4df661ed04704149086df392d63c933c01e3382181", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "7412585284c027066fbc6bbc549fc3463e98aab994568701f267c3d6c6fe66ba", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "655ff8390eb57c31bff06b6a3bcdf0be41f54533423fca05bbfc3c4fb312b0a2", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "3b7843cba585962c6028a413b38b6be1110d7dd857b0a922a8156dd3fa10524a", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "e695b69c3e92f3d4cc526836b5ea623b9fa867939cc9e197791173c50fdd1583", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "53285adf58e7ff3eba69c43f9aad497e49abc98d4bb3124f6715d5e599ff7b4c", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "97179f7fad08865d7cf08b7ef2b09794ab058ec23ede6e51de821d8b6a334d3b", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "6e89dedad9d3c50d08e09c527b25cd96f1ce49172cae580d76aae64ac43be364", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "1ba5b76e18b9eca68bcc56fc7f4fe9c0642196a7e8c58daffa67a157b08ecb4b", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "d3ca5610e44114355dad5f5f8c6306757703e4c54a0bcbbc5a2467dd46bf216c", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "61743eeac35ce854522a686c1a9479a5b7ae85acd5c289ffc83f8bce68b70b73", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "02bee881c14e193dcd71066734970434622c2f66f0bdba855308097354226470", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "611700217ffdb756cc2afb6aa7da80fabb4e8b51df3e9dcaf842e77e176c3cca", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "a2b34664acf800ac11cc53d87668eb020168cc58bd1cc4f9fa41040806ecbe82", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "5df12fe2fa7473f66cb56ade34055b93c7abd005d06c96e08bdbc92b051a24e4", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }] } };
 
   // site/src/recorded-view.ts
   var attacks = testnet_attacks_default;
@@ -8769,7 +8794,8 @@
   function renderMachines() {
     const { contract, machines: m } = publicRun;
     const job = (name) => m.run.jobs.find((j) => j.name === name).url;
-    const delivery = (address) => m.transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === address).at(-1);
+    const deliveries = (address) => m.transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === address);
+    const delivery = (address) => deliveries(address).at(-1);
     const answered = m.systems.filter((s2) => delivery(s2.address)).map((s2) => s2.index);
     return h(
       "div",
@@ -8786,7 +8812,7 @@
             { class: "machine" },
             h("div", null, h("h3", null, system), h("p", { class: "machine-image" }, `Guardian ${s2.index}${image ? `, image ${image}` : ""}`)),
             h("p", { class: "machine-account" }, account(s2.address)),
-            h("p", { class: "machine-answer" }, sent ? [h("span", { class: "tag tag-ok" }, "Approved and delivered"), " ", tx(sent.hash, void 0, `guardian ${s2.index} delivers its part`)] : "Did not answer: two of three are enough"),
+            h("p", { class: "machine-answer" }, sent ? [h("span", { class: "tag tag-ok" }, "Approved and delivered"), " ", tx(sent.hash, void 0, `guardian ${s2.index} completes its delivery`), sent.fn === "deliver_item" ? h("span", { class: "machine-image" }, ` last of its ${deliveries(s2.address).length} parts, each verified by the contract when posted`) : null] : "Did not answer: two of three are enough"),
             h("p", { class: "machine-log" }, pageLink(job(`guardian ${s2.index}`), "Job log", `guardian ${s2.index}, ${system}`))
           );
         })

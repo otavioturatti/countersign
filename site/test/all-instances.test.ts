@@ -90,7 +90,7 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   assert.equal(box.byClass("tag-warn").length, 0);
   const closed = box.all().find((e) => e.tagName === "details")!;
   assert.equal(box.all().filter((e) => e.tagName === "p").length - closed.all().filter((e) => e.tagName === "p").length, 2);
-  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result \(3 not counted, \d+ checks? not made\)$/);
+  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result \(3 not counted, (1 check not made: its transfer is|\d+ checks not made: their transfers are) older than the testnet RPC keeps\)$/);
   for (const note of [/more checks rest on the archive/, /could not be made/, /3 are not counted/]) assert.match(closed.textContent, note);
   // What a replaced build lacks is in the case files; here it is said once that builds were replaced.
   assert.doesNotMatch(box.textContent, /it lacks/);
