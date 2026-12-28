@@ -162,10 +162,14 @@ test("site:snapshot --people reads the instance its file names; with no file it 
   assert.equal(kept.people!.record.contract, NO_ADMIN);
 });
 
-test("an instance in the archive is that of reference/three-people.json as it is now, and ready to be shown (after a change: npm run site:snapshot -- --people)", () => {
-  if (!real.people) return; // not recorded yet: the file can be there before the key is
-  const file = loadPeopleFile();
+test("an instance in the archive is that of reference/three-people.json as it is now, ready to be shown, and there once the run's evidence is (after a change: npm run site:snapshot -- --people)", () => {
   const how = "run npm run site:snapshot -- --people";
+  const file = loadPeopleFile();
+  if (!real.people) {
+    // The file is there before the key is. Once the run has written its evidence, the page must have the instance.
+    assert.equal(file && peopleEvidence(file).evidence, null, how);
+    return;
+  }
   assert.deepEqual(real.people.file, file, how);
   assert.equal(real.people.record.contract, file!.contract, how);
   assert.equal(notReady(real.people.record, real.people.registryClosed), null);
