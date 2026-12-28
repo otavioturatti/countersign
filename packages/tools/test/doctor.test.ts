@@ -17,6 +17,7 @@ function facts(over: Partial<Facts> = {}): Facts {
   return {
     node: "22.14.0",
     rpc: { ok: true, passphrase: "Test SDF Network ; September 2015", latest: 6_272_000 },
+    fees: { p50: 100, p90: 100, ledgers: 50, offer: 100_000 },
     friendbot: { ok: true, status: 400 },
     verifier: { id: "CAEYQ5TWWCWHX74KDVMBLUVQY3ZHT7SYXKYVGXWKUQ6VI2FDDAS5HZXS", ok: true },
     entries: [
@@ -48,6 +49,21 @@ test("old Node, a wrong network or no RPC fail with what to do", () => {
   assert.ok(has(down.lines, "fail", /RPC .*ECONNREFUSED/));
   assert.ok(has(down.lines, "info", /--offline/));
   assert.deepEqual(down.actions, []);
+});
+
+test("full ledgers are a warning, with what a place costs and what ours offer; an offer too low says how to raise it", async () => {
+  const none = plan(facts());
+  assert.ok(has(none.lines, "ok", /the ledgers have room/));
+  const full = facts({ fees: { p50: 100, p90: 1000, ledgers: 50, offer: 100_000 } });
+  assert.ok(has(plan(full).lines, "warn", /the testnet is full: over the last 50 ledgers, .* paid 100 stroops or more .* 1,000 or more; ours offer up to 100,000, enough to get in/));
+  assert.deepEqual(plan(full).actions, [], "nothing to repair");
+  assert.ok(has(plan(facts({ fees: { p50: 1000, p90: 1000, ledgers: 50, offer: 1000 } })).lines, "warn", /can leave them out: set WARRANT_INCLUSION_FEE higher/));
+  assert.ok(has(plan(facts({ fees: null })).lines, "info", /could not be read/));
+  const said: string[] = [];
+  const deps = { probe: async () => full, repair: async () => 0, payerAddress: () => "" };
+  assert.equal(await doctor([], (l) => said.push(l), deps), 0);
+  assert.match(said.at(-1)!, /read the WARN lines above first/);
+  assert.ok(!said.some((l) => /all good/.test(l)));
 });
 
 test("doctor does not probe drand: nothing in this version fetches it", () => {
