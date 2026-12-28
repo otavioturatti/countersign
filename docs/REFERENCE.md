@@ -84,7 +84,7 @@ repository checks; a few skip where they need another system's keystore, Unix fi
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
 
 **A holder's question.** `npm run holder -- <G...> --reference` tells an account holder which warrants name a
-transfer they sent or received: state, authority, dates, approvals, deliveries, `LATE` and violations. The page answers
+transfer they sent or received: state, authority, dates, approvals, deliveries, `LATE`, violations and, on a checked warrant, the parts the contract refused. The page answers
 the same question from the data it holds. Only revealed scopes can answer. Sealed or unrevealed scopes, and transfers
 that could not be read, are reported apart, never as a no. Without network, the command answers from the archive and
 names the ledger it stops at; `--recorded` skips the network.

@@ -1505,7 +1505,9 @@ history archives. That the list is whole rests on Horizon. When Horizon does
 not answer, the line is a SKIP and the command exits 3: it never reads as "none
 refused". A part is a warning, except a right one the contract already had,
 which leaves nothing new. A recorded snapshot holds what was read when it was
-made. What does not show: a refused `deliver`, or whatever a guardian sends in
+made, and the page, which does not ask Horizon, shows those recorded parts.
+`npm run holder` tells the holder of a transfer the warrant names about the
+same parts. What does not show: a refused `deliver`, or whatever a guardian sends in
 another call, from another account or outside the network. As a deterrent the
 refusal stays a limit of the same kind as a leak through a side channel, which
 the contract cannot see either; the difference is this trace.
