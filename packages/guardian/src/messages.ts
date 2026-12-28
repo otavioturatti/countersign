@@ -351,6 +351,10 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     (m) =>
       `outro comando do guardião está rodando com ${m[1]} (processo ${m[2]}${m[3] ? ` em ${m[3]}` : ""}, desde ${m[4]}): espere ele terminar, ou pare-o (Ctrl+C na janela dele), e rode este comando de novo. Dois comandos ao mesmo tempo podem sortear cada um o seu polinômio da DKG ou os seus nonces. Se nenhum comando do guardião estiver rodando, apague ${m[5]}`,
   ],
+  [
+    /^((?:\w+: )?)transaction ([0-9a-f]+) not confirmed after (\d+) s: the network may be full\. Run the same command again; if it goes on, offer more for a place in the ledger with (WARRANT_\w+) \(in stroops, now (\d+)\)$/,
+    (m) => `${m[1]}a transação ${m[2]} não entrou em ${m[3]} s: a rede pode estar cheia. Rode o mesmo comando de novo; se continuar, ofereça mais por um lugar no ledger com ${m[4]} (em stroops, agora ${m[5]})`,
+  ],
   [/^refusing to approve warrant (\d+): (\d+) automatic check\(s\) failed \(see review \d+\)\. The recommendation is to reject it\.$/, (m) => `não aprovo a ordem ${m[1]}: ${checksFailed(m[2]!, "automática")} (veja npm run guardian -- review ${m[1]}). A recomendação é recusar.`],
   [
     /^approving warrant (\d+) also endorses its authority (\S+), which is still pending, and this approval did not include that endorsement\. Nothing was written\. Run review \d+ again: it says so, and the question names the authority$/,

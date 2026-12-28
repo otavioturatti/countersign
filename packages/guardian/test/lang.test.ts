@@ -7,7 +7,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { waitForTx, type TxPort } from "@warrant/chain";
+
 import { contactFor, operatorContact, pickLang, systemLang } from "../src/lang.js";
+import { errorText } from "../src/messages.js";
 
 test("system language: LC_ALL, LC_MESSAGES, LANG, then the locale of the machine; C and POSIX say nothing", () => {
   assert.equal(systemLang({}, "pt-BR"), "pt");
@@ -139,4 +142,12 @@ test("errors: a Portuguese run shows the guardian's errors in Portuguese; an unk
     assert.doesNotMatch(out, /(?<![./])\b(the|warrant|refusing|already|computer|needs|unknown)\b/, `no English left in: ${out}`);
   }
   assert.equal(errorText("pt", "approve: RPC timeout"), "approve: RPC timeout (texto técnico em inglês)");
+});
+
+test("a transaction no ledger took says in Portuguese too that the network may be full, and what to do", async () => {
+  const port = { getTransaction: async () => ({ status: "NOT_FOUND" }) } as unknown as TxPort;
+  const said = await waitForTx("ab12", port, -1).then(() => "", (e: Error) => e.message.replace("-0 s", "120 s").replace(" 0 s", " 120 s"));
+  const pt = /^a transação ab12 não entrou em 120 s: a rede pode estar cheia\. Rode o mesmo comando de novo; se continuar, ofereça mais por um lugar no ledger com WARRANT_INCLUSION_FEE \(em stroops, agora \d+\)$/;
+  assert.match(errorText("pt", said), pt);
+  assert.equal(errorText("en", said), said);
 });
