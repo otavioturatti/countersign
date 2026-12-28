@@ -25,6 +25,7 @@
 import { Address, BASE_FEE, Contract, Operation, SorobanDataBuilder, TransactionBuilder, rpc, xdr, type Account, type Keypair, type Transaction } from "@stellar/stellar-sdk";
 
 import { ERROR_NAMES, contractErrorCode, errorMessage } from "./errors.js";
+import { inclusionFee } from "./fee.js";
 import { TESTNET } from "./network.js";
 import { symVal, vecVal } from "./scval.js";
 import { describeSimulationFailure } from "./simulate.js";
@@ -193,8 +194,6 @@ export interface ForcedOptions {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const named = (code: number) => `${ERROR_NAMES[code] ?? "unknown"} (${code})`;
-/** What the attacker offers for inclusion, besides the resource fee. */
-const INCLUSION_FEE = "10000";
 const ATTEMPTS = 6;
 
 /** Simulates the call itself, authorization enforced, until the contract refuses it with `expected`; throws when it does not. */
@@ -228,7 +227,7 @@ export async function forceFailure(attacker: Keypair, c: ForcedCall, twin: xdr.S
   const simulation = await refusedInSimulation(source, c, expected, port, baseMs);
   const data = borrowResources(twin, o.reads);
   const build = async (): Promise<Transaction> => {
-    const tx = new TransactionBuilder(await port.getAccount(source), { fee: INCLUSION_FEE, networkPassphrase: TESTNET.passphrase }).addOperation(operation(c)).setSorobanData(data).setTimeout(180).build();
+    const tx = new TransactionBuilder(await port.getAccount(source), { fee: inclusionFee(), networkPassphrase: TESTNET.passphrase }).addOperation(operation(c)).setSorobanData(data).setTimeout(180).build();
     tx.sign(attacker);
     return tx;
   };

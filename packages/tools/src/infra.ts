@@ -11,8 +11,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Address, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, BASE_FEE, rpc, xdr, type Transaction } from "@stellar/stellar-sdk";
-import { TESTNET, addrVal, executableLabel, invokeContract, readExecutable, rpcServer, simulateRead, submitOp, u32Val, waitForTx, bytesVal, symVal } from "@warrant/chain";
+import { Address, Keypair, Operation, SorobanDataBuilder, TransactionBuilder, rpc, xdr, type Transaction } from "@stellar/stellar-sdk";
+import { TESTNET, addrVal, executableLabel, inclusionFee, invokeContract, readExecutable, rpcServer, simulateRead, submitOp, u32Val, waitForTx, bytesVal, symVal } from "@warrant/chain";
 import { CIRCUIT_TYPE } from "@warrant/confidential-token-sdk";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -145,7 +145,7 @@ async function footprintOp(signer: Keypair, op: xdr.Operation, keys: xdr.LedgerK
   for (let attempt = 1; ; attempt += 1) {
     try {
       const account = await server.getAccount(signer.publicKey());
-      const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: TESTNET.passphrase }).addOperation(op).setSorobanData(data).setTimeout(120).build();
+      const raw = new TransactionBuilder(account, { fee: inclusionFee(), networkPassphrase: TESTNET.passphrase }).addOperation(op).setSorobanData(data).setTimeout(120).build();
       const tx = (await server.prepareTransaction(raw)) as Transaction;
       tx.sign(signer);
       const sent = await server.sendTransaction(tx);

@@ -11,7 +11,7 @@ import { test } from "node:test";
 
 import { Account, Contract, FeeBumpTransaction, Keypair, SorobanDataBuilder, rpc, xdr, type Transaction } from "@stellar/stellar-sdk";
 
-import { ContractError, MAX_TX_FEE, ledgerTime, submitOp, type TxPort } from "../src/index.js";
+import { ContractError, DEFAULT_INCLUSION_FEE, MAX_TX_FEE, ledgerTime, submitOp, type TxPort } from "../src/index.js";
 
 const kp = Keypair.random();
 const op = new Contract("CDIHT3EWGS3M2MQBHK4P2DOPKQBUTIB3Q4TYN5QMJPPEELPBTWX3OMVQ").call("post_dkg");
@@ -140,7 +140,8 @@ test("submit: a resource fee above the 32-bit fee field goes out as a fee bump f
   assert.equal(inner.source, kp.publicKey());
   assert.ok(Number(inner.fee) <= MAX_TX_FEE, `inner fee ${inner.fee} fits 32 bits`);
   assert.equal(inner.toEnvelope().v1().tx().ext().sorobanData().resourceFee().toString(), resourceFee.toString(), "the inner transaction declares the real resource fee");
-  assert.ok(BigInt(bump.fee) >= resourceFee + 200n, `fee bump ${bump.fee} pays the resource fee and the inclusion fee`);
+  assert.equal(BigInt(bump.fee), resourceFee + 2n * BigInt(DEFAULT_INCLUSION_FEE), "the fee bump declares the resource fee and our offer, for the call and for itself");
+  assert.equal(Number(inner.fee), DEFAULT_INCLUSION_FEE);
   assert.equal(inner.signatures.length, 1);
   assert.equal(bump.signatures.length, 1);
   assert.ok(kp.verify(inner.hash(), inner.signatures[0]!.signature()), "the inner transaction is signed by the signer");

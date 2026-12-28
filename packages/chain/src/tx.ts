@@ -22,6 +22,7 @@ import {
 } from "@stellar/stellar-sdk";
 
 import { ContractError, RpcError, SimulationError, asContractError, errorMessage, isTransient, toError } from "./errors.js";
+import { inclusionFee, notIncludedHint } from "./fee.js";
 import { signingKeys } from "./joint.js";
 import { TESTNET } from "./network.js";
 import type { TxResult } from "./types.js";
@@ -201,7 +202,7 @@ export async function waitForTx(hash: string, port: TxPort = rpcServer(), timeou
       };
     }
     if (r.status === rpc.Api.GetTransactionStatus.FAILED) throw new TxFailedError(hash, failureCode(r));
-    if (Date.now() > until) throw new Error(`transaction ${hash} not confirmed after ${Math.round(timeoutMs / 1000)} s`);
+    if (Date.now() > until) throw new Error(`transaction ${hash} not confirmed after ${Math.round(timeoutMs / 1000)} s: ${notIncludedHint()}`);
     await sleep(1500);
   }
 }
@@ -230,7 +231,7 @@ export async function feeBumped(signer: Keypair, raw: Transaction, port: Pick<Tx
   if (rpc.Api.isSimulationError(sim)) throw asContractError(new Error(sim.error), method);
   if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(`${method}: the simulation did not succeed`);
   const resourceFee = BigInt(sim.minResourceFee);
-  // Assemble with a zero resource fee so that the inner fee stays BASE_FEE, then declare the real one.
+  // Assemble with a zero resource fee so that the inner fee is only what we offer for inclusion and fits its 32 bits, then declare the real one.
   const data = sim.transactionData.build();
   data.resourceFee(xdr.Int64.fromString("0"));
   const assembled = rpc.assembleTransaction(raw, { ...sim, minResourceFee: "0", transactionData: new SorobanDataBuilder(data) }).build();
@@ -239,7 +240,7 @@ export async function feeBumped(signer: Keypair, raw: Transaction, port: Pick<Tx
   const inner = new Transaction(env, TESTNET.passphrase);
   inner.sign(...signingKeys(signer));
   // The SDK adds the resource fee the inner transaction declares to the fee bump's fee.
-  const bump = TransactionBuilder.buildFeeBumpTransaction(signer, BASE_FEE, inner, TESTNET.passphrase);
+  const bump = TransactionBuilder.buildFeeBumpTransaction(signer, inclusionFee(), inner, TESTNET.passphrase);
   bump.sign(...signingKeys(signer));
   return bump;
 }
@@ -261,7 +262,7 @@ export async function submitOp(signer: Keypair, op: xdr.Operation, method: strin
     let tx: Transaction | FeeBumpTransaction;
     try {
       const account = await port.getAccount(signer.publicKey());
-      const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: TESTNET.passphrase }).addOperation(op).setTimeout(120).build();
+      const raw = new TransactionBuilder(account, { fee: inclusionFee(), networkPassphrase: TESTNET.passphrase }).addOperation(op).setTimeout(120).build();
       try {
         const prepared = (await port.prepareTransaction(raw)) as Transaction;
         prepared.sign(...signingKeys(signer));
@@ -320,7 +321,7 @@ export async function submitClassic(signer: Keypair, ops: xdr.Operation[], label
     let tx: Transaction;
     try {
       const account = await port.getAccount(signer.publicKey());
-      let b = new TransactionBuilder(account, { fee: String(Number(BASE_FEE) * ops.length), networkPassphrase: TESTNET.passphrase });
+      let b = new TransactionBuilder(account, { fee: inclusionFee(), networkPassphrase: TESTNET.passphrase });
       for (const op of ops) b = b.addOperation(op);
       tx = b.setTimeout(120).build();
     } catch (err) {

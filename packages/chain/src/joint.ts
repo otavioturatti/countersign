@@ -23,9 +23,10 @@
  * seat's key share stays whole on the one computer that holds it.
  */
 
-import { Address, BASE_FEE, Keypair, Operation, StrKey, Transaction, TransactionBuilder, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
+import { Address, Keypair, Operation, StrKey, Transaction, TransactionBuilder, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 
 import { asContractError, toError } from "./errors.js";
+import { inclusionFee } from "./fee.js";
 import { TESTNET } from "./network.js";
 import { feeTooLargeForTransaction, rpcServer, submitClassic, waitForTx, type SentTx, type TxPort } from "./tx.js";
 
@@ -98,7 +99,7 @@ export class HandoffSigner extends JointSigner {
     let tx: Transaction;
     try {
       const account = await port.getAccount(this.publicKey());
-      const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: TESTNET.passphrase }).addOperation(op).setTimeout(this.seconds).build();
+      const raw = new TransactionBuilder(account, { fee: inclusionFee(), networkPassphrase: TESTNET.passphrase }).addOperation(op).setTimeout(this.seconds).build();
       tx = (await port.prepareTransaction(raw)) as Transaction;
     } catch (err) {
       if (feeTooLargeForTransaction(err)) throw new Error(`${method}: its resource fee needs a fee bump, which a hand-off cannot carry; sign it with every key on one computer`);

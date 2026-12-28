@@ -33,6 +33,7 @@ import {
 import { loadCircuit, type CircuitName } from "@warrant/confidential-token-sdk/proving/artifacts";
 import { JsonFileStore } from "@warrant/confidential-token-sdk/state/json-store";
 
+import { offering } from "../../../packages/chain/src/fee.js";
 import { saveDeployment, type Deployment } from "./deployment.js";
 import { NET, STATE_DIR, confirm, friendbot, keypair, log, type TxRecord } from "./net.js";
 
@@ -63,7 +64,7 @@ export function participant(label: string, token: string): Participant {
   const b = kp.sign(payload);
   if (!kp.verify(payload, a) || !a.equals(b)) throw new Error(`${label}: key-derivation signature is not deterministic`);
   const d = deriveSk(new Uint8Array(a), token, kp.publicKey());
-  return { label, keypair: kp, address: kp.publicKey(), signer: keypairSigner(kp.secret(), NET.passphrase), keys: deriveKeys(d.sk, d.addrF) };
+  return { label, keypair: kp, address: kp.publicKey(), signer: offering(keypairSigner(kp.secret(), NET.passphrase), NET.passphrase), keys: deriveKeys(d.sk, d.addrF) };
 }
 
 const provers = new Map<CircuitName, CircuitProver>();
