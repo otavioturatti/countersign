@@ -55,5 +55,7 @@ export function mergeRecord(prev: InstanceRecord | undefined, fresh: InstanceRec
       record = { ...record, snapshot: { ...record.snapshot, transfers, gaps } };
     }
   }
+  // A failed transaction does not change: what the archive found stays true when this read did not look, or could not.
+  if (record.snapshot && prev.snapshot?.refused?.read && !record.snapshot.refused?.read) record = { ...record, snapshot: { ...record.snapshot, refused: prev.snapshot.refused } };
   return { record, conflicts };
 }

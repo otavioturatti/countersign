@@ -7,7 +7,7 @@
  * reasons: they are never part of a no.
  */
 
-import { authorityFaultText, deliveredText, guardiansText, holderLookup, lateText, R_E_CAUTION, transferSentence, type HolderGuardian, type HolderSealed, type HolderWarrant } from "../../packages/tools/src/holder.js";
+import { authorityFaultText, deliveredText, guardiansText, holderLookup, lateText, refusedPartText, R_E_CAUTION, transferSentence, type HolderGuardian, type HolderSealed, type HolderWarrant } from "../../packages/tools/src/holder.js";
 import { eventKey } from "../../packages/tools/src/snapshot.js";
 
 import type { Archive, InstanceRecord } from "./archive.js";
@@ -120,6 +120,7 @@ function warrantCard(e: Entry, w: HolderWarrant): HTMLElement {
         ...w.authorityFaults.map((f) => h("span", { class: "o-bad holder-violation" }, authorityFaultText(f).replace(/^b/, "B"))),
         ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc(v.recordedAt)}`)),
       ]),
+      w.refusedParts?.length ? row("Not kept", w.refusedParts.map((r) => h("span", { class: "o-warn holder-violation" }, `${refusedPartText(r).replace(/^[ag]/, (c) => c.toUpperCase())} `, tx(r.tx, undefined, "the failed transaction with the refused part")))) : null,
     ),
   );
 }

@@ -34,6 +34,7 @@ import { StrKey, hash, scValToNative, xdr } from "@stellar/stellar-sdk";
 import { TESTNET, errorMessage } from "@warrant/chain";
 
 import type { ArchiveFile } from "../../guardian/src/archive.js";
+import type { RefusedPartJson } from "./snapshot.js";
 import type { CheckLine } from "./checks.js";
 import type { InstanceInfo } from "./collect.js";
 import type { InstanceLog } from "./instance-log.js";
@@ -356,8 +357,8 @@ export function historyLines(report: HistoryReport): CheckLine[] {
 /** The function of the token behind each event it emits, except transfer: its envelope is in the event archive. */
 const EVENT_FN: Record<string, string> = { register: "register", deposit: "deposit", merge: "merge", withdraw: "withdraw" };
 
-/** Every transaction recorded for an instance: its deploy and its grant (the instance file), those of its token's event archive, and those of the contract itself (instance-log.ts). */
-export function recordedTransactions(info: InstanceInfo, archive: ArchiveFile | null, log: InstanceLog | null = null): RecordedTx[] {
+/** Every transaction recorded for an instance: its deploy and its grant (the instance file), those of its token's event archive, those of the contract itself (instance-log.ts), and the failed ones that carry a refused part (refused.ts). */
+export function recordedTransactions(info: InstanceInfo, archive: ArchiveFile | null, log: InstanceLog | null = null, refused: readonly RefusedPartJson[] = []): RecordedTx[] {
   const out: RecordedTx[] = [];
   if (info.deployedLedger !== undefined) {
     if (info.deployTx) out.push({ hash: info.deployTx, ledger: info.deployedLedger, contract: info.contract, fn: "create contract", label: "deploy" });
@@ -377,6 +378,11 @@ export function recordedTransactions(info: InstanceInfo, archive: ArchiveFile | 
     if (seen.has(t.hash)) continue;
     seen.add(t.hash);
     out.push({ hash: t.hash, ledger: t.ledger, expected: t.outcome, ...(t.contract ? { contract: t.contract } : {}), ...(t.fn ? { fn: t.fn } : {}), label: t.outcome === "failed" ? "recorded as failed" : t.events.join(" and ") });
+  }
+  for (const p of refused) {
+    if (seen.has(p.tx)) continue;
+    seen.add(p.tx);
+    out.push({ hash: p.tx, ledger: p.ledger, expected: "failed", contract: info.contract, fn: "deliver_item", source: p.account, label: "a refused part" });
   }
   return out;
 }

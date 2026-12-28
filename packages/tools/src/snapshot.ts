@@ -215,6 +215,32 @@ export interface TxJson {
   label?: string;
 }
 
+/** A call to deliver_item the contract refused, as the failed transaction of a guardian's account carries it (refused.ts). */
+export interface RefusedPartJson {
+  tx: string;
+  ledger: number;
+  closedAt: string;
+  /** The guardian's account that sent it. */
+  account: string;
+  /** The guardian it names as its author; null when the call is not of deliver_item's six arguments. */
+  caller: string | null;
+  warrant: number | null;
+  slot: number | null;
+  u: string;
+  v: string;
+  proof: string;
+  /** The transaction carries a signature of the account's own key. */
+  signed: boolean;
+}
+
+/** The refused parts found, and the ledgers looked at: from the deployment, or from Horizon's oldest one when that is later. */
+export interface RefusedReadJson {
+  fromLedger: number;
+  toLedger: number;
+  oldestLedger: number;
+  parts: RefusedPartJson[];
+}
+
 export interface Snapshot {
   /** The instance file seals its order texts (it has the sealedDocuments map): an authorized order with no sealed copy and no published text is then a warning. */
   sealedOrders?: boolean;
@@ -280,6 +306,8 @@ export interface Snapshot {
   txs: TxJson[];
   /** For each published request by account and period: what the network showed for its account and period (read), or why it was not read. */
   requests?: { statement: string; read: RequestRead | null; why?: string }[];
+  /** The parts of checked warrants the contract refused, or why they were not read. Absent: nobody looked (older snapshots, builds without checked warrants). */
+  refused?: { read: RefusedReadJson | null; why?: string };
   /** Names of known accounts (address to name: the issuer, the authority's label), for the report. */
   labels?: Record<string, string>;
   /** What could not be read (for example events older than the RPC window). */

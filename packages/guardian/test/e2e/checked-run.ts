@@ -289,7 +289,7 @@ await refuse("part-of-another-share", args(2, slot, part(2, slot, secureScalar()
 await refuse("part-repeated", args(2, last, part(2, last)));
 await refuse("part-without-vote", args(3, slot, part(3, slot)));
 await refuse("bundle-instead-of-parts", [u32Val(1), addrVal(identity(2).address), bytesVal(new Uint8Array(randomBytes(32))), bytesVal(new Uint8Array(64))], [dataKey("Delivery", u32Val(1), u32Val(2))]);
-assert.equal((await chain.checkedDelivery(1, 2))!.parts.length, before.parts.length, "no refused part was kept");
+assert.equal((await chain.checkedDelivery(1, 2))!.parts.length, before.parts.length, "the contract kept no refused part");
 
 // 7. Guardian 2's command goes on where it was stopped; the authority opens the two amounts.
 const resumed = await guardian(2, ["next"]);
@@ -322,6 +322,7 @@ assert.deepEqual((await chain.pointFaults(2)).map((f) => [f.slot, f.guardians]),
 await sleep(10_000);
 const live = await run.run("verify", "anyone", ["--instance", run.instance], env);
 assert.match(live, /the 8 blinded points, recomputed here from the revealed salt and scope, are the published ones: 2 for the transfers named, 6 that stand for none/);
+assert.equal((live.match(/WARN REFUSED PART: guardian [23], warrant 1/g) ?? []).length, 5, "the refused parts, from the failed transactions");
 assert.match(live, /VIOLATION of the authority: blinded point 0 .*recorded by the contract; no guardian gave a part for it/);
 const accepted = await run.run("verify", "anyone", ["--instance", run.instance, "--evidence", evidenceFile], env);
 assert.match(accepted, /ACCEPTED/);
