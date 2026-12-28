@@ -1,10 +1,10 @@
 # Countersign
 
-A confidential token on Stellar hides every amount, but one auditor key reads them all. **Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.** On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens.
+A confidential token on Stellar hides every amount, but one auditor key reads them all. **Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.** One order can name up to eight transfers; on a checked warrant, even their number stays sealed until a notice date.
 
 **Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) is held by three people, each on their own computer. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), and the same key kept opening: the new guardian [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined. The other two are friends of the author ([who they are, and what is unproven](#guardians)). This instance runs the earlier build, which checks parts only after publication.
 
-**Who it is for, and why they would pay.** Issuers of tokenized funds and bonds, held through banks and brokers, that do not want, or may not have, sight of balances. Whoever steals the auditor key reads every holder. With Countersign no single key does, and holders see on chain how many warrants were filed and how guardians voted. No issuer has adopted it yet, and two guardians who collude could still open everything ([limits](#limits-stated-plainly)).
+**Who it is for, and why they would pay.** Issuers of tokenized funds and bonds, held through banks and brokers, that do not want, or may not have, sight of balances. Today one stolen key exposes every holder's transfers. For a proposed US$18,000 to 72,000 a year for three guardian seats, no single key does. That price is a hypothesis: no issuer has validated it or adopted Countersign yet, and two guardians who collude could still open everything ([limits](#limits-stated-plainly)).
 
 ## Check it in a minute
 
@@ -22,7 +22,7 @@ npm run verify -- --reference   # rechecks the instance held by three people
 
 `npm test` runs 1045 tests (1083 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
 
-Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warrant until Dec 27, 2026; commands and folders keep that name.
+Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warrant until Dec 27, 2026; commands and folders keep that name. [Another entry has that name and goal](docs/PRIOR_ART.md#the-other-warrant): dates and differences.
 
 ## Who it is for
 
@@ -30,7 +30,7 @@ Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warra
 
 - **What it gives up.** Reading those accounts at will, and seizing their funds (freezing still works). An issuer that must see every balance should use [OpenZeppelin's permissioned profile](docs/MARKET.md#where-openzeppelin-points-the-other-way).
 - **To adopt it:** one role grant on the auditor registry, no change to the token's contracts, and three guardians outside the issuer's team ([docs/ADOPTION.md](docs/ADOPTION.md), [proposed terms](docs/GUARDIAN-TERMS.md), signed by nobody yet). With auditor ids, an account cannot change id later, and a rule on who may pick which id needs a hook that Countersign does not ship.
-- **What it costs:** we propose US$18,000 to 72,000 a year for three seats, plus US$600 to 3,000 per court order ([itemized](docs/MARKET.md#what-a-year-costs)). Network fees: a one-transfer warrant paid 1.02 to 1.11 XLM on testnet, an estimated 1.85 to 1.98 XLM on mainnet; a checked one of two transfers, 2.05 XLM and 2.15 to 2.16 XLM ([docs/COSTS.md](docs/COSTS.md)).
+- **What it costs:** the seats, plus a proposed US$600 to 3,000 per court order ([itemized](docs/MARKET.md#what-a-year-costs)). Network fees: an estimated 1.85 to 1.98 XLM on mainnet for a one-transfer warrant, 2.15 to 2.16 XLM for a checked one of two ([docs/COSTS.md](docs/COSTS.md)).
 
 **Why now.** SDF's meeting notes summarize Alex Voto's view, SDF's senior product manager of privacy ([Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the auditor key should "only answer scoped requests when a regulator compels one". Today's market is small: Remura's pilot, the only public mainnet deployment we found, had two confidential transfers on Dec 11, 2026.
 
@@ -38,10 +38,10 @@ Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warra
 
 ## What is new
 
-The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for the auditor key of OpenZeppelin's Confidential Tokens, with no change to the token:
+The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for OpenZeppelin's Confidential Tokens, unchanged:
 
-- **Delivery the contract checks.** On a checked warrant, the default for new instances, the contract verifies each part as posted; blinded points hide the transfers and their number ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal (`challenge_point`).
 - **A sealed, scoped request.** A warrant names up to 8 transfers. List and order stay sealed until a notice date.
+- **Delivery the contract checks.** On a checked warrant, the default on the new build, the contract refuses a wrong part as posted; blinded points hide the transfers and their number ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal. A refused part is not recorded and suspends nobody, but the authority can read it in the guardian's failed transaction, which `npm run verify` lists [CONFIRMAR verify]; alone it opens nothing: that takes two guardians' parts.
 - **Violations on chain.** On an ordinary warrant, a guardian that slips another transfer into its delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
 - **Requests as courts make them,** by account and period. Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
 - **A seat that changes hands, same key.** The contract checks each new guardian's proof; [it happened](#guardians) on the reference instance.
@@ -56,23 +56,23 @@ Others, in this event too, combine these techniques: [docs/PRIOR_ART.md](docs/PR
 sequenceDiagram
     participant G as Guardians 1, 2, 3
     participant W as Countersign contract
-    participant R as OpenZeppelin registry and token
+    participant R as OpenZeppelin registry
     participant A as Authority
     participant X as Anyone
-    Note over G,W: Key ceremony (DKG), once
-    G->>W: post_dkg: commitments, proof of knowledge
-    G->>W: post_dkg_shares: each share sealed to its guardian
-    G->>W: confirm_dkg: shares checked
-    W->>R: rotate_key writes the group key K
+    Note over G,W: Key ceremony, once
+    G->>W: post_dkg: commitments
+    G->>W: post_dkg_shares: sealed shares
+    G->>W: confirm_dkg
+    W->>R: rotate_key: group key
     Note over A,W: One warrant
-    A->>W: propose_authority, endorsed by two guardians
-    A->>W: open_checked_warrant or open_warrant: scope_hash, notice date
+    A->>W: propose_authority
+    A->>W: open_checked_warrant or open_warrant
     G->>W: approve (two of three)
-    G->>W: deliver_item: each part verified, or deliver: a sealed bundle
-    A->>A: two partials k_i·R_e open the named transfer
+    G->>W: deliver_item (checked) or deliver (sealed)
+    A->>A: two parts open the transfer
     Note over W,X: At the notice date
-    A->>W: reveal_scope: checked against scope_hash
-    G->>W: publish_delivery: sealed bundles checked, violations recorded
+    A->>W: reveal_scope
+    G->>W: publish_delivery: sealed ones checked
     X->>W: challenge_item, flag_late
 ```
 
@@ -84,7 +84,7 @@ sequenceDiagram
 
 ## What runs on testnet today
 
-New instances get the build `warrant-dec27`, with checked delivery. The reference instance runs `warrant-dec20`, as did the demo recorded on Dec 20, 2026, with contracts byte-identical to Remura's on mainnet, which Remura identifies as OpenZeppelin v0.8.0:
+New instances get the build `warrant-dec27`, where checked warrants are the default. The reference instance runs `warrant-dec20`, as did the demo recorded on Dec 20, 2026, with contracts byte-identical to Remura's on mainnet, which Remura identifies as OpenZeppelin v0.8.0:
 
 | What | Transaction |
 |---|---|
@@ -92,7 +92,7 @@ New instances get the build `warrant-dec27`, with checked delivery. The referenc
 | A warrant for 25 XLM; two guardians deliver, and the amount matches the sender's wallet | [6a41a474...](https://stellar.expert/explorer/testnet/tx/6a41a474aebfb068e75665aee1c073489cbf7e21ba6f1c72bedfa9586236bde7) |
 | A cheating guardian's extra item: recorded, suspended | [c1c6a893...](https://stellar.expert/explorer/testnet/tx/c1c6a8935654c87292359763955d74b734d0758b298168cfe97a9b638d41c911) |
 
-The contract refused all [18 attacks](docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet) we sent. [Every step](docs/REFERENCE.md#the-recorded-run-of-dec-20), [every run](docs/EVIDENCE.md).
+We sent [18 attacks](docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet) to the earlier build and [8 wrong calls](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted) to the new one: all refused. [Every step](docs/REFERENCE.md#the-recorded-run-of-dec-20), [every run](docs/EVIDENCE.md).
 
 ## Guardians
 
@@ -122,8 +122,8 @@ GitHub's Linux, macOS and Windows runners held other instances' shares in public
 ## Limits, stated plainly
 
 1. **Testnet only**, with a fictional authority, **no external audit** ([internal reviews](docs/INTERNAL_REVIEW.md)).
-2. **Two colluding guardians open anything**, and a leak outside the contract leaves no trace. The key is designed never to be assembled; that cannot be proven from outside.
-3. **A guardian that left keeps an old share**, which works with another old one, for good ([docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md)).
+2. **Two colluding guardians open anything**, without a trace. The key is designed never to be assembled; that cannot be proven from outside.
+3. **A guardian that left keeps an old share**, which still works with another old one ([docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md)).
 4. **No clawback or continuous monitoring** under a Countersign key.
 5. **With the v0.8.0 registry, its admin can take the key back** unless it renounces. Our [fix](upstream/openzeppelin-983/README.md) is an unreviewed [draft pull request](https://github.com/OpenZeppelin/stellar-contracts/pull/1066).
 

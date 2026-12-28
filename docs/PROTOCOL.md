@@ -1421,7 +1421,10 @@ it owes:
   stays valid. The authority's command refuses to open a checked warrant with
   so short a life;
 - the contract lists such a guardian as `partial`, in `status` and in the
-  `LATE` record, and not among those that gave nothing;
+  `LATE` record, and not among those that gave nothing. After the reveal
+  `status` says `Published` even when no guardian finished and only loose parts
+  are in, since those parts are already public: read `partial` and `delivered`
+  with it, as `Published` alone does not mean that two guardians delivered;
 - while the scope is sealed, `npm run verify` warns when two guardians' parts
   meet on a slot and fewer than two of them are listed as delivered; once it
   is revealed, it says whether the scope names a transfer there.
