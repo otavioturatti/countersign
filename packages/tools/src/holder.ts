@@ -16,7 +16,7 @@
  * Node API.
  */
 
-import { authorityFaults, partialOf, refusedGaps, type AuthorityFault } from "./checked-checks.js";
+import { NONE_LISTED, authorityFaults, partialOf, refusedGaps, type AuthorityFault } from "./checked-checks.js";
 import { refusedPartsOf } from "./checks.js";
 import { eventKey, type Snapshot, type WarrantJson } from "./snapshot.js";
 
@@ -89,6 +89,8 @@ export interface HolderWarrant {
   violations: HolderViolation[];
   /** Checked warrant: the parts the contract refused, which no violation records. Left out: a right part the contract had by then. Null: not looked for. */
   refusedParts: HolderRefusedPart[] | null;
+  /** Checked warrant: what is said when there is no refused part to list; null when there is one, or when refusedGaps says why not. */
+  refusedNone: string | null;
   /** Checked warrant: why the search for refused parts was not a whole one (Horizon away, a transaction that cannot be laid to the guardian). */
   refusedGaps: { text: string; tx?: string }[];
   /** Checked warrant: blinded points the authority published that its revealed scope does not give. */
@@ -202,6 +204,7 @@ export function holderLookup(s: Snapshot, account: string): HolderAnswer {
       late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
       violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
       refusedParts: s.refused?.read ? refusedPartsOf(s, w).filter((r) => !(r.right && r.again)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right, takenLater: r.right && r.taken !== null })) : null,
+      refusedNone: w.checked ? noneText(s, w) : null,
       refusedGaps: w.checked ? refusedGaps(s, w.id) : [],
       authorityFaults: authorityFaults(w),
     });
@@ -286,6 +289,17 @@ export function refusedPartText(r: HolderRefusedPart): string {
   return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.takenLater ? " before it took one for that slot, or at a time not known here; no" : `${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no`} violation was recorded, and the authority can read it in the failed transaction`;
 }
 
+/** Said instead of a list of refused parts by a reading that never looked for them: it is no sign that there were none. */
+const NOT_RECORDED = "not recorded: this reading did not look for parts the contract refused, so it does not say whether there were any";
+
+function noneText(s: Snapshot, w: WarrantJson): string | null {
+  if (!s.refused) return NOT_RECORDED;
+  if (refusedGaps(s, w.id).length > 0) return null;
+  const found = refusedPartsOf(s, w);
+  if (found.length === 0) return NONE_LISTED;
+  return found.every((r) => r.right && r.again) ? "Horizon lists refused parts for this warrant, each a repetition of one the contract had already" : null;
+}
+
 /** The answer as plain lines, for the terminal. */
 export function holderLines(a: HolderAnswer): string[] {
   const out: string[] = [`${namedSentence(a)}.`];
@@ -308,6 +322,7 @@ export function holderLines(a: HolderAnswer): string[] {
     const violations = [...w.authorityFaults.map(authorityFaultText), ...w.violations.map((v) => `${v.kind} by guardian ${v.guardian} (item ${v.slot}), recorded on ${utc(v.recordedAt)}`)];
     out.push(row("violations", violations.join("; ") || "none recorded"));
     for (const r of w.refusedParts ?? []) out.push(row("not kept", `${refusedPartText(r)} ${r.tx}`));
+    if (w.refusedNone !== null) out.push(row("not kept", w.refusedNone));
     for (const g of w.refusedGaps) out.push(row("SKIP", `${g.text}${g.tx ? ` ${g.tx}` : ""}`));
   }
   const sealed = sealedSentences(a.sealed);

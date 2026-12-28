@@ -70,7 +70,8 @@ test("the checks and their count are those of npm run verify -- --reference, all
 
 test("each part of a checked warrant is verified once for a report, however many lines name a text of the repository", () => {
   const r = structuredClone(loadArchive()!.records["CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z"]!);
-  // Every verification reads the part's proof; no other line does.
+  // Every verification reads the part's proof. The refused parts are left out: they are compared with these byte by byte, which reads it too.
+  delete r.snapshot!.refused;
   let read = 0;
   let parts = 0;
   for (const w of r.snapshot!.warrants)

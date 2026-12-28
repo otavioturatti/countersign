@@ -25,7 +25,8 @@
  * bad usage or an unreadable instance file, 3 when a revealed scope names a
  * transfer that could not be read, or the parts the contract refused on a
  * warrant that names the account could not all be looked for (a SKIP line says
- * why): the answer is incomplete.
+ * why): the answer is incomplete. A snapshot from before refused parts were
+ * read says "not recorded" and exits 0: nothing was tried and failed.
  */
 
 import { existsSync, readFileSync } from "node:fs";
