@@ -498,7 +498,7 @@ const ERRORS_PT: Array<[RegExp, (m: RegExpMatchArray) => string]> = [
     (m) => `--confirm precisa do código de 8 caracteres mostrado com a decisão (por review <número> para approve e extend, por status para reshare); ou rode ${m[1]} <número> sem --confirm`,
   ],
   [/^unknown command "(.*)" \(see npm run guardian -- --help\)$/, (m) => `comando desconhecido "${m[1]}" (veja npm run guardian -- --help)`],
-  [/^unknown option --(\S+) \(see npm run guardian -- --help\)$/, (m) => `opção desconhecida --${m[1]} (veja npm run guardian -- --help)`],
+  [/^unknown option --([^\s:]+)(?:: did you mean (--\S+)\?)? \(see npm run guardian -- --help\)$/, (m) => `opção desconhecida --${m[1]}${m[2] ? `: você quis dizer ${m[2]}?` : ""} (veja npm run guardian -- --help)`],
   [/^--(\S+) needs a value$/, (m) => `--${m[1]} precisa de um valor`],
   [/^--(\S+) takes no value: write it to allow, leave it out not to$/, (m) => `--${m[1]} não leva valor: escreva-a para permitir, deixe-a de fora para não permitir`],
   [/^unexpected argument "(.*)" \(see npm run guardian -- --help\)$/, (m) => `argumento inesperado "${m[1]}" (veja npm run guardian -- --help)`],

@@ -110,7 +110,7 @@ hashes are in the section of [EVIDENCE.md](EVIDENCE.md) given in the table.
 | Reference instance, warrant 2, Dec 23 (section 22) | 1 | 1.0202 | 1.88 to 1.98 |
 | Two-key authority and an organisation's seat, Dec 27 (section 23) | 1 | 1.0202 | 1.88 to 1.98 |
 | Request by account and period, part 2, Dec 27 (section 25) | 1 | 1.0797 | 1.88 to 1.98 |
-| Three machines, Dec 27 (section 26) | 1 | 1.0813 | 1.88 to 1.98 |
+| Three machines, the run with sealed deliveries, Dec 27 (section 26) | 1 | 1.0813 | 1.88 to 1.98 |
 | Request by account and period, part 1, Dec 27 (section 25) | 8 | 3.2496 | 3.93 to 4.02 |
 
 The last column uses the method of `npm run costs` with the mainnet settings of Dec 27 (rent rate 1,000, the floor),

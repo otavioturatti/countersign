@@ -46,6 +46,7 @@ import { MAX_ITEMS, fromHex, publishedOrderMatches, scopeHash, statementIn, toHe
 
 import { terminalText } from "../../guardian/src/ui.js";
 import { one, parseCommandLine } from "./args.js";
+import { COSIGN } from "./commands.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 
 export const HANDOFF_LIMITS = `Limits of a hand-off:
@@ -197,12 +198,11 @@ export interface CosignDeps {
 }
 
 export async function runCosign(argv: string[], d: CosignDeps): Promise<number> {
-  const p = parseCommandLine(argv, ["show", "yes"]);
+  const p = parseCommandLine(argv, [], COSIGN);
   if (p.command === "help") {
     d.say(HELP);
     return 0;
   }
-  for (const k of Object.keys(p.opts)) if (!["show", "yes", "identity"].includes(k)) throw new Error(`unknown option --${k} (npm run cosign -- --help)`);
   const identity = resolve(one(p, "identity") ?? d.home);
   if (p.command === "init") {
     d.say(`co-signing key (public): ${createCosigner(identity).publicKey()}`);

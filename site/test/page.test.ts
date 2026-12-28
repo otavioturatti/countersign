@@ -126,10 +126,9 @@ test("opened from disk with no network, the archive alone fills the page and the
   const sealedCase = doc.getElementById("w-CBTVBT2POW5IV336XCRMRYRUPDJI5MJKUZ6FO45AKUJ4YEJCOI65GOC2-3")!;
   assert.doesNotMatch(sealedCase.textContent, /tipoff-3/);
   assert.match(text, /Rechecked here/);
-  // The record of the three machines keeps the address GitHub gave the run before the repository was renamed; it redirects.
   for (const a of doc.body.all().filter((e) => e.tagName === "a")) {
     const href = a.getAttribute("href")!;
-    assert.match(href, /^(#|https:\/\/stellar\.expert\/explorer\/testnet\/|https:\/\/github\.com\/otavioturatti\/(countersign\/|warrant\/actions\/runs\/52151938910))/, href);
+    assert.match(href, /^(#|https:\/\/stellar\.expert\/explorer\/testnet\/|https:\/\/github\.com\/otavioturatti\/countersign\/)/, href);
   }
 });
 
