@@ -95,20 +95,44 @@ export interface RefusedPart {
   taken: { ledger: number | null } | null;
 }
 
-/** The transactions Horizon gave for this warrant without a signature of the account's own key: nobody's act is shown by them. */
-const unsignedOf = (s: Snapshot, id: number): RefusedPartJson[] => (s.refused?.read?.parts ?? []).filter((p) => p.warrant === id && !p.signed);
+/**
+ * Why a transaction Horizon lists as a failed deliver_item is not taken for a refusal of the guardian's, or null when it is.
+ * The signature shows who sent it; that it failed is Horizon's word, and what the contract holds may say otherwise.
+ */
+export function doubtOf(s: Snapshot, p: RefusedPartJson): string | null {
+  if (!p.signed)
+    return `Horizon lists a failed deliver_item under the guardian's account ${p.account} with no signature of that account's own key, so it is NOT laid to the guardian: the account may sign with other keys (a joint account) or only have paid the fee, or the transaction is not of that account at all`;
+  const settle = "npm run verify -- --history asks the network's archives";
+  // A failed transaction emits no contract event.
+  const event = s.events.find((e) => e.txHash === p.tx);
+  if (event) return `Horizon lists a deliver_item of the guardian's account ${p.account} as failed, and the contract emitted ${event.name} in that very transaction (ledger ${event.ledger}): Horizon contradicts the contract, so it is NOT taken for a refusal; ${settle}`;
+  // With no event to name the transaction the contract took the part in, the part itself does: a new one has new bytes.
+  const wj = s.warrants.find((w) => w.id === p.warrant);
+  const held = wj?.checked?.parts.find((d) => d.parts.some((x) => x.slot === p.slot && x.u === p.u && x.v === p.v && x.proof === p.proof));
+  const after = held?.completedAt != null && held.completedAt * 1000 < Date.parse(p.closedAt);
+  if (held && !after && !acceptedEvent(s, p.warrant, held.guardian, p.slot))
+    return `Horizon lists a deliver_item of the guardian's account ${p.account} as failed, with the very bytes the contract holds as guardian ${held.guardian}'s part for slot ${p.slot}: it may be the delivery the contract accepted, whose event is not in this reading, so it is NOT taken for a refusal; ${settle}`;
+  return null;
+}
 
-/** What is said of a transaction the account's own key did not sign, listed as the account's. */
-export const unsignedText = (p: RefusedPartJson): string =>
-  `Horizon lists a failed deliver_item under the guardian's account ${p.account} with no signature of that account's own key, so it is NOT laid to the guardian: the account may sign with other keys (a joint account) or only have paid the fee, or the transaction is not of that account at all`;
+/** The event of the contract taking guardian `g`'s part for `slot`; the RPC keeps events for about 7 days. */
+const acceptedEvent = (s: Snapshot, id: number | null, g: number | null, slot: number | null) =>
+  s.events.find((e) => e.name === "part_accepted" && e.topics[0] === id && Number((e.data as { guardian?: unknown } | null)?.guardian) === g && Number((e.data as { slot?: unknown } | null)?.slot) === slot);
 
-/** The refused parts of a warrant that the guardians' own keys signed, each verified here as the contract does. */
+/** The transactions Horizon gave for this warrant that are not taken for refusals, each a fact not checked. */
+const doubts = (s: Snapshot, id: number): { text: string; tx: string }[] =>
+  (s.refused?.read?.parts ?? []).filter((p) => p.warrant === id).flatMap((p) => {
+    const why = doubtOf(s, p);
+    return why === null ? [] : [{ text: `refused parts, one NOT checked: ${why}`, tx: p.tx }];
+  });
+
+/** The refused parts of a warrant that the guardians' own keys signed and nothing here contradicts, each verified here as the contract does. */
 export function refusedOf(s: Snapshot, o: CheckedInput): RefusedPart[] {
   const { id, checked, warrant: w } = o.wj;
   const guardians = s.generations?.find((g) => g.generation === (w.generation ?? 1))?.guardians ?? s.guardians;
   const seatOf = (address: string | null) => guardians.find((g) => g.address === address)?.index ?? null;
   return (s.refused?.read?.parts ?? [])
-    .filter((p) => p.warrant === id && p.signed)
+    .filter((p) => p.warrant === id && doubtOf(s, p) === null)
     .map((part) => {
       const [seat, author] = [seatOf(part.account), seatOf(part.caller)];
       const b = part.slot === null ? undefined : checked?.points[part.slot];
@@ -116,7 +140,7 @@ export function refusedOf(s: Snapshot, o: CheckedInput): RefusedPart[] {
       const right = b !== undefined && Ki !== null && author !== null && o.authorityKey !== null && verifyPart({ u: unhex(part.u), v: unhex(part.v), proof: unhex(part.proof) }, author, Ki, unhex(b), o.authorityKey, o.instance, id, part.slot!);
       const delivery = checked?.parts.find((d) => d.guardian === author && d.parts.some((x) => x.slot === part.slot));
       // When the contract took it: the part's own event; past the RPC's window, no later than the delivery's completion.
-      const event = s.events.find((e) => e.name === "part_accepted" && e.topics[0] === id && Number((e.data as { guardian?: unknown } | null)?.guardian) === author && Number((e.data as { slot?: unknown } | null)?.slot) === part.slot);
+      const event = acceptedEvent(s, id, author, part.slot);
       const before = event ? event.ledger < part.ledger : delivery !== undefined && delivery.completedAt !== null && delivery.completedAt * 1000 < Date.parse(part.closedAt);
       const again = delivery !== undefined && before;
       const taken = delivery !== undefined && !before ? { ledger: event?.ledger ?? null } : null;
@@ -130,7 +154,7 @@ export function refusedGaps(s: Snapshot, id: number): { text: string; tx?: strin
   if (!refused) return [];
   if (!refused.read) return [{ text: `refused parts were NOT looked for: the failed transactions of the guardians' accounts could not be read (${refused.why ?? "no reason recorded"})` }];
   const r = refused.read;
-  const out: { text: string; tx?: string }[] = unsignedOf(s, id).map((p) => ({ text: `refused parts, one NOT checked: ${unsignedText(p)}`, tx: p.tx }));
+  const out: { text: string; tx?: string }[] = doubts(s, id);
   if (r.oldestLedger > (s.deployedLedger ?? 0) && s.deployedLedger !== undefined) out.push({ text: `refused parts before ledger ${r.oldestLedger} were NOT looked for: Horizon no longer has them, and the instance is of ledger ${s.deployedLedger}` });
   if (s.ledger - r.toLedger > HORIZON_LAG) out.push({ text: `refused parts after ledger ${r.toLedger} were NOT looked for: the list read of the guardians' failed transactions ends there, ${s.ledger - r.toLedger} ledgers before this reading; npm run verify reads it from Horizon again` });
   return out;
@@ -152,15 +176,17 @@ export function refusedLines(s: Snapshot, o: CheckedInput): CheckLine[] {
     if (r.right) {
       const why = !r.taken
         ? "it is the right one, sent when the contract would not take it (no vote, or too late); the contract kept nothing, but the part is"
-        : r.taken.ledger !== null
-          ? `it is the right one, sent before the contract would take it: refused in ledger ${p.ledger}, accepted in ledger ${r.taken.ledger}. From the refusal on the part was`
-          : "it is the right one, and the contract holds one for that slot, but nothing read here shows that it had it before this refusal. From the refusal on the part was";
+        : r.taken.ledger === p.ledger
+          ? `it is the right one, refused and accepted in the same ledger, ${p.ledger}, and the order of the two within it is not known here. If the refusal came before, from then on the part was`
+          : r.taken.ledger !== null
+            ? `it is the right one, sent before the contract would take it: refused in ledger ${p.ledger}, accepted in ledger ${r.taken.ledger}. From the refusal on the part was`
+            : "it is the right one, and the contract holds one for that slot, but nothing read here shows that it had it before this refusal. From the refusal on the part was";
       return line("warn", `REFUSED PART: ${where}: ${why} public in ${left}, and the authority can decrypt it: with another guardian's part for slot ${p.slot}, refused or accepted, it opens the transfer there if the scope names one`, p.tx);
     }
     return line("warn", `REFUSED PART: ${where}: it does not verify against the warrant's blinded point there, so the contract kept nothing and suspended nobody; its bytes stay public in ${left}, and the authority can decrypt them. What it is a part of cannot be told from here; one guardian's part opens nothing by itself, the parts of two guardians for the same transfer open it`, p.tx);
   });
   // An ordinary warrant asks for no parts: only what was sent for it all the same is said.
-  if (!o.wj.checked) return [...lines, ...unsignedOf(s, id).map((p) => line("unchecked", `refused parts, one NOT checked: ${unsignedText(p)}`, p.tx))];
+  if (!o.wj.checked) return [...lines, ...doubts(s, id).map((g) => line("unchecked", g.text, g.tx))];
   const { refused } = s;
   if (!refused) return [line("info", "this reading did not look for refused parts (the failed transactions of the guardians' accounts)")];
   const r = refused.read;

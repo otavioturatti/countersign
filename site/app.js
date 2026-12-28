@@ -3411,19 +3411,35 @@
     return out;
   }
   var HORIZON_LAG = 120;
-  var unsignedOf = (s2, id) => (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id && !p.signed);
-  var unsignedText = (p) => `Horizon lists a failed deliver_item under the guardian's account ${p.account} with no signature of that account's own key, so it is NOT laid to the guardian: the account may sign with other keys (a joint account) or only have paid the fee, or the transaction is not of that account at all`;
+  function doubtOf(s2, p) {
+    if (!p.signed)
+      return `Horizon lists a failed deliver_item under the guardian's account ${p.account} with no signature of that account's own key, so it is NOT laid to the guardian: the account may sign with other keys (a joint account) or only have paid the fee, or the transaction is not of that account at all`;
+    const settle = "npm run verify -- --history asks the network's archives";
+    const event = s2.events.find((e) => e.txHash === p.tx);
+    if (event) return `Horizon lists a deliver_item of the guardian's account ${p.account} as failed, and the contract emitted ${event.name} in that very transaction (ledger ${event.ledger}): Horizon contradicts the contract, so it is NOT taken for a refusal; ${settle}`;
+    const wj = s2.warrants.find((w) => w.id === p.warrant);
+    const held = wj?.checked?.parts.find((d2) => d2.parts.some((x) => x.slot === p.slot && x.u === p.u && x.v === p.v && x.proof === p.proof));
+    const after = held?.completedAt != null && held.completedAt * 1e3 < Date.parse(p.closedAt);
+    if (held && !after && !acceptedEvent(s2, p.warrant, held.guardian, p.slot))
+      return `Horizon lists a deliver_item of the guardian's account ${p.account} as failed, with the very bytes the contract holds as guardian ${held.guardian}'s part for slot ${p.slot}: it may be the delivery the contract accepted, whose event is not in this reading, so it is NOT taken for a refusal; ${settle}`;
+    return null;
+  }
+  var acceptedEvent = (s2, id, g, slot) => s2.events.find((e) => e.name === "part_accepted" && e.topics[0] === id && Number(e.data?.guardian) === g && Number(e.data?.slot) === slot);
+  var doubts = (s2, id) => (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id).flatMap((p) => {
+    const why = doubtOf(s2, p);
+    return why === null ? [] : [{ text: `refused parts, one NOT checked: ${why}`, tx: p.tx }];
+  });
   function refusedOf(s2, o) {
     const { id, checked, warrant: w } = o.wj;
     const guardians2 = s2.generations?.find((g) => g.generation === (w.generation ?? 1))?.guardians ?? s2.guardians;
     const seatOf = (address) => guardians2.find((g) => g.address === address)?.index ?? null;
-    return (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id && p.signed).map((part) => {
+    return (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id && doubtOf(s2, p) === null).map((part) => {
       const [seat, author] = [seatOf(part.account), seatOf(part.caller)];
       const b = part.slot === null ? void 0 : checked?.points[part.slot];
       const Ki = author === null ? null : o.keyOf(author);
       const right = b !== void 0 && Ki !== null && author !== null && o.authorityKey !== null && verifyPart({ u: unhex(part.u), v: unhex(part.v), proof: unhex(part.proof) }, author, Ki, unhex(b), o.authorityKey, o.instance, id, part.slot);
       const delivery = checked?.parts.find((d2) => d2.guardian === author && d2.parts.some((x) => x.slot === part.slot));
-      const event = s2.events.find((e) => e.name === "part_accepted" && e.topics[0] === id && Number(e.data?.guardian) === author && Number(e.data?.slot) === part.slot);
+      const event = acceptedEvent(s2, id, author, part.slot);
       const before = event ? event.ledger < part.ledger : delivery !== void 0 && delivery.completedAt !== null && delivery.completedAt * 1e3 < Date.parse(part.closedAt);
       const again = delivery !== void 0 && before;
       const taken = delivery !== void 0 && !before ? { ledger: event?.ledger ?? null } : null;
@@ -3435,7 +3451,7 @@
     if (!refused) return [];
     if (!refused.read) return [{ text: `refused parts were NOT looked for: the failed transactions of the guardians' accounts could not be read (${refused.why ?? "no reason recorded"})` }];
     const r = refused.read;
-    const out = unsignedOf(s2, id).map((p) => ({ text: `refused parts, one NOT checked: ${unsignedText(p)}`, tx: p.tx }));
+    const out = doubts(s2, id);
     if (r.oldestLedger > (s2.deployedLedger ?? 0) && s2.deployedLedger !== void 0) out.push({ text: `refused parts before ledger ${r.oldestLedger} were NOT looked for: Horizon no longer has them, and the instance is of ledger ${s2.deployedLedger}` });
     if (s2.ledger - r.toLedger > HORIZON_LAG) out.push({ text: `refused parts after ledger ${r.toLedger} were NOT looked for: the list read of the guardians' failed transactions ends there, ${s2.ledger - r.toLedger} ledgers before this reading; npm run verify reads it from Horizon again` });
     return out;
@@ -3450,12 +3466,12 @@
       if (r2.right && r2.again) return line("info", `refused again: ${where}: a right part for a slot the contract had one for already; it leaves nothing new`, p.tx);
       const left = "the failed transaction signed by the guardian's account";
       if (r2.right) {
-        const why = !r2.taken ? "it is the right one, sent when the contract would not take it (no vote, or too late); the contract kept nothing, but the part is" : r2.taken.ledger !== null ? `it is the right one, sent before the contract would take it: refused in ledger ${p.ledger}, accepted in ledger ${r2.taken.ledger}. From the refusal on the part was` : "it is the right one, and the contract holds one for that slot, but nothing read here shows that it had it before this refusal. From the refusal on the part was";
+        const why = !r2.taken ? "it is the right one, sent when the contract would not take it (no vote, or too late); the contract kept nothing, but the part is" : r2.taken.ledger === p.ledger ? `it is the right one, refused and accepted in the same ledger, ${p.ledger}, and the order of the two within it is not known here. If the refusal came before, from then on the part was` : r2.taken.ledger !== null ? `it is the right one, sent before the contract would take it: refused in ledger ${p.ledger}, accepted in ledger ${r2.taken.ledger}. From the refusal on the part was` : "it is the right one, and the contract holds one for that slot, but nothing read here shows that it had it before this refusal. From the refusal on the part was";
         return line("warn", `REFUSED PART: ${where}: ${why} public in ${left}, and the authority can decrypt it: with another guardian's part for slot ${p.slot}, refused or accepted, it opens the transfer there if the scope names one`, p.tx);
       }
       return line("warn", `REFUSED PART: ${where}: it does not verify against the warrant's blinded point there, so the contract kept nothing and suspended nobody; its bytes stay public in ${left}, and the authority can decrypt them. What it is a part of cannot be told from here; one guardian's part opens nothing by itself, the parts of two guardians for the same transfer open it`, p.tx);
     });
-    if (!o.wj.checked) return [...lines, ...unsignedOf(s2, id).map((p) => line("unchecked", `refused parts, one NOT checked: ${unsignedText(p)}`, p.tx))];
+    if (!o.wj.checked) return [...lines, ...doubts(s2, id).map((g) => line("unchecked", g.text, g.tx))];
     const { refused } = s2;
     if (!refused) return [line("info", "this reading did not look for refused parts (the failed transactions of the guardians' accounts)")];
     const r = refused.read;
@@ -4531,7 +4547,7 @@
     if (s2.registryKey === null) out.push(fail(`registry ${short(s2.registry)} has no key for auditor id ${s2.auditorId}`));
     else if (s2.registryKey === gk.key) out.push(ok(`registry get_key(${s2.auditorId}) == K: every new transfer under auditor id ${s2.auditorId} is encrypted to the quorum${from}`, keyTx));
     else out.push(fail(`registry get_key(${s2.auditorId}) = ${short(s2.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
-    for (const p of s2.refused?.read?.parts ?? []) if (!s2.warrants.some((w) => w.id === p.warrant)) out.push(!p.signed ? { verdict: "unchecked", text: `refused parts, one NOT checked: ${unsignedText(p)}`, tx: p.tx } : warn(`REFUSED PART: guardian's account ${p.account} called deliver_item for ${p.warrant === null ? "no warrant (the call is malformed)" : `warrant ${p.warrant}, which does not exist`}; the contract kept nothing, and what it sent is public in the failed transaction`, p.tx));
+    for (const p of s2.refused?.read?.parts ?? []) if (!s2.warrants.some((w) => w.id === p.warrant)) out.push(doubtOf(s2, p) !== null ? { verdict: "unchecked", text: `refused parts, one NOT checked: ${doubtOf(s2, p)}`, tx: p.tx } : warn(`REFUSED PART: guardian's account ${p.account} called deliver_item for ${p.warrant === null ? "no warrant (the call is malformed)" : `warrant ${p.warrant}, which does not exist`}; the contract kept nothing, and what it sent is public in the failed transaction`, p.tx));
     out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
     return out;
   }
@@ -8457,6 +8473,7 @@
         late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
         violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
         refusedParts: s2.refused?.read ? refusedPartsOf(s2, w).filter((r) => !(r.right && r.again)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right, takenLater: r.right && r.taken !== null })) : null,
+        refusedNotRecorded: w.checked !== void 0 && s2.refused === void 0,
         refusedGaps: w.checked ? refusedGaps(s2, w.id) : [],
         authorityFaults: authorityFaults(w)
       });
@@ -8494,6 +8511,7 @@
     const who = r.guardian === null ? "a former or later guardian" : `guardian ${r.guardian}`;
     return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.takenLater ? " before it took one for that slot, or at a time not known here; no" : `${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no`} violation was recorded, and the authority can read it in the failed transaction`;
   }
+  var NOT_RECORDED = "not recorded: this reading did not look for parts the contract refused, so it does not say whether there were any";
 
   // site/src/holder-view.ts
   var count = (n2, one, many) => `${n2} ${n2 === 1 ? one : many}`;
@@ -8565,6 +8583,7 @@
           ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc(v.recordedAt)}`))
         ]),
         w.refusedParts?.length ? row("Not kept", w.refusedParts.map((r) => h("span", { class: "o-warn holder-violation" }, `${refusedPartText(r).replace(/^[ag]/, (c) => c.toUpperCase())} `, tx(r.tx, void 0, "the failed transaction with the refused part")))) : null,
+        w.refusedNotRecorded ? row("Not kept", `${NOT_RECORDED[0].toUpperCase()}${NOT_RECORDED.slice(1)}.`) : null,
         w.refusedGaps.length ? row("Not checked", w.refusedGaps.map((g) => h("span", { class: "holder-violation" }, `${g.text[0].toUpperCase()}${g.text.slice(1)}. `, g.tx ? tx(g.tx, void 0, "the transaction not laid to the guardian") : null))) : null
       )
     );

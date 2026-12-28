@@ -215,11 +215,45 @@ test("a right part refused before the contract took it is a warning: the authori
 
   const event = (ledger: number) => read([sent(sc, 1, 0, p1, "aa", { ledger })], [accepted(1, 20)]);
   assert.deepEqual([said(await event(21))[0]!.verdict, said(await event(20))[0]!.verdict], ["info", "warn"], "the same ledger does not show it came after");
+  const same = said(await event(20))[0]!.text;
+  assert.match(same, /in the same ledger, 20, and the order of the two within it is not known/);
+  assert.doesNotMatch(same, /sent before/);
   // Past the RPC's window there is no event: the delivery's completion dates it, or nothing does and that is said.
   assert.equal(said(await read([sent(sc, 1, 0, p1, "aa", AFTER)]))[0]!.verdict, "info");
   const undated = said(await read([sent(sc, 1, 0, p1, "aa", BEFORE)]))[0]!;
   assert.equal(undated.verdict, "warn");
   assert.match(undated.text, /nothing read here shows that it had it before this refusal/);
+});
+
+test("an accepted delivery Horizon lists as failed is no refusal: the contract contradicts it, and --history asks the archives", async () => {
+  const { sc } = await delivered();
+  await reveal(sc);
+  const held = (await sc.chain.checkedDelivery(sc.id, 2))!.parts.find((p) => p.slot === 0)!;
+  const accepted: Snapshot["events"][number] = { name: "part_accepted", txHash: "aa".repeat(32), ledger: 40, closedAt: "2026-12-27T00:00:00Z", topics: [sc.id], data: { guardian: 2, slot: 0 } };
+  const listed = sent(sc, 2, 0, held, "aa", { ledger: 2, ...BEFORE });
+  const base = await collect({ ...sc.reader, refusedParts: async () => readingOf([listed]) }, sc.info, { readTxs: false });
+  for (const [s, why] of [
+    [{ ...base, events: [...base.events, accepted] }, /the contract emitted part_accepted in that very transaction \(ledger 40\): Horizon contradicts the contract/],
+    // Past the RPC's window the event is gone, and the bytes are those the contract holds.
+    [base, /the very bytes the contract holds as guardian 2's part for slot 0/],
+  ] as [Snapshot, RegExp][]) {
+    const lines = warrantChecks(s, sc.id, TOKEN_PINS);
+    assert.ok(!lines.some((l) => /^REFUSED PART/.test(l.text)));
+    const l = lines.find((x) => x.tx === listed.tx && /refused parts/.test(x.text))!;
+    assert.equal(l.verdict, "unchecked");
+    assert.match(l.text, why);
+    const a = holderLookup(s, s.transfers[0]!.transfer.from);
+    assert.deepEqual([a.named[0]!.refusedParts, a.named[0]!.refusedGaps.length], [[], 1]);
+  }
+  // The same bytes sent again after the delivery was complete are a repetition, and an accepted event of another transaction leaves the refusal one.
+  const again = (over: Partial<RefusedPartJson>, events: Snapshot["events"]) => warrantChecks({ ...base, refused: { read: readingOf([{ ...listed, tx: "bb".repeat(32), ...over }]) }, events: [...base.events, ...events] }, sc.id, TOKEN_PINS).find((l) => l.tx === "bb".repeat(32))!.verdict;
+  assert.deepEqual([again(AFTER, []), again({}, [accepted])], ["info", "warn"]);
+
+  // The transaction is recorded as a success: it is asked about as a failed one all the same, once.
+  const info = { ...sc.info, contract: sc.chain.contractId };
+  const log = (outcome: "success" | "failed") => ({ contract: info.contract, transactions: [{ hash: listed.tx, ledger: 40, outcome, events: ["part_accepted"], contract: info.contract, fn: "deliver_item" }] }) as unknown as Parameters<typeof recordedTransactions>[2];
+  const asked = (outcome: "success" | "failed") => recordedTransactions(info, null, log(outcome), [listed]).filter((t) => t.hash === listed.tx).map((t) => t.expected);
+  assert.deepEqual([asked("success"), asked("failed")], [["success", "failed"], ["failed"]]);
 });
 
 test("a transaction without the guardian's signature is not laid to the guardian: it is not checked, and says why", async () => {
@@ -279,6 +313,11 @@ test("the holder of a transfer a warrant names is told of the parts refused on i
   assert.match(holderLines(a).join("\n"), /not kept +guardian 2 sent a part for slot 0, which the contract refused.*the authority can read it in the failed transaction a{64}/);
   const none = holderLookup({ ...s, refused: { read: readingOf([]) } }, s.transfers[0]!.transfer.from);
   assert.doesNotMatch(holderLines(none).join("\n"), /not kept|SKIP/);
+  // A snapshot from before refused parts were read does not pass for one with none.
+  const { refused: _r, ...old } = s;
+  const silentOne = holderLookup(old, s.transfers[0]!.transfer.from);
+  assert.equal(silentOne.named[0]!.refusedNotRecorded, true);
+  assert.match(holderLines(silentOne).join("\n"), /not kept +not recorded: this reading did not look for parts the contract refused/);
   // A right part refused before the contract took one for that slot: the holder is told, too.
   const { right } = { right: await makePart(1, shareOf(sc, 1), (await sc.chain.blindedPoints(sc.id))![0]!, (await sc.chain.authority(sc.auth.address))!.key, instanceOf(sc), sc.id, 0) };
   const early = holderLookup({ ...s, refused: { read: readingOf([sent(sc, 1, 0, right, "bb", BEFORE)]) } }, s.transfers[0]!.transfer.from);

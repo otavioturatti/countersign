@@ -25,7 +25,7 @@ const BUILDS = new Set([BUILD]);
 const [QUORUM, REGISTRY, OTHER] = ["CQUORUM", "CREGISTRY", "COTHER"];
 const [OPERATOR, SECOND] = ["GOPERATOR", "GSECOND"];
 const KEY = "11".repeat(64);
-const WHERE = { file: "mine.json", reference: false, option: "" };
+const WHERE = { file: "mine.json", reference: false, of: null, option: "" };
 
 interface World {
   build: string;
@@ -213,10 +213,19 @@ test("the summary says what is given up for good", async () => {
 test("the summary names the instance file, says when it is the reference one, and counts the registry's other managers", async () => {
   const other = { wasm: BUILD, registry: REGISTRY, auditorId: 3 };
   const w = world({ managers: [OPERATOR, QUORUM, OTHER, "COTHER2"], contracts: { [QUORUM]: { ...other, auditorId: 0 }, [OTHER]: other, COTHER2: { ...other, auditorId: 4 } } });
-  const text = renounceSummary(await plan(w), { file: "reference/testnet.json", reference: true, option: "" }).join("\n");
+  const text = renounceSummary(await plan(w), { file: "reference/testnet.json", reference: true, of: { contract: QUORUM, registry: REGISTRY, auditorId: 0 }, option: "" }).join("\n");
   assert.match(text, /instance +reference\/testnet\.json: this is the REFERENCE instance/);
   assert.match(text, /auditor id 0/);
-  assert.match(text, /2 other contracts are managers of this registry/);
+  assert.match(text, /2 other contracts are managers of this registry, of auditor ids 3, 4:/);
+  assert.match(text, /for the WHOLE REGISTRY, not for auditor id 0 alone: every contract and every auditor id/);
+  assert.match(text, /registry +CREGISTRY: this is the registry of the REFERENCE instance/);
+  assert.match(text, /no other auditor id can ever get a key in this registry, except from the contracts above that stay managers/);
+  // Another contract on the reference instance's registry: renouncing there takes the reference's admin away all the same.
+  const beside = renounceSummary(await plan(w), { file: "old.json", reference: false, of: { contract: "CREFERENCE", registry: REGISTRY, auditorId: 21 }, option: "" }).join("\n");
+  assert.match(beside, /registry +CREGISTRY: this is the registry of the REFERENCE instance .*contract CREFERENCE, auditor id 21/);
+  assert.match(beside, /WHOLE REGISTRY.*and so is the REFERENCE instance/);
+  const apart = renounceSummary(await plan(w), { file: "old.json", reference: false, of: { contract: "CREFERENCE", registry: "CANOTHER", auditorId: 21 }, option: "" }).join("\n");
+  assert.doesNotMatch(apart, /REFERENCE/);
   const own = renounceSummary(await plan(world()), WHERE).join("\n");
   assert.match(own, /instance +mine\.json$/m);
   assert.match(own, /no other contract is a manager/);
@@ -229,8 +238,10 @@ test("grant and renounce have no default instance; the reference one is recognis
     for (const c of ["grant", "renounce"]) assert.throws(() => namedInstance(p(c), {}, REPO_ROOT), new RegExp(`${c} needs the instance named.*--instance <file> or WARRANT_INSTANCE`));
     const copy = join(dir, "a copy.json");
     writeFileSync(copy, readFileSync(join(REPO_ROOT, "reference/testnet.json")));
-    assert.deepEqual(namedInstance(p("renounce"), { WARRANT_INSTANCE: copy }, REPO_ROOT).where, { file: copy, reference: true, option: "" });
-    assert.deepEqual(namedInstance(p("renounce", copy), { WARRANT_INSTANCE: "elsewhere.json" }, REPO_ROOT).where, { file: copy, reference: true, option: ` --instance "${copy}"` });
+    const { contract, registry, auditorId } = JSON.parse(readFileSync(copy, "utf8")) as { contract: string; registry: string; auditorId: number };
+    const of = { contract, registry, auditorId };
+    assert.deepEqual(namedInstance(p("renounce"), { WARRANT_INSTANCE: copy }, REPO_ROOT).where, { file: copy, reference: true, of, option: "" });
+    assert.deepEqual(namedInstance(p("renounce", copy), { WARRANT_INSTANCE: "elsewhere.json" }, REPO_ROOT).where, { file: copy, reference: true, of, option: ` --instance "${copy}"` });
     assert.equal(namedInstance(p("renounce", join(REPO_ROOT, "reference/no-admin.json")), {}, REPO_ROOT).where.reference, false);
     assert.throws(() => namedInstance(p("renounce", join(dir, "none.json")), {}, REPO_ROOT), /there is no instance file/);
   } finally {
