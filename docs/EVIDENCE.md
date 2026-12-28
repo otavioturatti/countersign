@@ -13,7 +13,7 @@ The runs a reader is most often sent to, and what each does not prove:
 |---|---|---|
 | The reference instance, Dec 22 and 23 (sections 18, 19, 21, 22) | Three people made a key on their own computers, opened a transfer twice, and passed a seat to another person with the same key | That the three are independent: the author chose them and two are friends. The author's account is still the registry's admin ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin") |
 | The full demo, Dec 20 (section 17) | The whole cycle, with a guardian that cheats and is suspended | Separate operators: one machine |
-| 18 attacks, Dec 27 (section 24) | The contract refused each one, as a real transaction | That no other attack works |
+| 27 attacks on `warrant-dec27`, Dec 28, and 18 of them on `warrant-dec20`, Dec 27 (section 24) | The contract refused each one, as a real transaction | That no other attack works |
 | A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
 | A request by account and period, Dec 27 (section 25) | Nothing left out and nothing extra, checked by the guardians and by anyone | Enforcement by the contract, which does not know the request |
 | Checked deliveries, Dec 27 (section 27) | The contract refused wrong parts as they were posted, with the transfers still sealed; a false blinded point was caught | That the points are right before the notice date: the guardians check that, not the contract |
@@ -870,13 +870,81 @@ that instance, labelled "CLI check"
 no guardian endorsed it and it opened no warrant. The other limits are in
 [THREAT_MODEL.md](THREAT_MODEL.md), "Joint accounts".
 
-## 24. Dec 27: 18 attacks sent to the testnet
+<a id="24-dec-27-18-attacks-sent-to-the-testnet"></a>
 
-`npm run attacks`, on `warrant-dec20`, contract
-`CAWHKSHJI42CXJVA2SDGBJ2CBIMEX7TXJKD7BPMZE2HW7E67MGSY3Q7Y`, with
-fresh accounts. Each attack was sent as a real transaction, applied by the
-network, and failed because the contract refused it. Record:
+## 24. Dec 27 and 28: attacks sent to the testnet
+
+`npm run attacks` makes a fresh instance and sends each attack as a real
+transaction, which the network applies and which fails because the contract
+refuses it. Two runs are recorded: 27 attacks on `warrant-dec27`, the build
+new instances get, and before that 18 of them on `warrant-dec20`, the build
+of the reference instance.
+
+**On `warrant-dec27`, 27 attacks.** From 02:00 to 02:15 UTC on Dec 28, contract
+`CAD6Q5BEJDAHXAETHD4QOITA4I3T7XL2CRFHRVNW7PNLH3PRPEHD3YSM`. Record:
 [contracts/warrant/evidence/testnet-attacks.json](../contracts/warrant/evidence/testnet-attacks.json).
+These 18 are the ones of the earlier run, and got the same answers:
+
+| What was tried | The contract's answer | Transaction |
+|---|---|---|
+| During the key ceremony, guardian 1 posts its part a second time | `AlreadyPosted` (2) | [df8af162...](https://stellar.expert/explorer/testnet/tx/df8af162fcfd2bf91454817ea7a30ebc025c2cc4b57e6df6ba6184fbc19eb6bd) |
+| During the key ceremony, guardian 3 posts a copy of guardian 1's part as its own, without knowing the secret behind it | `BadProof` (11) | [d9c33feb...](https://stellar.expert/explorer/testnet/tx/d9c33feb9a6499ed2db2d1c1dec9c07df5f1e0a900d8543bce85cb57781cc98b) |
+| Someone who is not a guardian approves a warrant | `NotGuardian` (1) | [d6d84bd1...](https://stellar.expert/explorer/testnet/tx/d6d84bd1bfe9c36816cdab814f3241d6ecddfbd16a6e9085299d4694037d2fcd) |
+| A guardian delivers its part before the warrant has two approvals | `NotApproved` (8) | [7b63512b...](https://stellar.expert/explorer/testnet/tx/7b63512b7efd7fef4d3fb2e59ac178089bd2a2a775ff7004d27c390f9dd44395) |
+| One guardian approves the same warrant twice, to stand in for the second vote | `AlreadyVoted` (7) | [d68fd326...](https://stellar.expert/explorer/testnet/tx/d68fd32613f73a6fef86532b0250f56d4329baa0d7a8105027cbf3e56ee9ef39) |
+| A guardian that did not approve the warrant delivers its part | `NotApprover` (9) | [c57d3554...](https://stellar.expert/explorer/testnet/tx/c57d3554c0b794cd71bd0723ca2ff046779b9b9e2f0d02f7543c51df10487efb) |
+| A guardian delivers a second time, to replace what it delivered | `AlreadyDelivered` (10) | [ddd35774...](https://stellar.expert/explorer/testnet/tx/ddd35774871455f42e33027c58578723578fdc514ee445be8106adcc3c1bbfb7) |
+| A guardian reveals the sealed scope before the notice date, which would warn the target | `NoticeNotReached` (26) | [1edf6ff6...](https://stellar.expert/explorer/testnet/tx/1edf6ff6917ae7ae71b6c119a85fe1bc0021370083156f53065a04a65148798a) |
+| A guardian publishes its delivery before the notice date, while the scope is still sealed | `ScopeNotRevealed` (31) | [dd0dc3bd...](https://stellar.expert/explorer/testnet/tx/dd0dc3bda0c33595df7504475fc9c26cf0b31df764e3aecf9036e472ea8caf5f) |
+| Someone who never registered as an authority opens a warrant | `UnknownAuthority` (19) | [6964c46d...](https://stellar.expert/explorer/testnet/tx/6964c46ddb3a453336dceb651c5d033912468e3ab2ad9711bf8363fdf05be357) |
+| A guardian approves a warrant of a court that registered itself and that no guardian endorsed | `AuthorityNotApproved` (21) | [7cd981a3...](https://stellar.expert/explorer/testnet/tx/7cd981a366ec3397fb6a5d63f6f24130c388b955ffbac05053ecb2def2e4aa2f) |
+| After the notice date, an outsider that guessed the right transfer reveals it without knowing the salt of the commitment | `ScopeMismatch` (29) | [4618f8d8...](https://stellar.expert/explorer/testnet/tx/4618f8d8afbeba0dcdb4e9497b6c331e83a71e0ad0db5d7d35e33d9fdbf0f232) |
+| After the notice date, the court reveals another transfer than the one its warrant committed to | `ScopeMismatch` (29) | [834cab7e...](https://stellar.expert/explorer/testnet/tx/834cab7e47fd3020b2f66639f909cf8ddb2c0b1199dc5f36e319de37cde4a1a6) |
+| The court reveals a scope of 9 transfers; a warrant covers at most 8 | `TooManyItems` (30) | [472cf262...](https://stellar.expert/explorer/testnet/tx/472cf2624ab9e4b0eed5ae36e734cd2795bb42b6b99e8da451155a3b79dfd0c1) |
+| Guardian 2, which slipped an extra transfer into its delivery, publishes a clean version without it | `BundleMismatch` (34) | [804fd14d...](https://stellar.expert/explorer/testnet/tx/804fd14dfae35e8ec373f69678b4030a6bce1c4300d1a71176cc8e94083135da) |
+| Guardian 2, suspended when that extra transfer was recorded, votes on the next warrant | `Suspended` (22) | [362991b5...](https://stellar.expert/explorer/testnet/tx/362991b5860572b95714d4bdc3ddbc1b1ee7887c0147c3c8636c408966f40106) |
+| An outsider that one guardian proposed as a replacement takes the seat before a second guardian agrees | `ReshareNotApproved` (73) | [52772fc6...](https://stellar.expert/explorer/testnet/tx/52772fc6a937e260e4025bb6ec88530664c40a56ad6c565303ea47367b0eca44) |
+| In an approved replacement, a guardian deals shares of a key of its own choice instead of its part of the group key | `BadDealing` (68) | [33be2758...](https://stellar.expert/explorer/testnet/tx/33be275857386a7cf0eb78e9fef596ed5de02e95a31ce8791bdc8adee12b4b07) |
+
+These 9 are against a checked warrant, which `warrant-dec20` does not have. The run of section 27 had sent
+eight of them; the last one is new here:
+
+| What was tried | The contract's answer | Transaction |
+|---|---|---|
+| Before the notice date, someone asks the contract to compare a blinded point with the scope, which is still sealed | `ScopeNotRevealed` (31) | [97f3b7bd...](https://stellar.expert/explorer/testnet/tx/97f3b7bdbf2c596babdbbaae816393286d7d4811ae0274ff49789df5c45d2f6f) |
+| Guardian 2 posts its part with one bit of the proof changed | `BadProof` (11) | [c2f69348...](https://stellar.expert/explorer/testnet/tx/c2f69348353b8858e182b71a925e6557af362af0c9a27e4c263d21012a7e8d8e) |
+| Guardian 2 posts the part guardian 1 already posted for the same slot, proof included, as its own | `BadProof` (11) | [aa6b149e...](https://stellar.expert/explorer/testnet/tx/aa6b149e006b3ef59bd2b85514702d89385df7b3eb5559653f02aacdf0a9c321) |
+| Guardian 2 posts, for one slot, the right part of another slot | `BadProof` (11) | [c38d6c86...](https://stellar.expert/explorer/testnet/tx/c38d6c8618e99ee5e0dc18dd8a1edad4459dcee5fe2b412450634afddd29406d) |
+| Guardian 2 posts a part made with a number of its choice instead of its share, with a proof that is right for that number | `BadProof` (11) | [bd46f60d...](https://stellar.expert/explorer/testnet/tx/bd46f60dd5aa8e4d88fb865ba56cf64c4a3aced78cfaa6949c633b2959a88616) |
+| Guardian 2 posts a second part for a slot the contract already accepted from it | `AlreadyDelivered` (10) | [62ed75ac...](https://stellar.expert/explorer/testnet/tx/62ed75ac0989885d8fa9c3c8656f7ebb0c090e482cbddcf9da710bedfba37b9b) |
+| Guardian 3, which did not approve the warrant, posts a right part | `NotApprover` (9) | [0178d000...](https://stellar.expert/explorer/testnet/tx/0178d000586148a3e0a62c6c468ca8bc0c8f8f1dcd450e2f821fc6c863dcdd15) |
+| Guardian 2 commits to a sealed bundle, which nobody could check, instead of posting its parts | `CheckedWarrant` (79) | [f6a106b0...](https://stellar.expert/explorer/testnet/tx/f6a106b0a86bc1a58e0301e1c220042d6c4bfb606861b195c00695837a15efad) |
+| After the warrant expired and its scope was revealed, guardian 2 posts a right part it had not given | `Expired` (24) | [b75a021d...](https://stellar.expert/explorer/testnet/tx/b75a021dd323eb57a5a9fde7dc9bd8436d1729f352f80c7fed2b9717cd48ddcf) |
+
+A warrant expires no later than its notice date, so a part posted after the
+reveal is refused for the expiry, which the contract checks before the reveal.
+
+In the same run 52 honest transactions succeeded, which shows that the instance was
+working. Among them: the deployment [3b494f73...](https://stellar.expert/explorer/testnet/tx/3b494f73ecb22b07c90a7fe7b1ba08b4472db795330d622205847342d06fa85c), the last confirmation of the key
+ceremony [d42a33e3...](https://stellar.expert/explorer/testnet/tx/d42a33e37dcc08e00043bbd9496400bbd40cbc22216190a40ff0ed0dffa12096), guardian 1's eighth accepted part of the checked warrant [1dd29f51...](https://stellar.expert/explorer/testnet/tx/1dd29f51c75df7c071a2bf4cc6ddecd1134257f8965e210ba5b4ec95c5f8b0e0),
+the publication that recorded guardian 2's hidden transfer and suspended it [b94f433e...](https://stellar.expert/explorer/testnet/tx/b94f433e0206ff7e0abb831b38c47a3c221280bbba10758f2b68e0368c49ba56),
+and the two deliveries of warrant 5, which the other two guardians served: [5f1f72f5...](https://stellar.expert/explorer/testnet/tx/5f1f72f5d665fc462f86c97b084fca2d1f2ada424a7e63e6125bb5e8f9caa2d4), [197b55c2...](https://stellar.expert/explorer/testnet/tx/197b55c22a68fa81f7239eb3169a50fc604d9c88bf79f2471424bf14b8c28e9c).
+A false blinded point is not refused when the warrant opens, since the
+contract cannot know it is false. The court opened warrant 4 with one
+([19ff984c...](https://stellar.expert/explorer/testnet/tx/19ff984ce7f2acc46ca937d14d649e59879bfda169a71db8dc65448dde77233c)), two guardians rejected it, and after the reveal the contract recomputed the point
+for an outsider and recorded the fault ([6087bd1b...](https://stellar.expert/explorer/testnet/tx/6087bd1b5e38792d125356b9bc89ae5003b7f759ba0d2857a15edb5bbf383b76)).
+
+`npm run attacks -- --check` checks the record with no network (30 facts, all ok).
+`npm run verify -- --attacks` asks the RPC for each transaction: 60 facts, 59 ok and 1 warning.
+With `--history` it also finds all 79 transactions in two of the network's history
+archives: 139 facts, 138 ok and the same warning. The warning is that the test account that set the instance up can
+still replace the registry's key. We paid, from another account, to keep the
+entries of the instance's three contracts on the ledger for about 170 days.
+
+**On `warrant-dec20`, 18 attacks.** On Dec 27, contract
+`CAWHKSHJI42CXJVA2SDGBJ2CBIMEX7TXJKD7BPMZE2HW7E67MGSY3Q7Y`, with
+fresh accounts. Record:
+[contracts/warrant/evidence/testnet-attacks-dec20.json](../contracts/warrant/evidence/testnet-attacks-dec20.json).
 
 | What was tried | The contract's answer | Transaction |
 |---|---|---|
@@ -906,17 +974,17 @@ the publication that recorded guardian 2's hidden transfer and suspended it
 [c12b6dbc...](https://stellar.expert/explorer/testnet/tx/c12b6dbc051bba01b3941a260a6739700dbdde916fdfa6d96b77f68e42c8cadd), and the two deliveries of warrant 3, which the
 other two guardians served: [f4578049...](https://stellar.expert/explorer/testnet/tx/f4578049565b9d4a2093ddab6ac024ac48c8e53301e4bfdc339ad220cddcccec), [70df21a9...](https://stellar.expert/explorer/testnet/tx/70df21a9ea25f0bdc766e3134ec0cb1f0349ba7958a49f59c0294a824e90fc16). The record lists all of them.
 
-`npm run attacks -- --check` checks the record with no network.
-`npm run verify -- --attacks --history` found all 51 transactions on the RPC and in
+`npm run attacks -- --check contracts/warrant/evidence/testnet-attacks-dec20.json` checks this record with no network (21 facts, all ok).
+`npm run verify -- --attacks contracts/warrant/evidence/testnet-attacks-dec20.json --history` found all 51 transactions on the RPC and in
 two of the network's history archives, with the recorded outcomes. On Dec 27 it prints "93 facts checked: 92 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed":
 the test account that set the instance up can still replace the registry's key.
 
-What it does not show: the error codes come from the diagnostic events the
+What neither run shows: that no other attack works. The error codes come from the diagnostic events the
 RPC returned, which it keeps about 7 days; the ledger itself keeps only that
-the call trapped, so later the codes rest on the committed record alone. The
+the call trapped, so later the codes rest on the committed records alone. The
 transfers in the scopes are synthetic, since the contract does not read the
-token. After the run the script that sends the attacks was moved to another
-folder (its imports and one comment changed), and the run was not repeated.
+token. After the run on `warrant-dec20` the script that sends the attacks was moved to another
+folder (its imports and one comment changed); the run on `warrant-dec27` is by the moved script, with the nine attacks added.
 
 ## 25. Dec 27: a request by account and period, in two warrants
 
@@ -1143,5 +1211,5 @@ proofs that its contract had not been asked to verify. On Dec 27 a throwaway acc
 
 What it does not show: three independent guardians, since one script started every command on one machine. The
 contract did not catch the false point before the notice date: the guardians did, and it could only confirm it after the reveal.
-Neither did it bar the authority, for which it has no rule. No delivery was left cut off at the expiry, nor a part sent after the reveal: those cases are in
-the contract's tests and the clients', not on testnet.
+Neither did it bar the authority, for which it has no rule. No delivery was left cut off at the expiry, nor a part sent after the reveal: the run on `warrant-dec27` of
+section 24 did both, a few hours later.
