@@ -6,9 +6,12 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { eventKey } from "../../packages/tools/src/snapshot.js";
+import { factLines, pinnedBuilds } from "../../packages/tools/src/facts.js";
+import { eventKey, parseSnapshot } from "../../packages/tools/src/snapshot.js";
+import { tally } from "../../packages/tools/src/ui.js";
 import { countOf, demosVerdict, readCheck, recordedCheck, type DemoResult } from "../src/live-check.js";
 import { boot, type Page } from "../src/main.js";
 import { PAGE_PINS } from "../src/recheck.js";
@@ -73,7 +76,7 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   await page.done;
   const box = demos(panel);
   const reports = page.entries.filter((e) => e.role === "demo" && e.report);
-  assert.equal(reports.length, 9);
+  assert.equal(reports.length, 10);
   const live = reports.filter((e) => e.report!.live);
   assert.deepEqual(live.map((e) => e.contract).sort(), [FULL, POP].sort());
   const sum = (f: (c: ReturnType<typeof countOf>) => number) => reports.reduce((n, e) => n + f(countOf(e.report!)), 0);
@@ -91,12 +94,12 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   for (const note of [/more checks rest on the archive/, /could not be made/, /3 are not counted/]) assert.match(closed.textContent, note);
   // What a replaced build lacks is in the case files; here it is said once that builds were replaced.
   assert.doesNotMatch(box.textContent, /it lacks/);
-  assert.equal(box.textContent.match(/The current build is/g)!.length, 1);
+  assert.equal(box.textContent.match(/on a build since replaced by warrant-dec20;/g)!.length, 1);
   // Three runs are of builds the checks cannot read: each is named, none is counted.
   for (const r of RUNS.filter((x) => !archive.records[x.contract]!.snapshot)) assert.ok(box.textContent.includes(r.name), r.name);
   assert.match(box.textContent, /3 are not counted/);
   // One closed entry per demonstration, with a link to its case file.
-  assert.equal(box.byClass("demo-result").length, 12);
+  assert.equal(box.byClass("demo-result").length, 13);
   for (const r of RUNS) assert.ok(box.all().some((e) => e.getAttribute("href") === `#case-${r.contract}`), r.name);
 });
 
@@ -130,7 +133,7 @@ test("with no network both lines say so, on their own, and nothing is called liv
     const { page, panel } = open(f);
     await page.done;
     assert.match(panel.textContent, /Nothing was checked against the network/);
-    assert.match(demos(panel).textContent, /The recorded state of 9 demonstrations: \d+ checks, \d+ ok, \d+ warnings, 0 failed\./);
+    assert.match(demos(panel).textContent, /The recorded state of 10 demonstrations: \d+ checks, \d+ ok, \d+ warnings, 0 failed\./);
     assert.doesNotMatch(panel.textContent, /just now: /);
     assert.equal(panel.byClass("src-live").length, 0);
   }
@@ -203,4 +206,14 @@ test("the seal is drawn in once: when the page redraws it, nothing fades again",
   assert.equal(el.getAttribute("class"), null);
   await page.done;
   assert.equal(el.getAttribute("class"), "seal-still");
+});
+
+test("the checked run: the page counts the recorded state as npm run verify does, its two sealed and published orders and the false point included", () => {
+  const run = RUNS.find((r) => r.name === "Checked delivery")!;
+  const recorded = parseSnapshot(readFileSync(new URL("../../reference/checked-snapshot.json", import.meta.url), "utf8"));
+  assert.equal(run.contract, recorded.contract);
+  const verify = tally(factLines(recorded, pinnedBuilds()));
+  const { archive: counted, skipped } = countOf(recordedCheck(archive.records[run.contract]!, PAGE_PINS)!);
+  assert.deepEqual([counted.passed, counted.warned.length, counted.failed.length, skipped.length], [verify.ok, verify.warn, verify.fail, verify.unchecked]);
+  assert.match(counted.warned[0]!.text, /^VIOLATION of the authority: blinded point 0/);
 });

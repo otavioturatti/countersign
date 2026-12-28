@@ -251,7 +251,7 @@ export interface DemoResult {
 const names = (xs: DemoResult[]): string => xs.map((r) => r.name).join("; ");
 const isAre = (n: number): string => `${n} ${n === 1 ? "is" : "are"}`;
 
-const replacedBuild = (x: CheckItem): boolean => x.verdict === "warn" && /, superseded \(the current build is /.test(x.text);
+const replacedBuild = (x: CheckItem): boolean => x.verdict === "warn" && /, superseded \(by /.test(x.text);
 /** What the warnings are, by the verifier's own words. */
 function warningsSentence(warned: CheckItem[]): string {
   const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
@@ -300,7 +300,7 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
     notes.push(`${isAre(those.length)} not counted (${names(those)}): ${why}.`);
   }
   const builds = warned.filter(replacedBuild);
-  if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced. The current build is ${/the current build is ([^)]+)\)/.exec(builds[0]!.text)![1]}; what each older one lacks is in its case file.`);
+  if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced by ${/superseded \(by ([^)]+)\)/.exec(builds[0]!.text)![1]}; what each lacks is in its case file.`);
   const risk = warned.filter(keyAtRisk).length;
   if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
   const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made` : ""].filter(Boolean).join(", ");
@@ -310,7 +310,7 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
 
 /** A line in the list of demonstrations, without what the notes above it say once. */
 export function shortLine(x: CheckItem): CheckItem {
-  if (replacedBuild(x)) return { ...x, text: x.text.replace(/, superseded \(the current build is [\s\S]*$/, ", since replaced") };
+  if (replacedBuild(x)) return { ...x, text: x.text.replace(/, superseded \(by [\s\S]*$/, ", since replaced") };
   if (keyAtRisk(x)) return { ...x, text: x.text.replace(/ without the quorum: [\s\S]*$/, " without the quorum") };
   return x;
 }
@@ -359,6 +359,7 @@ export async function askAhead(rpc: Rpc, s: Snapshot, o: ReadOptions): Promise<v
       ...["warrant", "status", "scope", "violations", "extensions"].map((fn) => ask(fn, u32(w.id))),
       ...w.deliveries.map((d) => ask("delivery", u32(w.id), u32(d.guardian))),
       ...w.published.map((p) => ask("published", u32(w.id), u32(p.guardian))),
+      ...(w.checked ? [ask("blinded_points", u32(w.id)), ask("point_faults", u32(w.id)), ...w.checked.parts.map((p) => ask("checked_delivery", u32(w.id), u32(p.guardian)))] : []),
     ]),
     ...s.authorities.map((a) => ask("authority", addr(a.address))),
   ];

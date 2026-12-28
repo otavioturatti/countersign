@@ -245,8 +245,8 @@ export function numbered(entries: Entry[]): { e: Entry; w: WarrantView; no: numb
 }
 
 /**
- * The case files by importance: the reference instance, then the first run of runs.ts (the recorded full demo on the
- * current build), then the rest by date, the newest first.
+ * The case files by importance: the reference instance, then the first run of runs.ts (the recorded full demo of
+ * Dec 20), then the rest by date, the newest first.
  */
 export function caseOrder(entries: Entry[], firstRun: string | null): Entry[] {
   const rank = (e: Entry) => (e.role === "reference" ? 0 : e.contract === firstRun ? 1 : 2);
@@ -571,8 +571,8 @@ function modeText(v: InstanceView): Child {
 
 /** An older pinned build is not an error: one short amber line, the full caveat on demand. */
 function buildCaveat(caveat: string): Child {
-  const current = /current build is ([\w.-]+)/.exec(caveat)?.[1];
-  return h("details", { class: "caveat" }, h("summary", null, h("span", { class: "o-warn" }, current ? `Older build, superseded by ${current}` : "Not the current build")), h("p", null, caveat));
+  const current = /superseded \(by ([\w.-]+)\)/.exec(caveat)?.[1];
+  return h("details", { class: "caveat" }, h("summary", null, h("span", { class: "o-warn" }, current ? `Older build, superseded by ${current}` : "Not a current build")), h("p", null, caveat));
 }
 
 /** One line of the verifier: its verdict, what it checked and the transaction it is about. `shown`: "wait" for a ceremony still under way. */

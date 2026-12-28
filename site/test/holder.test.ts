@@ -112,10 +112,19 @@ test("LATE and a violation are shown on the warrant that has them", () => {
   assert.match(s.details(), /Guardian 2 delivered a part for the wrong transfer \(WrongPoint\)/);
 });
 
+test("a false blinded point is shown as the authority's, on the warrant that has it", () => {
+  const s = open();
+  s.ask("GARR35SMC2CESS6P5GXGNPI6BCBI3RGCD3WXTIDLS2XQTFECRJZ7IV44");
+  assert.match(s.status(), /^2 warrants name a transfer of this account\./);
+  const [second, first] = s.body.byClass("holder-warrant").map((c) => c.textContent);
+  assert.match(second!, /ViolationsBy the authority: blinded point 0 stands for something its revealed scope does not name; recorded by the contract on 2026-12-27/);
+  assert.match(first!, /Violationsnone recorded/);
+});
+
 test("a no covers only the scopes that were read, and the warrants it cannot speak for are counted in one line, by reason", () => {
   const s = open();
   s.ask(STRANGER);
-  assert.match(s.status(), /^No warrant whose scope this page could read names a transfer of this account \(6 scopes read in full\)\. For 16 other warrants this lookup cannot tell\.$/);
+  assert.match(s.status(), /^No warrant whose scope this page could read names a transfer of this account \(8 scopes read in full\)\. For 16 other warrants this lookup cannot tell\.$/);
   assert.equal(s.body.byClass("holder-warrant").length, 0);
   const text = s.details();
   assert.match(
@@ -123,7 +132,7 @@ test("a no covers only the scopes that were read, and the warrants it cannot spe
     /^Not a no: of the 16 warrants this lookup cannot tell about, 5 have scopes not revealed \(1 before the notice date, 2 past it, 2 refused\); 1 is revealed, but the page does not hold every transfer named; 10 are on older builds, kept here without the transfers\./,
   );
   assert.match(text, /The oldest reading used is of 2026-12-24 00:01:\d\d UTC/);
-  // One line, not an entry for each warrant. Every warrant of the page is accounted for: 6 read, 16 not.
+  // One line, not an entry for each warrant. Every warrant of the page is accounted for: 8 read, 16 not.
   assert.equal(s.body.byClass("holder-unknown").length, 1);
   assert.equal(s.body.byClass("holder-unknown")[0]!.all().filter((e) => e.tagName === "li" || e.tagName === "a").length, 0);
 });
