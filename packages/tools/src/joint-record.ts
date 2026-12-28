@@ -101,6 +101,8 @@ export interface SeparateRun {
   recordedAt: string;
   note: string;
   contract: string;
+  /** The build of this part's instance; absent when it is the record's own (parts are recorded on different days). */
+  wasmSha256?: string;
   deployedLedger: number;
   token: string;
   authority: JointAccount;
@@ -109,8 +111,17 @@ export interface SeparateRun {
   transactions: (JointTx & { method: string; command: string })[];
 }
 
-/** What the separate run must have handed off, in this order. */
-const HANDED_OFF = ["propose_authority", "open_warrant", "request_extension", "reveal_scope", "publish_delivery", "publish_delivery"];
+/** What the separate run must have handed off, in this order. A checked warrant leaves no delivery to publish: its parts are public since they were posted. */
+const HANDED_OFF = {
+  open_warrant: ["propose_authority", "open_warrant", "request_extension", "reveal_scope", "publish_delivery", "publish_delivery"],
+  open_checked_warrant: ["propose_authority", "open_checked_warrant", "request_extension", "reveal_scope"],
+};
+
+/** How many transactions `authority -- publish` hands off for a warrant: the reveal, and one per sealed delivery. */
+export const publishHandOffs = (checked: boolean, delivered: number): number => (checked ? 1 : 1 + delivered);
+
+/** The build the instance of the separate part runs. */
+export const separateWasm = (r: JointRecord): string => r.separate?.wasmSha256 ?? r.wasmSha256;
 
 export function readJointRecord(path: string): JointRecord {
   const r = JSON.parse(readFileSync(path, "utf8")) as JointRecord;
@@ -121,16 +132,14 @@ export function readJointRecord(path: string): JointRecord {
 /**
  * What recording the first run again keeps of the committed record: its
  * `separate` part (npm run demo:joint -- --separate), which that run does not
- * play and the page's build needs. Both parts name one build, so a separate
- * part of another build is refused here, before the run sends anything.
+ * play and the page's build needs. A part recorded with another build keeps
+ * that build's hash as its own.
  */
-export function keepSeparate(committed: JointRecord | null, wasmSha256: string): (run: JointRecord) => JointRecord {
+export function keepSeparate(committed: JointRecord | null): (run: JointRecord) => JointRecord {
   const separate = committed?.separate;
   if (!separate) return (run) => run;
-  if (committed.wasmSha256 !== wasmSha256) {
-    throw new Error(`the committed record's separate part was recorded with another build (${committed.wasmSha256.slice(0, 8)}, this run deploys ${wasmSha256.slice(0, 8)}), and one record holds one build: nothing was run. To record both again, delete "separate" from reference/joint-testnet.json, then run npm run demo:joint -- --record and npm run demo:joint -- --separate`);
-  }
-  return (run) => ({ ...run, separate });
+  const wasmSha256 = separateWasm(committed);
+  return (run) => ({ ...run, separate: wasmSha256 === run.wasmSha256 ? separate : { ...separate, wasmSha256 } });
 }
 
 /** Every recorded transaction of both runs, for the network's history archives (history.ts); the refused attempts are in no ledger. */
@@ -208,9 +217,10 @@ function coSignedLine(r: { contract: string; transactions: JointTx[] }, a: Joint
 function separateLines(s: SeparateRun): CheckLine[] {
   const at = "separate processes";
   const methods = s.transactions.map((t) => t.method);
+  const expected = methods[1] === "open_checked_warrant" ? HANDED_OFF.open_checked_warrant : HANDED_OFF.open_warrant;
   return [
     ...configurationLines(`${at}: authority`, s.authority, s.authority, "as recorded"),
-    line(methods.join() === HANDED_OFF.join() && s.warrant.openTx === s.transactions[1]?.hash && s.warrant.extensionTx === s.transactions[2]?.hash, `${at}: the record holds the hand-offs of register, open, extend and publish (${methods.join(", ")})`),
+    line(methods.join() === expected.join() && s.warrant.openTx === s.transactions[1]?.hash && s.warrant.extensionTx === s.transactions[2]?.hash, `${at}: the record holds the hand-offs of register, open, extend and publish (${methods.join(", ")})`),
     ...s.transactions.flatMap((t) => coSignedLine(s, s.authority, t.hash, t.method, `${at}: ${t.method}, from authority -- ${t.command}`)),
     line(s.warrant.openedAmount === s.warrant.sentAmount, `${at}: recorded opening ${xlm(s.warrant.openedAmount)} XLM, the sender's wallet sent ${xlm(s.warrant.sentAmount)} XLM`),
   ];
@@ -240,7 +250,13 @@ export function jointRecordChecks(r: JointRecord): CheckLine[] {
   out.push(...coSignedLine(r, r.organisation, r.warrant.organisationApproveTx, "approve", `approve by the organisation (guardian ${r.organisation.seat})`));
   const w = r.warrant;
   out.push(line(w.openedAmount === w.sentAmount && w.openedSenderBalance === w.walletBalance, `recorded opening by guardians ${w.openedBy.join(" and ")}: ${xlm(w.openedAmount)} XLM, the sender's wallet sent ${xlm(w.sentAmount)} XLM; balance after ${xlm(w.openedSenderBalance)} and ${xlm(w.walletBalance)} XLM`));
-  if (r.separate) out.push(...separateLines(r.separate));
+  if (r.separate) {
+    if (r.separate.wasmSha256 && r.separate.wasmSha256 !== r.wasmSha256) {
+      const code = recordedCodeLine(r.separate.wasmSha256);
+      out.push({ ...code, text: `separate processes: ${code.text}` });
+    }
+    out.push(...separateLines(r.separate));
+  }
   return out;
 }
 

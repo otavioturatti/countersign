@@ -5,11 +5,13 @@
  * was announced from, and every transaction the instance recorded.
  */
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 import { FeeBumpTransaction, Keypair, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import { TESTNET, errorMessage, explorerAccount, explorerContract, explorerTx, parseInstance, type InstanceFile, type InstanceGuardian } from "@warrant/chain";
+
+import { MAX_ITEMS } from "@warrant/core";
 
 import type { CheckLine } from "../checks.js";
 import type { HistoryReport, RecordedTx } from "../history.js";
@@ -56,7 +58,22 @@ export const NOT_SHOWN = [
 
 const CEREMONY = ["post_dkg", "post_dkg_shares", "confirm_dkg"];
 const POSSESSION = ["pop_commit", "pop_respond"];
-const DECISION = ["approve", "deliver"];
+/** The calls that decide and deliver: a checked warrant's delivery is eight deliver_item, an ordinary one's is one deliver. */
+const decisionOf = (r: MachinesRecord): [string, string] => ["approve", r.machines.transactions.some((t) => t.fn === "deliver_item") ? "deliver_item" : "deliver"];
+
+/** Whether the contract's transactions of a run are all there: the ceremony, two whole deliveries and what publishes them. */
+export function wholeRun(fns: readonly string[]): boolean {
+  const count = (fn: string) => fns.filter((f) => f === fn).length;
+  if (count("confirm_dkg") < 3) return false;
+  return count("open_checked_warrant") > 0 ? count("deliver_item") >= 2 * MAX_ITEMS && count("reveal_scope") >= 1 : count("deliver") >= 2 && count("publish_delivery") >= 2;
+}
+
+/** The absolute path of a record to write; its folder is made now, not found missing when the run ends. */
+export function recordPlace(path: string): string {
+  const out = resolve(path);
+  mkdirSync(dirname(out), { recursive: true });
+  return out;
+}
 
 export function parseRecord(json: unknown, source: string): MachinesRecord {
   const inst = parseInstance(json, source);
@@ -150,10 +167,11 @@ function envelopeProblem(t: MachineTx, contract: string): string | null {
  */
 export function machinesRecordChecks(r: MachinesRecord): CheckLine[] {
   const senders = sendersOf(r);
-  const [approved, delivered] = DECISION.map(senders) as [number[], number[]];
+  const decision = decisionOf(r);
+  const [approved, delivered] = decision.map(senders) as [number[], number[]];
   return [
     ...stepLines(r),
-    line(approved.length === 2 && sameSet(approved, delivered), `guardians ${approved.join(" and ")} approved warrant ${r.machines.warrant} and delivered`, `approvals of [${approved.join(",")}] and deliveries of [${delivered.join(",")}] in the record, not two guardians that did both`),
+    line(approved.length === 2 && sameSet(approved, delivered), `guardians ${approved.join(" and ")} approved warrant ${r.machines.warrant} and delivered${decision[1] === "deliver_item" ? ", each part checked by the contract when it was posted" : ""}`, `approvals of [${approved.join(",")}] and deliveries of [${delivered.join(",")}] in the record, not two guardians that did both`),
     ...r.machines.transactions.map((t) => {
       const why = envelopeProblem(t, r.contract);
       return line(why === null, `${t.fn}: signed by ${t.who}, ${t.source}, and hashes to ${t.hash}`, `${t.fn} of ${t.who} (${t.hash}): ${why}`);
@@ -186,7 +204,7 @@ export async function checkMachines(r: MachinesRecord, p: MachinesPort, expected
   if (!w) add(false, "", `the contract has no warrant ${r.machines.warrant}`);
   else {
     const said = [w.approvals, w.delivered];
-    DECISION.forEach((fn, k) => {
+    decisionOf(r).forEach((fn, k) => {
       const have = senders(fn);
       add(have.length >= 2 && sameSet(have, said[k]!), `warrant ${r.machines.warrant}: ${fn} came from guardians ${have.join(" and ")}, as the contract says`, `warrant ${r.machines.warrant}: the contract counts ${fn} from guardians [${said[k]!.join(",")}], the record has transactions of [${have.join(",")}]`);
     });

@@ -181,7 +181,7 @@ export async function guardianRole(m: Machine, index: number): Promise<void> {
       await run("next", "--wait", "1m");
       return (await delivered()) ? true : null;
     }, { timeoutMs: 10 * MIN, say });
-    say("approved and delivered: one sealed part, which only the authority opens");
+    say("approved and delivered: the contract checked each part when this machine posted it; only the authority can open the amount");
   } else say(`4. guardians ${APPROVERS.join(" and ")} answer the warrant; this machine does not, because two of three are enough`);
 
   const last = await again("the last announcement", () => announce(signer, [statusEntry(DONE)]), say);

@@ -24,7 +24,7 @@ export interface WasmPin {
   lacks?: string;
 }
 
-/** The pins of contracts/warrant, oldest first: the last one is the current build. None when the file is missing. */
+/** The pins of contracts/warrant, oldest first: the last one is the build new instances get. None when the file is missing. */
 export function warrantPins(root: string): WasmPin[] {
   const file = join(root, "deployments/warrant-wasm.json");
   if (!existsSync(file)) return [];

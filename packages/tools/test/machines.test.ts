@@ -2,17 +2,18 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { Keypair, TransactionBuilder } from "@stellar/stellar-sdk";
 
 import { REPO_ROOT } from "../src/infra.js";
-import { boardKeypair, dataOps, decodeBlob, encodeBlob, plain, readBlob, readSlot, readStatus, runLabel, type DataReader } from "../src/machines/board.js";
+import { blobBatches, boardKeypair, dataOps, decodeBlob, encodeBlob, plain, readBlob, readSlot, readStatus, runLabel, type DataReader } from "../src/machines/board.js";
 import { confirmCode, hashesIn, holdsSecret } from "../src/machines/command.js";
 import { noteProblem, setupProblem } from "../src/machines/guardian-machine.js";
-import { checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, parseRecord, readMachinesRecord, summaryMarkdown, type MachinesPort, type MachinesRecord } from "../src/machines/record.js";
+import { checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, parseRecord, readMachinesRecord, recordPlace, summaryMarkdown, wholeRun, type MachinesPort, type MachinesRecord } from "../src/machines/record.js";
 import { ADVICE, ARRIVAL_MINUTES, allArrived, arrivalMs } from "../src/machines/arrivals.js";
 import { Stop, again, until } from "../src/machines/wait.js";
 
@@ -70,7 +71,18 @@ test("machines: a document survives the trip through 64-byte entries, and a chan
   const { "setup.1": _gone, ...missing } = entries;
   await assert.rejects(readBlob(readerOf({ [COORDINATOR]: missing }), COORDINATOR, "setup"), /missing/);
   assert.throws(() => decodeBlob(Buffer.alloc(36, 255), []), /length/);
-  assert.throws(() => encodeBlob("setup", { x: noise(300) }), /too large/);
+  assert.throws(() => encodeBlob("setup", { x: noise(1200) }), /too large/);
+
+  // The sealed order of a checked warrant: four boxes of the largest order text, which no single transaction carries.
+  const order = { boxes: noise(4 * 138).match(/.{8832}/g) };
+  const batches = blobBatches(encodeBlob("warrant", order));
+  assert.ok(batches.length > 1 && batches.every((x) => x.length <= 100), "the network takes 100 operations in a transaction");
+  const seen: Record<string, Uint8Array> = {};
+  for (const [i, batch] of batches.entries()) {
+    for (const e of batch) seen[e.name] = e.value;
+    const read = await readBlob(readerOf({ [COORDINATOR]: seen }), COORDINATOR, "warrant");
+    assert.deepEqual(read, i < batches.length - 1 ? null : order, "nothing to read until the last transaction is in");
+  }
 });
 
 test("machines: data operations name the account they write to", () => {
@@ -192,6 +204,37 @@ test("machines: the check passes a run whose transactions each guardian's own ac
   assert.deepEqual(parseRecord(JSON.parse(JSON.stringify(r)), "x"), r);
   const lines = await checkMachines(r, port(r), new Map(G.map((g, i) => [i + 1, g])));
   assert.equal(exitCode(lines), 0, lines.map((l) => `${l.verdict} ${l.text}`).join("\n"));
+});
+
+test("machines: a run with a checked warrant is whole with eight parts from each of two guardians, and its check says who checked them", async () => {
+  const ceremony = ["confirm_dkg", "confirm_dkg", "confirm_dkg"];
+  const parts = Array.from({ length: 16 }, () => "deliver_item");
+  const checked = [...ceremony, "open_checked_warrant", ...parts, "reveal_scope"];
+  assert.equal(wholeRun(checked), true);
+  assert.equal(wholeRun(checked.slice(0, -1)), false, "the scope is not revealed yet");
+  assert.equal(wholeRun([...ceremony, "open_checked_warrant", ...parts.slice(1), "reveal_scope"]), false, "a part is not in the events yet");
+  const ordinary = [...ceremony, "open_warrant", "deliver", "deliver", "reveal_scope", "publish_delivery", "publish_delivery"];
+  assert.equal(wholeRun(ordinary), true);
+  assert.equal(wholeRun(ordinary.slice(0, -1)), false);
+
+  const r = record();
+  r.machines.transactions = r.machines.transactions.flatMap((t) => (t.fn === "deliver" ? Array.from({ length: 8 }, (_, i) => ({ ...t, fn: "deliver_item", hash: `${i}${t.hash.slice(1)}` })) : [t]));
+  assert.deepEqual(await failsOf(r, port(r)), []);
+  assert.match((await checkMachines(r, port(r))).map((l) => l.text).join("\n"), /deliver_item came from guardians 2 and 3/);
+  assert.match(machinesRecordChecks(r).map((l) => l.text).join("\n"), /approved warrant 1 and delivered, each part checked by the contract when it was posted/);
+  r.machines.transactions = r.machines.transactions.filter((t) => !(t.fn === "deliver_item" && t.who === "guardian 3"));
+  assert.match((await failsOf(r, port(r))).join(), /deliver_item/);
+});
+
+test("machines: the folder of the record is made when the run starts", () => {
+  const dir = mkdtempSync(join(tmpdir(), "warrant-machines-test-"));
+  try {
+    const out = recordPlace(join(dir, ".state", "deep", "machines-local.json"));
+    assert.ok(existsSync(join(dir, ".state", "deep")));
+    assert.equal(existsSync(out), false, "the file itself is written by the run");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("machines: the check fails on other guardians, another sender, a missing step or a vote with no transaction", async () => {

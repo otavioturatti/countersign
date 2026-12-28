@@ -36,11 +36,22 @@ export interface DemoTransfer {
   aliceBalanceAfter?: string;
 }
 
+/** The second, ordinary warrant of the default run. */
+export interface SecondWarrant {
+  warrantId: number;
+  noticeAt: number;
+  expiresAt: number;
+  decided?: boolean;
+  published?: boolean;
+}
+
 export interface DemoState {
   version: 1;
   rogue: RogueMode;
   /** npm run demo -- --full: with the extension and challenge_item. */
   full?: boolean;
+  /** npm run demo -- --ordinary: no checked warrant. Absent in folders from before the choice, which are ordinary. */
+  ordinary?: boolean;
   startedAt: string;
   elapsedMs: number;
   runs: number;
@@ -65,11 +76,16 @@ export interface DemoState {
   noticeAt?: number;
   expiresAt?: number;
   decided?: boolean;
+  /** Checked: the transaction of the wrong part the contract refused. */
+  refusedPart?: string;
+  second?: SecondWarrant;
   opened?: { amount: string; senderBalance: string; used: number[]; invalid: number[] };
   /** --full: the authority's extension request and whether two guardians applied it. */
   extension?: { previousNoticeAt: number; newNoticeAt: number; applied: boolean };
   /** --full: the challenge_item sent on a published item. */
   challenge?: { guardian: number; slot: number; valid: boolean; hash: string; instructions: number };
+  /** --full: the challenge_point sent on the checked warrant. */
+  pointChallenge?: { slot: number; valid: boolean; hash: string; instructions: number };
   lateFlagged?: boolean;
   published?: boolean;
   /** The order texts were published with their salts at the notice date. */
@@ -81,12 +97,12 @@ export interface DemoState {
 export const statePath = (dir: string) => join(dir, "state.json");
 
 /**
- * The state without its warrant and everything that came from it (decision,
+ * The state without its warrants and everything that came from it (decision,
  * opening, extension, challenge, trail), for a run that opens a fresh one;
  * the accounts, contracts, transfers and the list of transactions stay.
  */
 export function forgetWarrant(s: DemoState): DemoState {
-  const { warrantId: _w, noticeAt: _n, expiresAt: _e, decided: _d, opened: _o, extension: _x, challenge: _c, lateFlagged: _l, published: _p, textsPublished: _t, done: _f, ...rest } = s;
+  const { warrantId: _w, noticeAt: _n, expiresAt: _e, decided: _d, refusedPart: _r, second: _s, pointChallenge: _pc, opened: _o, extension: _x, challenge: _c, lateFlagged: _l, published: _p, textsPublished: _t, done: _f, ...rest } = s;
   return rest;
 }
 

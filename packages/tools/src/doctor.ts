@@ -190,7 +190,7 @@ export function describeAction(a: Action): string {
   if (a.kind === "extend") return `renew ${a.names.join(", ")} to ${TARGET_DAYS} days (extend_footprint_ttl)`;
   if (a.kind === "wasm") return `restore or upload the ${a.role} wasm`;
   if (a.kind === "verifier") return "deploy a new verifier with the same five keys";
-  return "deploy a new demo (npm run demo, about 6 minutes, many transactions)";
+  return "deploy a new demo (npm run demo, about 8 minutes, many transactions)";
 }
 
 async function repair(actions: Action[], o: { noRedeploy: boolean }, out: Sink): Promise<number> {

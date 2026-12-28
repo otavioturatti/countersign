@@ -8,7 +8,10 @@
  * folder to the other, as a person would send it.
  *
  * register, open, extend and publish all go through --handoff. The guardians,
- * the token and the transfer are this script's, on a fresh instance. It is
+ * the token and the transfer are this script's, on a fresh instance. The
+ * warrant is a checked one, the default of npm run authority on this build:
+ * its deliveries are public from the start, so publish hands off one file,
+ * the reveal of the scope. It is
  * one computer: two processes and two folders, not two machines. The result
  * goes into the `separate` part of reference/joint-testnet.json.
  */
@@ -41,7 +44,7 @@ import { handoffPath } from "../../../cli/src/cosign.js";
 import { approveAndDeliver, approveExtension, dkgStep, guardianContext, runNext, type GuardianContext } from "../../../guardian/src/guardian.js";
 import { initIdentity, type Identity } from "../../../guardian/src/identity.js";
 import { REPO_ROOT, wasmBytes } from "../infra.js";
-import { jointLiveChecks, jointRecordChecks, jointRecordPath, liveJointReader, readJointRecord, type SeparateRun } from "../joint-record.js";
+import { jointLiveChecks, jointRecordChecks, jointRecordPath, liveJointReader, publishHandOffs, readJointRecord, type SeparateRun } from "../joint-record.js";
 import { bold, checkLine, dim, xlm } from "../ui.js";
 import { DEMO_PROFILE } from "./profile.js";
 import { deposit, engine, merge, register, sdkClient, transfer, wallet } from "./wallets.js";
@@ -219,7 +222,10 @@ export async function runSeparate(tmp: string, shared: SharedSteps): Promise<voi
   await approveAndDeliver(ctxs[0]!, id, { waitSeconds: 0, emit: quiet, recordFromReading: true });
   await approveAndDeliver(ctxs[1]!, id, { waitSeconds: 0, emit: quiet, recordFromReading: true });
   await runNext(ctxs[0]!, { waitSeconds: 0, emit: quiet });
-  if ((await chain.warrant(id))!.delivered.length !== 2) throw new Error("two guardians did not deliver");
+  const { delivered } = (await chain.warrant(id))!;
+  if (delivered.length !== 2) throw new Error("two guardians did not deliver");
+  const checked = (await chain.blindedPoints(id)) !== null;
+  say(`  guardians ${delivered.join(" and ")} delivered${checked ? ": the contract checked each of their 8 parts" : ""}`);
 
   const extension = join(requester.home, "extension.txt");
   writeFileSync(extension, "Example Court, testnet fiction: order demo-joint/3, later notice\n");
@@ -233,14 +239,15 @@ export async function runSeparate(tmp: string, shared: SharedSteps): Promise<voi
   if (openedAmount !== AMOUNT.toString()) throw new Error(`the requester opened ${openedAmount}, Alice sent ${AMOUNT}`);
   say(`  the requester's process opened ${xlm(openedAmount)} XLM; waiting for the notice date ${new Date(noticeAt * 1000).toISOString()}`);
   while ((await chain.now()) <= noticeAt) await sleep(5000);
-  await handOff(["publish", String(id), "--record"], 3);
+  await handOff(["publish", String(id), "--record"], publishHandOffs(checked, delivered.length));
 
   if (requester.keyFiles().join() !== "authority.json" || court.keyFiles().join() !== "cosigner.json") throw new Error("a party's folder holds another key than its own");
 
   const separate: SeparateRun = {
     recordedAt: new Date().toISOString(),
-    note: "npm run demo:joint -- --separate: a second instance. The requester ran npm run authority (register, open, extend, publish, each with --handoff) and the court ran npm run cosign, in separate processes with separate home folders, each holding only its own key; the once-signed file was copied from one folder to the other. Both ran on one computer. The guardians were played by the script. No secret is recorded.",
+    note: `npm run demo:joint -- --separate: a second instance. The requester ran npm run authority (register, open, extend, publish, each with --handoff) and the court ran npm run cosign, in separate processes with separate home folders, each holding only its own key; the once-signed file was copied from one folder to the other. Both ran on one computer. The warrant is ${checked ? "a checked one: its parts were verified by the contract when they were posted, so publishing it is one transaction" : "an ordinary one"}. The guardians were played by the script. No secret is recorded.`,
     contract: d.contractId,
+    ...(committed.wasmSha256 === wasmSha256 ? {} : { wasmSha256 }),
     deployedLedger: d.tx.ledger,
     token: stack.token,
     authority,

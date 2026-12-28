@@ -16,13 +16,16 @@ import { TESTNET, describeCall, type AccountSigners } from "@warrant/chain";
 import { fromHex } from "@warrant/core";
 
 import { REPO_ROOT } from "../src/infra.js";
-import { keepSeparate, jointLiveChecks, jointRecordChecks, jointRecordPath, jointTransactions, readJointRecord, type JointReader, type JointRecord } from "../src/joint-record.js";
+import { keepSeparate, jointLiveChecks, jointRecordChecks, jointRecordPath, jointTransactions, publishHandOffs, readJointRecord, separateWasm, type JointReader, type JointRecord } from "../src/joint-record.js";
 import { quorumOnly } from "./helpers.js";
 import { INCOMPLETE, parseVerifyArgs, runVerify, type VerifyDeps } from "../src/verify.js";
 
 const recorded = (): JointRecord => readJointRecord(jointRecordPath());
 const failures = (r: JointRecord) => jointRecordChecks(r).filter((l) => l.verdict !== "ok").map((l) => l.text);
 const openOf = (r: JointRecord) => r.transactions.find((t) => t.hash === r.warrant.openTx)!;
+
+/** The wasm hash each recorded contract runs: the two parts may be of different builds. */
+const builds = (r: JointRecord) => async (contract: string) => (contract === r.contract ? r.wasmSha256 : r.separate!.wasmSha256!);
 
 /** The ledger as the record says it is, with changes. */
 function ledger(r: JointRecord, o: { signers?: (a: AccountSigners) => AccountSigners; envelope?: (hash: string) => string | null; approvals?: number[]; published?: number[]; noticeAt?: number } = {}): JointReader {
@@ -110,10 +113,10 @@ test("joint record, live: a transaction the RPC forgot is said so and does not f
   const r = recorded();
   const { lines: gone, gone: hashes } = await jointLiveChecks(r, ledger(r, { envelope: () => null }));
   assert.equal(gone.filter((l) => l.verdict === "fail").length, 0);
-  assert.equal(gone.filter((l) => l.verdict === "info" && /no longer has it/.test(l.text)).length, 2 + 6);
+  assert.equal(gone.filter((l) => l.verdict === "info" && /no longer has it/.test(l.text)).length, 2 + r.separate!.transactions.length);
   assert.deepEqual(hashes, [r.warrant.openTx, r.warrant.organisationApproveTx, ...r.separate!.transactions.map((t) => t.hash)]);
   const { lines: swapped } = await jointLiveChecks(r, ledger(r, { envelope: () => "AAAA" }));
-  assert.equal(swapped.filter((l) => l.verdict === "fail").length, 2 + 6);
+  assert.equal(swapped.filter((l) => l.verdict === "fail").length, 2 + r.separate!.transactions.length);
 });
 
 test("verify --joint: offline reads no network, online adds the ledger, and it takes no other option", async () => {
@@ -129,7 +132,7 @@ test("verify --joint: offline reads no network, online adds the ledger, and it t
       throw new Error("no instance is read");
     },
     sleep: async () => undefined,
-    code: async () => r.wasmSha256,
+    code: builds(r),
     registry: quorumOnly,
     joint: { ...reader, signers: (a) => ((reads += 1), reader.signers(a)) },
   };
@@ -164,7 +167,7 @@ test("verify --joint --history asks the archives, and without --history only for
       asked += 1;
       throw new Error("no network in a test");
     };
-    const code = await runVerify(parseVerifyArgs(["--joint", ...argv]), { out: (l: string) => out.push(l), root: REPO_ROOT, joint: ledger(r, envelope ? { envelope } : {}), historyFetch, registry: quorumOnly, code: async () => r.wasmSha256 } as unknown as VerifyDeps);
+    const code = await runVerify(parseVerifyArgs(["--joint", ...argv]), { out: (l: string) => out.push(l), root: REPO_ROOT, joint: ledger(r, envelope ? { envelope } : {}), historyFetch, registry: quorumOnly, code: builds(r) } as unknown as VerifyDeps);
     return { code, asked, text: out.join("\n") };
   };
   const plain = await run([]);
@@ -175,20 +178,20 @@ test("verify --joint --history asks the archives, and without --history only for
   assert.match(asked.text, new RegExp(`${jointTransactions(r).length} NOT checked`));
   const gone = await run([], () => null);
   assert.equal(gone.code, INCOMPLETE);
-  assert.match(gone.text, /[^0-9]8 NOT checked/);
+  assert.match(gone.text, new RegExp(`[^0-9]${2 + r.separate!.transactions.length} NOT checked`));
   assert.throws(() => parseVerifyArgs(["--joint", "--offline", "--history"]), /--history reads the network/);
 });
 
 test("separate processes: every hand-off of register, open, extend and publish is checked, and a missing one, a lone signature or another amount fails", () => {
   const r = recorded();
   const lines = jointRecordChecks(r).filter((l) => l.text.startsWith("separate processes"));
-  assert.equal(lines.filter((l) => /carries 2 valid signature\(s\)/.test(l.text)).length, 6);
+  assert.equal(lines.filter((l) => /carries 2 valid signature\(s\)/.test(l.text)).length, r.separate!.transactions.length);
   assert.match(r.note, /CLI check/, "the stray authority on the first instance is stated");
 
   const missing = recorded();
   missing.separate!.transactions.splice(2, 1);
   assert.match(failures(missing).join("\n"), /holds the hand-offs/);
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < r.separate!.transactions.length; i += 1) {
     const one = recorded();
     const t = one.separate!.transactions[i]!;
     const tx = TransactionBuilder.fromXDR(t.envelope!, TESTNET.passphrase) as Transaction;
@@ -201,13 +204,34 @@ test("separate processes: every hand-off of register, open, extend and publish i
   assert.equal(failures(amount).length, 1);
 });
 
-test("recording the first run again keeps the separate run of the committed record, or refuses before anything is sent", () => {
+test("recording the first run again keeps the separate run of the committed record, with the build it ran on", () => {
   const committed = recorded();
   const { separate: _dropped, ...again } = recorded();
-  assert.deepEqual(keepSeparate(committed, committed.wasmSha256)(again).separate, committed.separate);
-  assert.equal(keepSeparate(null, committed.wasmSha256)(again).separate, undefined, "no committed record: nothing to keep");
-  assert.equal(keepSeparate(again, "ab".repeat(32))(again).separate, undefined);
-  assert.throws(() => keepSeparate(committed, "ab".repeat(32)), /separate part.*another build.*--separate/);
+  assert.deepEqual(keepSeparate(committed)(again).separate, committed.separate);
+  assert.equal(keepSeparate(null)(again).separate, undefined, "no committed record: nothing to keep");
+  assert.equal(keepSeparate(again)(again).separate, undefined);
+  const other = keepSeparate(committed)({ ...again, wasmSha256: "ab".repeat(32) });
+  assert.deepEqual(other.separate, { ...committed.separate, wasmSha256: separateWasm(committed) });
+  assert.equal(separateWasm(other), separateWasm(committed), "a run on another build does not change what the kept part ran on");
+});
+
+test("separate processes: a checked warrant hands off one file at publication, an ordinary one a file per delivery too", () => {
+  assert.equal(publishHandOffs(true, 2), 1);
+  assert.equal(publishHandOffs(false, 2), 3);
+  const holds = (methods: string[]) => {
+    const r = recorded();
+    const t = r.separate!.transactions[0]!;
+    r.separate!.transactions = methods.map((method, i) => ({ ...t, method, hash: String(i) }));
+    r.separate!.warrant.openTx = "1";
+    r.separate!.warrant.extensionTx = "2";
+    return jointRecordChecks(r).find((l) => /holds the hand-offs/.test(l.text))!.verdict;
+  };
+  const first = ["propose_authority", "open_checked_warrant", "request_extension", "reveal_scope"];
+  assert.equal(holds(first), "ok");
+  assert.equal(holds([...first, "publish_delivery"]), "fail");
+  const ordinary = first.map((m) => (m === "open_checked_warrant" ? "open_warrant" : m));
+  assert.equal(holds(ordinary), "fail", "an ordinary warrant with its deliveries not published");
+  assert.equal(holds([...ordinary, "publish_delivery", "publish_delivery"]), "ok");
 });
 
 test("separate processes, live: a notice date nobody moved, or a trail not published, fails", async () => {

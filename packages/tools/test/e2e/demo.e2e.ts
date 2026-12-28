@@ -5,7 +5,7 @@
  * production path does this) and the SDK's auditTransfer(k, transfer 1) must
  * equal what the authority opened through the warrant.
  *
- *   npm run test:e2e                              (fresh demo, about 6 minutes, needs Friendbot)
+ *   npm run test:e2e                              (fresh demo, about 8 minutes, needs Friendbot)
  *   WARRANT_DEMO_E2E_DIR=.warrant-demo npm run test:e2e   (check a demo that already ran)
  */
 
@@ -38,16 +38,18 @@ function run(script: string, args: string[], env: Record<string, string>): Promi
   });
 }
 
-test("npm run demo on the testnet: ten steps, resumable, and the opening equals auditTransfer (test oracle)", { timeout: 40 * 60_000 }, async () => {
+test("npm run demo on the testnet: eleven steps, resumable, and the opening equals auditTransfer (test oracle)", { timeout: 40 * 60_000 }, async () => {
   const given = process.env.WARRANT_DEMO_E2E_DIR;
   const dir = given ? resolve(given) : join(mkdtempSync(join(tmpdir(), "warrant-demo-e2e-")), "demo");
   const env = { WARRANT_DEMO_DIR: dir };
   if (!given) {
     const first = await run("packages/tools/src/demo/main.ts", [], env);
     assert.equal(first.code, 0, first.out.slice(-3000));
-    for (let n = 1; n <= 10; n += 1) assert.match(first.out, new RegExp(`\\[${n}/10\\]`));
+    for (let n = 1; n <= 11; n += 1) assert.match(first.out, new RegExp(`\\[${n}/11\\]`));
     assert.match(first.out, /done in \d+/);
     assert.match(first.out, /reads Carol's side of transfer 3: amount 9\.9 XLM/);
+    assert.match(first.out, /WRONG PART REFUSED by the contract \(BadProof\)/);
+    assert.match(first.out, /violation recorded by the contract in warrant 2: WrongPoint by guardian 2/);
     assert.match(first.out, /transfer 2 with guardian 2's smuggled partial: fails/);
   }
   const before = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as DemoState;

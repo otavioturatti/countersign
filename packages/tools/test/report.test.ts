@@ -5,9 +5,13 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
+import { REPO_ROOT } from "../src/infra.js";
 import { renderReport } from "../src/report.js";
+import { parseSnapshot } from "../src/snapshot.js";
 import type { EventJson, Snapshot, TxJson } from "../src/snapshot.js";
 import { sha256 } from "@noble/hashes/sha2";
 
@@ -194,4 +198,17 @@ test("costs: a short payer name such as guardian 3 stays on one line", async () 
   const s = await sc.snapshot();
   s.txs = [{ hash: "ab".repeat(32), ledger: 1, closedAt: "2026-12-16T01:00:00Z", fn: "post_dkg", source: s.guardians[2]!.address, feeCharged: "100", who: "guardian 3" } as TxJson];
   assert.match(renderReport(s), /<td class="nw">guardian 3<\/td>/);
+});
+
+test("a checked warrant: the report shows the parts the contract accepted, and names the authority's false point, from the events or from the records", () => {
+  const s = parseSnapshot(readFileSync(join(REPO_ROOT, "reference/checked-snapshot.json"), "utf8"));
+  const article = (html: string, id: number) => new RegExp(`<article class="warrant" id="warrant-${id}">.*?</article>`, "s").exec(html)![0];
+  const one = article(renderReport(s), 1);
+  assert.equal(one.match(/<td>8 of 8<\/td>/g)!.length, 2);
+  assert.match(one, /each part was verified by the contract when it was posted/);
+  assert.doesNotMatch(one, /No delivery|False blinded point/);
+  assert.match(article(renderReport(s), 2), /False blinded point\..*by the authority: blinded point 0 .*recorded by the contract on/);
+  const records = renderReport({ ...s, events: [] });
+  assert.equal(article(records, 1).match(/the contract verified and accepted its eight parts/g)!.length, 2);
+  assert.match(article(records, 2), /blinded point 0 recomputed on chain: it is NOT the scope/);
 });

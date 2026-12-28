@@ -77,6 +77,22 @@ export interface PointLines {
   violations: { guardian: number; kind: "OutOfScope" | "WrongPoint"; event: string; slot: number }[];
 }
 
+/** A blinded point of the authority's that the revealed scope and salt do not give. `recordedAt`: when the contract recorded it, or null. */
+export interface AuthorityFault {
+  slot: number;
+  guardians: number[];
+  recordedAt: number | null;
+}
+
+/** The authority's false points: those recomputed here, and any the contract recorded. */
+export function authorityFaults(wj: WarrantJson): AuthorityFault[] {
+  const { scope, checked } = wj;
+  if (!checked) return [];
+  const recorded = checked.faults.map((f) => ({ slot: f.slot, guardians: [...f.guardians], recordedAt: f.recordedAt }));
+  const wrong = scope ? wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex)) : [];
+  return [...recorded, ...wrong.filter((slot) => !recorded.some((f) => f.slot === slot)).map((slot) => ({ slot, guardians: [], recordedAt: null }))].sort((a, b) => a.slot - b.slot);
+}
+
 /** After the reveal: every blinded point recomputed from the public salt and scope, and the recorded faults. */
 export function pointLines(o: CheckedInput): PointLines {
   const { id, scope, checked } = o.wj;

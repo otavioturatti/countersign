@@ -314,8 +314,8 @@ export interface PinnedBuild {
 export type Pinned = string | PinnedBuild;
 
 /**
- * Of a superseded build, the current build (the end of its chain of supersededBy, verification of Dec 20 round 2,
- * R3) and what it lacks: what each build of the chain before the current one lacks, in order.
+ * Of a superseded build, the build that replaces it (the end of its chain of supersededBy, verification of Dec 20 round 2,
+ * R3) and what it lacks: what each build of the chain before that one lacks, in order.
  */
 export function supersededText(pin: { name?: string; supersededBy?: string; lacks?: string }, pins: readonly { name?: string; supersededBy?: string; lacks?: string }[]): string {
   const lacks: string[] = [];
@@ -331,7 +331,7 @@ export function supersededText(pin: { name?: string; supersededBy?: string; lack
     }
     cur = next;
   }
-  return `superseded (the current build is ${cur.name}): it lacks ${lacks.join("; and ")}`;
+  return `superseded (by ${cur.name}): it lacks ${lacks.join("; and ")}`;
 }
 
 /** The line on the code the instance runs, `w`, given the pinned builds. */

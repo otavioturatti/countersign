@@ -16,7 +16,7 @@
  * Node API.
  */
 
-import { partialOf } from "./checked-checks.js";
+import { authorityFaults, partialOf, type AuthorityFault } from "./checked-checks.js";
 import { eventKey, type Snapshot, type WarrantJson } from "./snapshot.js";
 
 export type HolderRole = "sender" | "receiver" | "sender and receiver";
@@ -71,7 +71,10 @@ export interface HolderWarrant {
   /** When LATE was recorded, or null; `late` is also true for a warrant whose state is Late. */
   lateFlaggedAt: number | null;
   late: boolean;
+  /** What guardians did, as the contract recorded it. */
   violations: HolderViolation[];
+  /** Checked warrant: blinded points the authority published that its revealed scope does not give. */
+  authorityFaults: AuthorityFault[];
 }
 
 /** A warrant whose scope is not public: the lookup cannot tell whom it names. */
@@ -179,6 +182,7 @@ export function holderLookup(s: Snapshot, account: string): HolderAnswer {
       lateFlaggedAt: w.warrant.lateFlaggedAt,
       late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
       violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
+      authorityFaults: authorityFaults(w),
     });
   }
   return a;
@@ -248,6 +252,12 @@ export function deliveredText(w: Pick<HolderWarrant, "delivered" | "published" |
   return `${guardiansText(w.delivered)}; ${enough}; published by ${guardiansText(w.published)}${some ? `; ${some}` : ""}`;
 }
 
+/** A false blinded point in words: whose fault it is, and whether the contract recorded it. */
+export function authorityFaultText(f: AuthorityFault): string {
+  const given = f.guardians.length === 0 ? "no guardian gave a part for it" : `${plural(f.guardians.length, "guardian", "guardians")} ${and(f.guardians)} had given a part for it`;
+  return `by the authority: blinded point ${f.slot} stands for something its revealed scope does not name; ${f.recordedAt === null ? "the contract has not been asked to record it yet (challenge_point)" : `recorded by the contract on ${utc(f.recordedAt)}, ${given}`}`;
+}
+
 /** The answer as plain lines, for the terminal. */
 export function holderLines(a: HolderAnswer): string[] {
   const out: string[] = [`${namedSentence(a)}.`];
@@ -267,7 +277,8 @@ export function holderLines(a: HolderAnswer): string[] {
     if (w.rejections.length) out.push(row("refused", guardiansText(w.rejections)));
     out.push(row("delivered", deliveredText(w)));
     out.push(row("late", lateText(w)));
-    out.push(row("violations", w.violations.length === 0 ? "none recorded" : w.violations.map((v) => `${v.kind} by guardian ${v.guardian} (item ${v.slot}), recorded on ${utc(v.recordedAt)}`).join("; ")));
+    const violations = [...w.authorityFaults.map(authorityFaultText), ...w.violations.map((v) => `${v.kind} by guardian ${v.guardian} (item ${v.slot}), recorded on ${utc(v.recordedAt)}`)];
+    out.push(row("violations", violations.join("; ") || "none recorded"));
   }
   const sealed = sealedSentences(a.sealed);
   if (sealed.length || a.unread.length) out.push("");

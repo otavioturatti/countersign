@@ -43,10 +43,10 @@ import { DEFAULT_VERIFIER, REPO_ROOT, codeKey, deployContract, ensureWasm, resto
 import { LiveReader, describeEnvelope, infoOf } from "../live.js";
 import { xlm } from "../ui.js";
 import { allArrived, arrivalMs } from "./arrivals.js";
-import { COORDINATOR_SLOT, DONE, GUARDIANS, READY, announce, encodeBlob, failedStatus, guardianSlot, readData, readSlot, readStatus, statusEntry } from "./board.js";
+import { COORDINATOR_SLOT, DONE, GUARDIANS, READY, announce, announceBlob, failedStatus, guardianSlot, readData, readSlot, readStatus, statusEntry } from "./board.js";
 import { APPROVERS, type WarrantNote } from "./guardian-machine.js";
 import { fund, header, type Machine } from "./machine.js";
-import { parseRecord, summaryMarkdown, type MachineTx, type MachinesRecord } from "./record.js";
+import { parseRecord, summaryMarkdown, wholeRun, type MachineTx, type MachinesRecord } from "./record.js";
 import { Stop, again, until } from "./wait.js";
 
 const MIN = 60_000;
@@ -154,7 +154,7 @@ async function coordinate(m: Machine, o: { out: string; url: string | null; comm
     labels: {},
     sealedDocuments: {},
   };
-  link("the instance file, announced on this machine's own account", (await announce(me, encodeBlob("setup", file))).hash);
+  link("the instance file, announced on this machine's own account", (await announceBlob(me, "setup", file)).hash);
   const chain = new WarrantClient(d.contractId, d.tx.ledger);
   const gk = await until("the group key and its proof of possession", async () => {
     await failed();
@@ -204,10 +204,10 @@ async function coordinate(m: Machine, o: { out: string; url: string | null; comm
   if (reg) link(`the authority ${authority.address} registers, with a proof of possession of its key; the two guardians endorse it when they approve`, reg.hash);
   const transfers = new RpcTransferLookup(token.contractId);
   const items = await again("reading the transfer", () => scopeFromTransfers(transfers, [{ txHash: fromHex(sent) }]), say);
-  const w = await openWarrant(chain, authority, { items, checked: false, legalText: LEGAL_TEXT, noticeIn: NOTICE_IN, expiresIn: EXPIRES_IN });
-  link(`warrant ${w.id} opened; guardians can answer until ${new Date(w.expiresAt * 1000).toISOString()}`, w.tx.hash);
+  const w = await openWarrant(chain, authority, { items, checked: true, legalText: LEGAL_TEXT, noticeIn: NOTICE_IN, expiresIn: EXPIRES_IN });
+  link(`checked warrant ${w.id} opened: the contract will verify each guardian's part when it is posted; guardians can answer until ${new Date(w.expiresAt * 1000).toISOString()}`, w.tx.hash);
   file = { ...recordOpened(file, authority, w), contract: d.contractId };
-  link("the sealed order, announced on this machine's own account", (await announce(me, encodeBlob("warrant", { id: w.id, authority: authority.address, file } satisfies WarrantNote))).hash);
+  link("the sealed order, announced on this machine's own account", (await announceBlob(me, "warrant", { id: w.id, authority: authority.address, file } satisfies WarrantNote)).hash);
   await until(`the deliveries of guardians ${APPROVERS.join(" and ")}`, async () => {
     const now = await chain.warrant(w.id);
     if (now && now.delivered.length >= 2) return true;
@@ -224,7 +224,7 @@ async function coordinate(m: Machine, o: { out: string; url: string | null; comm
   if (ev.amount !== AMOUNT || ev.senderBalance !== walletBalance || !ev.cTransferOk || !ev.channelsAgree) throw new Stop("the opened amount is not what the sender's wallet says");
   say("THE SAME AMOUNT");
 
-  say("8. the notice date: the authority publishes the trail");
+  say("8. the notice date: the authority reveals which transfer it asked for (the parts are public since they were posted)");
   await until("the notice date", async () => ((await chain.now()) > w.noticeAt ? true : null), { timeoutMs: 10 * MIN, say });
   const trail = await again("publishing the trail", () => publishTrail(chain, authority, w.id), say);
   for (const t of trail) link("published", t.hash);
@@ -280,6 +280,5 @@ async function contractTransactions(inst: DeployedInstance, names: ReadonlyMap<s
     const d = describeEnvelope(tx.envelopeXdr);
     if (d.contract === inst.contract) out.push({ hash, ledger: tx.ledger, who: names.get(d.source) ?? "another account", source: d.source, fn: d.fn, envelope: tx.envelopeXdr.toXDR("base64") });
   }
-  const count = (fn: string) => out.filter((t) => t.fn === fn).length;
-  return count("confirm_dkg") >= 3 && count("deliver") >= 2 && count("publish_delivery") >= 2 ? out : null;
+  return wholeRun(out.map((t) => t.fn)) ? out : null;
 }

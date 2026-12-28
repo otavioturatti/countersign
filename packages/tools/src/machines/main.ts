@@ -40,7 +40,7 @@ import { plain } from "./board.js";
 import { coordinatorRole } from "./coordinator.js";
 import { guardianRole } from "./guardian-machine.js";
 import { cleanUp, machine, type Machine } from "./machine.js";
-import { NOT_SHOWN, checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, readMachinesRecord, type MachinesPort, type MachinesRecord } from "./record.js";
+import { NOT_SHOWN, checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, readMachinesRecord, recordPlace, type MachinesPort, type MachinesRecord } from "./record.js";
 
 function option(argv: string[], name: string): string | undefined {
   const i = argv.indexOf(name);
@@ -92,7 +92,7 @@ async function role(name: string, argv: string[]): Promise<number> {
   const env = process.env;
   const run = { repository: env.GITHUB_REPOSITORY ?? "", runId: env.GITHUB_RUN_ID ?? "", attempt: env.GITHUB_RUN_ATTEMPT ?? "" };
   const say = (text: string) => text.split("\n").forEach(stdout);
-  const out = resolve(option(argv, "--out") ?? "machines-testnet.json");
+  const out = recordPlace(option(argv, "--out") ?? "machines-testnet.json");
   const index = Number(argv[0]);
   if (name === "guardian" && ![1, 2, 3].includes(index)) throw new Error("guardian needs its number: 1, 2 or 3");
   const m: Machine = machine(run, say);
@@ -115,7 +115,7 @@ async function role(name: string, argv: string[]): Promise<number> {
 
 /** The four roles as four processes, each with its own folder, given nothing but the run's public name. */
 async function local(argv: string[]): Promise<number> {
-  const out = resolve(option(argv, "--out") ?? join(REPO_ROOT, ".state", "machines-local.json"));
+  const out = recordPlace(option(argv, "--out") ?? join(REPO_ROOT, ".state", "machines-local.json"));
   const env: NodeJS.ProcessEnv = { ...process.env, GITHUB_REPOSITORY: "local/warrant", GITHUB_RUN_ID: `local-${randomBytes(6).toString("hex")}`, GITHUB_RUN_ATTEMPT: "1" };
   for (const k of ["GITHUB_ACTIONS", "GITHUB_SERVER_URL", "GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"]) delete env[k];
   const start = (tag: string, args: string[]) =>

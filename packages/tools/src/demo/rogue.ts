@@ -13,7 +13,8 @@
  *
  * The contract cannot see this at delivery (the bundle is sealed); it is
  * recorded as a violation, and the guardian suspended, when the trail is
- * published.
+ * published. On a checked warrant it can try the same (wrongPart), and the
+ * contract refuses the part when it is posted.
  */
 
 import type { FoundTransfer, TransferLookup } from "@warrant/chain";
@@ -21,8 +22,10 @@ import {
   deliverPartial,
   deliveryCtx,
   deliveryProofToBytes,
+  makePart,
   pointFromBytes,
   pointToBytes,
+  type CheckedPart,
   type DeliveryItem,
   type Point,
   type ScopeItem,
@@ -68,6 +71,16 @@ export async function rogueBundle(i: RogueInput): Promise<DeliveryItem[]> {
   if (i.mode === "disguise") items.push(item(i, i.scope[0]!.event, pointFromBytes(smuggledPoint), smuggledPoint));
   else items.push(item(i, i.smuggle.event, i.smuggle.transfer.rE, smuggledPoint));
   return items;
+}
+
+/**
+ * What guardian 2 tries on a checked warrant: in place of its part for a slot,
+ * a real part of its share for the transfer outside the warrant, with a proof
+ * that is right for that transfer. The proof has to hold for the warrant's own
+ * blinded point, so the contract refuses it (BadProof) and keeps nothing.
+ */
+export function wrongPart(i: Omit<RogueInput, "mode" | "scope" | "transfers">, slot: number): CheckedPart {
+  return makePart(i.index, i.share, pointToBytes(i.smuggle.transfer.rE), pointToBytes(i.authorityKey), i.instanceBytes, i.warrant, slot);
 }
 
 /** The warrant as guardian 2 sees it while it waits. */

@@ -6,6 +6,7 @@
  *                                    (npm run demo -- --offline --fast), npm run verify on the
  *                                    recorded snapshot and evidence package and on the recorded
  *                                    run with joint accounts (--joint --offline), the recorded
+ *                                    run of a checked warrant (reference/checked-snapshot.json), the recorded
  *                                    attacks (npm run attacks -- --check) and the recorded run on
  *                                    three machines (npm run machines -- check --offline), the core tests
  *                                    and the repository checks (npm run test:repo)
@@ -113,6 +114,14 @@ export function judgeSteps(o: Pick<JudgeOptions, "live" | "full">, root = REPO_R
       title: "Verifier on the recorded data",
       proves: "npm run verify, a separate code path, checks the recorded instance and accepts the authority's evidence package",
       command: npmStep("verify", ["--snapshot", "fixtures/demo/snapshot.json", "--evidence", "fixtures/demo/evidence.json"]),
+      network: "none",
+      timeoutMs: 5 * MIN,
+    },
+    {
+      id: "checked-recorded",
+      title: "Checked delivery, recorded",
+      proves: "sixteen parts the contract verified at delivery and the blinded points they were made on, recomputed here; the one false point is named",
+      command: npmStep("verify", ["--snapshot", "reference/checked-snapshot.json"]),
       network: "none",
       timeoutMs: 5 * MIN,
     },
@@ -239,8 +248,11 @@ function warningsLine(s: JudgeStep, text: string): string {
   const all = [...new Set([...text.matchAll(/^\s*WARN\s+(.+)$/gm)].map((m) => m[1]!.trim()))];
   const cheat = s.id === "demo-offline" ? /^VIOLATION guardian (\d)/m.exec(all.join("\n"))?.[1] : undefined;
   const own = (w: string) => cheat !== undefined && (w.startsWith(`VIOLATION guardian ${cheat},`) || w.startsWith(`guardian ${cheat} is suspended`));
-  const rest = all.filter((w) => !own(w)).map((w) => `; warning: ${w.split(": ")[0]!}`);
-  return `${all.some(own) ? `; the warnings are expected: guardian ${cheat} cheats on purpose in the demo, and the contract caught it (its violation, its suspension)` : ""}${rest.join("")}`;
+  // The recorded checked run opens one warrant over a false point on purpose, to show that it is seen.
+  const falsePoint = s.id === "checked-recorded" ? /^VIOLATION of the authority: blinded point \d/ : null;
+  const planted = falsePoint !== null && all.some((w) => falsePoint.test(w));
+  const rest = all.filter((w) => !own(w) && !falsePoint?.test(w)).map((w) => `; warning: ${w.split(": ")[0]!}`);
+  return `${all.some(own) ? `; the warnings are expected: guardian ${cheat} cheats on purpose in the demo, and the contract caught it (its violation, its suspension)` : ""}${planted ? "; the warning is expected: in the recorded run the authority publishes one false point on purpose; the guardians rejected that warrant and the contract recorded the fault" : ""}${rest.join("")}`;
 }
 
 function testsLine(text: string): string | undefined {
@@ -265,6 +277,7 @@ export function stepDetail(s: JudgeStep, output: string): string | undefined {
   switch (s.id) {
     case "demo-offline":
     case "verify-recorded":
+    case "checked-recorded":
     case "joint-recorded":
     case "joint-live":
     case "verify-reference": {
@@ -321,7 +334,7 @@ export function formatSummary(results: StepResult[], o: { live: boolean; full: b
   if (o.live) lines.push("The network checks only read the testnet RPC, Friendbot's status and the public mainnet RPC and Horizon: signed nothing, sent nothing.");
   else lines.push("Used no network: signed nothing, sent nothing. The recorded data is checked for internal consistency only: npm run judge -- --live also compares the reference instance with the testnet (read-only).");
   if (!o.full) lines.push(dim("npm run judge -- --full runs the whole npm test and the type check instead of the core tests (a few minutes)."));
-  lines.push(dim("Not run here: a fresh demo on the testnet (npm run demo, about 6 minutes, signs testnet transactions) and the Rust contract tests (cargo test --release, needs Rust)."));
+  lines.push(dim("Not run here: a fresh demo on the testnet (npm run demo, about 8 minutes, signs testnet transactions) and the Rust contract tests (cargo test --release, needs Rust)."));
   return lines;
 }
 

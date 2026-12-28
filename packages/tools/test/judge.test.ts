@@ -13,7 +13,7 @@ const ids = (steps: JudgeStep[]) => steps.map((s) => s.id);
 
 test("judge: the default mode runs only offline checks, and --live adds read-only network checks after them", () => {
   const offline = judgeSteps({ live: false, full: false });
-  assert.deepEqual(ids(offline), ["demo-offline", "verify-recorded", "joint-recorded", "attacks-recorded", "machines-recorded", "tests-core", "test-repo"]);
+  assert.deepEqual(ids(offline), ["demo-offline", "verify-recorded", "checked-recorded", "joint-recorded", "attacks-recorded", "machines-recorded", "tests-core", "test-repo"]);
   assert.ok(offline.every((s) => s.network === "none"), "the default mode must need no network");
 
   const live = judgeSteps({ live: true, full: false });
@@ -21,7 +21,7 @@ test("judge: the default mode runs only offline checks, and --live adds read-onl
   for (const s of live.slice(offline.length)) assert.notEqual(s.network, "none");
 
   const full = judgeSteps({ live: false, full: true });
-  assert.deepEqual(ids(full), ["demo-offline", "verify-recorded", "joint-recorded", "attacks-recorded", "machines-recorded", "npm-test", "test-repo", "typecheck"]);
+  assert.deepEqual(ids(full), ["demo-offline", "verify-recorded", "checked-recorded", "joint-recorded", "attacks-recorded", "machines-recorded", "npm-test", "test-repo", "typecheck"]);
 });
 
 test("judge: no step can sign, send or write a fixture (no --fix, no --record, no live demo)", () => {
@@ -76,6 +76,12 @@ test("judge: what each step measured, read from its own output", () => {
   const kept = "the account GABC can still replace the registry's key of auditor id 21 without the quorum";
   assert.equal(stepDetail(step("verify-reference"), `  WARN ${kept}: it is the registry's admin\n9 facts checked: 8 ok, 1 warnings (x), 0 failed\n`), `9 facts checked: 8 ok, 1 warnings, 0 failed; warning: ${kept}`);
   assert.match(stepDetail(step("demo-offline"), `${demo}  WARN ${kept}\n9 facts checked: 6 ok, 3 warnings (x), 0 failed\n`)!, /warning: the account GABC/, "another warning is never explained away");
+  const point = "  WARN VIOLATION of the authority: blinded point 0 stands for something else; recorded by the contract\n";
+  assert.equal(
+    stepDetail(step("checked-recorded"), `${point}32 facts checked: 31 ok, 1 warnings (x), 0 failed\n`),
+    "32 facts checked: 31 ok, 1 warnings, 0 failed; the warning is expected: in the recorded run the authority publishes one false point on purpose; the guardians rejected that warrant and the contract recorded the fault",
+  );
+  assert.match(stepDetail(step("verify-reference"), `${point}9 facts checked: 8 ok, 1 warnings (x), 0 failed\n`)!, /warning: VIOLATION of the authority/, "expected only in that recorded run");
   assert.equal(stepDetail(step("verify-recorded"), "  verdict: ACCEPTED (against the recorded snapshot)\n\n40 facts checked: 38 ok, 0 warnings (x), 0 failed\n"), "40 facts checked: 38 ok, 0 warnings, 0 failed; evidence ACCEPTED");
   assert.equal(stepDetail(step("verify-reference"), "9 facts checked: 8 ok, 0 warnings (x), 0 failed; 1 NOT checked (the SKIP lines)\n"), "9 facts checked: 8 ok, 0 warnings, 0 failed, 1 NOT checked");
   assert.equal(stepDetail(step("attacks-recorded"), "20 facts checked: 20 ok, 0 warnings (x), 0 failed\n"), "20 facts checked: 20 ok, 0 warnings, 0 failed");

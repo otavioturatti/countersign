@@ -66,13 +66,16 @@ export interface Entry {
   value: Uint8Array;
 }
 
-/** The values of `names` on an account, null for each it does not have, all read from one ledger. */
+/** The values of `names` on an account, null for each it does not have, read in as few calls as the RPC allows. */
 export type DataReader = (account: string, names: string[]) => Promise<(Buffer | null)[]>;
 
 export const readData: DataReader = async (account, names) => {
   const keys = names.map((n) => xdr.LedgerKey.data(new xdr.LedgerKeyData({ accountId: Keypair.fromPublicKey(account).xdrAccountId(), dataName: n })));
-  const res = await rpcServer().getLedgerEntries(...keys);
-  const byKey = new Map(res.entries.map((e) => [e.key.toXDR("base64"), Buffer.from(e.val.data().dataValue())]));
+  const byKey = new Map<string, Buffer>();
+  for (let i = 0; i < keys.length; i += READ) {
+    const res = await rpcServer().getLedgerEntries(...keys.slice(i, i + READ));
+    for (const e of res.entries) byKey.set(e.key.toXDR("base64"), Buffer.from(e.val.data().dataValue()));
+  }
   return keys.map((k) => byKey.get(k.toXDR("base64")) ?? null);
 };
 
@@ -99,9 +102,13 @@ export function announce(signer: Keypair, own: readonly Entry[], board?: { keypa
 // ---------------------------------------------------------------- documents
 
 const CHUNK = 64;
-/** The operations of one transaction: the header and at most 95 pieces, so a document is read whole or not at all. */
-const MAX_CHUNKS = 95;
+/** Pieces per transaction (the network takes 100 operations). */
+const BATCH = 95;
+/** The sealed order of a checked warrant is four boxes of 4.4 KB (one size for every order), so a document takes several transactions. */
+const MAX_CHUNKS = 5 * BATCH;
 const MAX_JSON = 256 * 1024;
+/** Keys the RPC reads in one call. */
+const READ = 200;
 
 const sha256 = (b: Uint8Array): Buffer => createHash("sha256").update(b).digest();
 
@@ -109,10 +116,26 @@ const sha256 = (b: Uint8Array): Buffer => createHash("sha256").update(b).digest(
 export function encodeBlob(name: string, doc: unknown): Entry[] {
   const body = gzipSync(Buffer.from(JSON.stringify(doc), "utf8"), { level: 9 });
   const n = Math.ceil(body.length / CHUNK);
-  if (n > MAX_CHUNKS) throw new Error(`the document ${name} is too large for one transaction (${body.length} bytes)`);
+  if (n > MAX_CHUNKS) throw new Error(`the document ${name} is too large to announce (${body.length} bytes)`);
   const length = Buffer.alloc(4);
   length.writeUInt32BE(body.length);
   return [{ name, value: Buffer.concat([length, sha256(body)]) }, ...Array.from({ length: n }, (_, i) => ({ name: `${name}.${i}`, value: body.subarray(i * CHUNK, (i + 1) * CHUNK) }))];
+}
+
+/** The transactions of a document: its pieces first and its header in the last one, so nobody sees a header before the pieces it counts. */
+export function blobBatches(entries: readonly Entry[]): Entry[][] {
+  const [header, ...pieces] = entries;
+  const out: Entry[][] = [];
+  for (let i = 0; i < pieces.length; i += BATCH) out.push(pieces.slice(i, i + BATCH));
+  out[out.length - 1]!.push(header!);
+  return out;
+}
+
+/** Writes a document on the signer's own account; the last transaction, which makes it readable. */
+export async function announceBlob(signer: Keypair, name: string, doc: unknown): Promise<SentTx> {
+  let last: SentTx | undefined;
+  for (const batch of blobBatches(encodeBlob(name, doc))) last = await announce(signer, batch);
+  return last!;
 }
 
 /** How many pieces a header announces. */

@@ -1,11 +1,13 @@
 /**
  * The plan of `npm run demo`: its options, its steps and its clock.
  *
- * The default run is the short one a judge sits through (a few minutes,
- * with a countdown while the chain clock reaches the notice date). `--full`
- * adds the authority's extension, approved by two guardians, and the
- * on-chain check of a published delivery proof (challenge_item), on the same
- * real token transfers.
+ * The default run is the one a judge sits through (some minutes, with a
+ * countdown while the chain clock reaches the notice date): a checked warrant,
+ * whose parts the contract verifies when they are posted, then an ordinary
+ * one, whose sealed deliveries are checked at publication. `--full` adds the
+ * authority's extension, approved by two guardians, and the checks anyone may
+ * ask of the contract afterwards (challenge_point, challenge_item).
+ * `--ordinary` is the shorter story of before, with the ordinary warrant only.
  */
 
 import { readFileSync } from "node:fs";
@@ -20,11 +22,13 @@ export interface DemoOptions {
   fast: boolean;
   fresh: boolean;
   full: boolean;
+  /** The story with an ordinary warrant only. */
+  ordinary: boolean;
   rogue: RogueMode;
 }
 
 export function parseDemoOptions(argv: string[]): DemoOptions {
-  const o: DemoOptions = { record: false, offline: false, fast: false, fresh: false, full: false, rogue: "disguise" };
+  const o: DemoOptions = { record: false, offline: false, fast: false, fresh: false, full: false, ordinary: false, rogue: "disguise" };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i]!;
     if (a === "--offline") o.offline = true;
@@ -32,6 +36,7 @@ export function parseDemoOptions(argv: string[]): DemoOptions {
     else if (a === "--fast") o.fast = true;
     else if (a === "--fresh") o.fresh = true;
     else if (a === "--full") o.full = true;
+    else if (a === "--ordinary") o.ordinary = true;
     else if (a === "--rogue" || a.startsWith("--rogue=")) {
       const v = a.includes("=") ? a.split("=")[1]! : argv[++i];
       if (!ROGUE_MODES.includes(v as RogueMode)) throw new Error(`--rogue must be one of ${ROGUE_MODES.join(", ")}`);
@@ -53,11 +58,31 @@ export interface DemoTiming {
   extendBy: number;
 }
 
+/** Which story a demo folder tells: a folder holds one kind of run. */
+export interface DemoKind {
+  full: boolean;
+  ordinary: boolean;
+}
+
+/** The kind of a saved run, or null when it has not opened a warrant yet. Folders from before `ordinary` was saved held an ordinary warrant. */
+export function savedKind(s: { warrantId?: number; full?: boolean; ordinary?: boolean }): DemoKind | null {
+  return s.warrantId === undefined ? null : { full: s.full === true, ordinary: s.ordinary !== false };
+}
+
+/** The flags that ask for a kind of run, as typed after npm run demo --. */
+export const kindFlags = (k: DemoKind): string => [k.ordinary ? "--ordinary" : "", k.full ? "--full" : ""].filter(Boolean).join(" ");
+
 /**
- * The clock of the warrant, counted from the ledger time read just before it
- * is opened (the opening itself lands a few seconds later).
+ * The clock of the first warrant, counted from the ledger time read just
+ * before it is opened (the opening itself lands a few seconds later).
  *
- * Default: 180 s to approve and deliver. Guardian 1 runs `review` and then
+ * Checked: 270 s to approve and deliver, because each guardian posts eight
+ * parts, one transaction each, and does not begin with less than
+ * CHECKED_DELIVERY_MARGIN (120 s) left; that leaves 150 s to
+ * review and vote, which took both under 40 s on Dec 27. The wait costs little: the second warrant is opened and
+ * decided meanwhile. The trail is LATE 285 s after opening, 375 s with --full.
+ *
+ * Ordinary: 180 s to approve and deliver. Guardian 1 runs `review` and then
  * `approve` as two processes, each checking the chain again, and guardian 2
  * does the same work; that took about 40 s for the review alone on a loaded
  * Windows computer, and 65 s was not enough there (Dec 23). The notice date
@@ -65,14 +90,25 @@ export interface DemoTiming {
  * notice of 60 s to 90 days); with the 10 s grace the trail is LATE 195 s
  * after opening.
  *
- * Full: 240 s to approve and deliver, then 50 s more before the first notice
+ * Ordinary and full: 240 s to approve and deliver, then 50 s more before the first notice
  * date, so that a delivery at the last second still leaves time to open the
  * transfer, ask for the extension and get two votes (the contract takes an
  * extension only before the notice date). The extension moves the notice
  * date 45 s later (at most 30 days), so the trail is LATE 345 s after opening.
  */
-export function demoTiming(full: boolean): DemoTiming {
+export function demoTiming({ full, ordinary }: DemoKind): DemoTiming {
+  if (!ordinary) return full ? { noticeIn: 320, expiresIn: 270, extendBy: 45 } : { noticeIn: 275, expiresIn: 270, extendBy: 0 };
   return full ? { noticeIn: 290, expiresIn: 240, extendBy: 45 } : { noticeIn: 185, expiresIn: 180, extendBy: 0 };
+}
+
+/**
+ * The clock of the second, ordinary warrant: the ordinary one above, or later
+ * when the first warrant's notice date is later still (`firstNoticeIn`: the
+ * seconds left to it), so that one wait serves both.
+ */
+export function secondTiming(firstNoticeIn: number): DemoTiming {
+  const noticeIn = Math.max(185, Math.ceil(firstNoticeIn));
+  return { noticeIn, expiresIn: noticeIn - 5, extendBy: 0 };
 }
 
 /** Deliveries the authority needs to open a transfer (2 of 3). */
@@ -115,12 +151,21 @@ export function resumeChoice(saved: SavedWarrant, onChain: ChainWarrant | null, 
   return { action: "continue" };
 }
 
-export type StepKey = "accounts" | "issuer" | "wallets" | "adoption" | "transfers" | "warrant" | "guardians" | "open" | "extension" | "notice" | "challenge" | "verify";
+export type StepKey = "accounts" | "issuer" | "wallets" | "adoption" | "transfers" | "warrant" | "guardians" | "open" | "extension" | "second" | "notice" | "challenge" | "verify";
 
 export interface DemoStep {
   key: StepKey;
   title: string;
 }
+
+/** The step names of the default run, where they differ from the ordinary one's. */
+const CHECKED_TITLES: Partial<Record<StepKey, string>> = {
+  warrant: "An authority asks for transfer 1, with a checked warrant",
+  guardians: "The guardians decide; the contract verifies each part when it is posted, and refuses a wrong one",
+  second: "The same request as an ordinary warrant: a guardian hides an extra transfer in its sealed delivery",
+  notice: "Notice date: LATE, then both trails are published and the cheating guardian is suspended",
+  challenge: "Anyone makes the contract check a blinded point and a published proof (challenge_point, challenge_item)",
+};
 
 const ALL: DemoStep[] = [
   { key: "accounts", title: "Accounts" },
@@ -132,13 +177,15 @@ const ALL: DemoStep[] = [
   { key: "guardians", title: "The guardians decide" },
   { key: "open", title: "The authority opens transfer 1 (amount and Alice's balance after it), nothing else" },
   { key: "extension", title: "The authority asks for more time; two guardians approve the extension" },
+  { key: "second", title: "" },
   { key: "notice", title: "Notice date: LATE, then the trail is published" },
   { key: "challenge", title: "Anyone makes the contract check a published delivery proof (challenge_item)" },
   { key: "verify", title: "Independent check and report" },
 ];
 
-export function demoSteps(full: boolean): DemoStep[] {
-  return full ? ALL : ALL.filter((s) => s.key !== "extension" && s.key !== "challenge");
+export function demoSteps({ full, ordinary }: DemoKind): DemoStep[] {
+  const steps = ALL.filter((s) => (full || (s.key !== "extension" && s.key !== "challenge")) && (!ordinary || s.key !== "second"));
+  return ordinary ? steps : steps.map((s) => ({ ...s, title: CHECKED_TITLES[s.key] ?? s.title }));
 }
 
 function left(seconds: number): string {
@@ -157,10 +204,11 @@ export class FreshWarrantError extends Error {
 }
 
 /** The line after a failed step: what running the demo again does, and the way to start over. */
-export function retryLine(err: unknown, full: boolean): string {
-  const again = `npm run demo${full ? " -- --full" : ""}`;
+export function retryLine(err: unknown, kind: DemoKind): string {
+  const flags = kindFlags(kind);
+  const again = `npm run demo${flags ? ` -- ${flags}` : ""}`;
   const what = err instanceof FreshWarrantError ? `run ${again} again: it opens a fresh warrant and goes on from there` : `run ${again} again to continue from here`;
-  return `${what} (npm run demo -- --fresh${full ? " --full" : ""} starts over from zero); npm run doctor checks the network`;
+  return `${what} (npm run demo -- --fresh${flags ? ` ${flags}` : ""} starts over from zero); npm run doctor checks the network`;
 }
 
 /** The line the demo prints when a step fails: the error's own words, never "[object Object]". */

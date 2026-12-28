@@ -11,6 +11,8 @@ import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
 import type { TokenPins } from "@warrant/chain";
 
 import { setupChecks, warrantChecks, isoTime, type CheckLine, type Pinned } from "./checks.js";
+import { authorityFaults } from "./checked-checks.js";
+import { authorityFaultText } from "./holder.js";
 import type { EventJson, Snapshot, TxJson, WarrantJson } from "./snapshot.js";
 
 const EXPLORER = "https://stellar.expert/explorer/testnet";
@@ -161,6 +163,11 @@ function recordEntries(s: Snapshot, w: WarrantJson): Entry[] {
   const out: Entry[] = [{ t: r.openedAt, text: `warrant opened by ${who(s, r.authority)}: sealed scope, notice date ${time(r.originalNoticeAt)}`, tone: "" }];
   if (r.decision === "Approved") out.push({ t: null, text: `approved (guardians ${r.approvals.join(", ")}; 2 of 3 needed)`, tone: "good" });
   if (r.decision === "Rejected") out.push({ t: null, text: `rejected (guardians ${r.rejections.join(", ")})`, tone: "" });
+  if (w.checked) {
+    out.push({ t: r.openedAt, text: "checked warrant: eight blinded points published; the contract checks every part against them when it is posted", tone: "" });
+    for (const p of w.checked.parts) if (p.completedAt) out.push({ t: p.completedAt, text: `guardian ${p.guardian} delivered: the contract verified and accepted its eight parts`, tone: "good" });
+    for (const f of authorityFaults(w)) if (f.recordedAt) out.push({ t: f.recordedAt, text: `blinded point ${f.slot} recomputed on chain: it is NOT the scope's (the authority's fault, recorded)`, tone: "bad" });
+  }
   for (const d of w.deliveries) out.push({ t: d.deliveredAt, text: `guardian ${d.guardian} delivered its sealed partial (commitment ${shortHex(d.bundleHash)})`, tone: "" });
   for (const x of w.extensions) out.push({ t: x.recordedAt, text: `notice date extended from ${time(x.previousNoticeAt)} to ${time(x.newNoticeAt)}`, tone: "warn" });
   if (r.lateFlaggedAt) out.push({ t: r.lateFlaggedAt, text: "LATE recorded: the notice date passed before the trail was published", tone: "warn" });
@@ -280,6 +287,16 @@ function warrantArticle(s: Snapshot, w: WarrantJson, token: TokenPins | undefine
       return `<tr><td class="c">${d.guardian}</td><td>${time(d.deliveredAt)}</td><td>${mono(shortHex(d.bundleHash))}</td><td>${pub ? `${pub.items.length} item(s)` : "not yet"}</td><td>${v.length ? badge(v.map((x) => x.kind).join(", "), "bad") : pub ? badge("none", "good") : "unknown until published"}</td></tr>`;
     })
     .join("");
+  const partRows = (w.checked?.parts ?? [])
+    .map((p) => `<tr><td class="c">${p.guardian}</td><td>${p.parts.length} of ${w.checked!.points.length}</td><td>${p.completedAt ? time(p.completedAt) : "not completed"}</td></tr>`)
+    .join("");
+  const deliveries = w.checked
+    ? `${partRows ? `<table><thead><tr><th class="c">Guardian</th><th>Parts the contract verified and accepted</th><th>Completed</th></tr></thead><tbody>${partRows}</tbody></table>` : `<p class="muted">No delivery.</p>`}<p class="muted small">Checked warrant: each part was verified by the contract when it was posted, against a blinded point the authority published, so no delivery is left to publish at the notice date.</p>`
+    : w.deliveries.length
+      ? `<table><thead><tr><th class="c">Guardian</th><th>Delivered</th><th>Commitment</th><th>Published</th><th>Violations</th></tr></thead><tbody>${delRows}</tbody></table>`
+      : `<p class="muted">No delivery.</p>`;
+  const faults = authorityFaults(w);
+  const fault = faults.length ? `<div class="callout bad"><strong>False blinded point.</strong> ${faults.map((f) => esc(authorityFaultText(f))).join("; ")}.</div>` : "";
   const viol = w.violations.length
     ? `<div class="callout bad"><strong>Violations recorded by the contract.</strong> ${w.violations
         .map((v) => {
@@ -295,8 +312,8 @@ function warrantArticle(s: Snapshot, w: WarrantJson, token: TokenPins | undefine
   return `<article class="warrant" id="warrant-${w.id}"><header><h3>Warrant ${w.id}</h3>${badge(state, STATE_TONE[state] ?? "neutral")}</header>
 <dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>
 <h4>Scope</h4>${scope}
-<h4>Deliveries</h4>${w.deliveries.length ? `<table><thead><tr><th class="c">Guardian</th><th>Delivered</th><th>Commitment</th><th>Published</th><th>Violations</th></tr></thead><tbody>${delRows}</tbody></table>` : `<p class="muted">No delivery.</p>`}
-${viol}
+<h4>Deliveries</h4>${deliveries}
+${viol}${fault}
 <h4>Timeline</h4><p class="muted small">${tl.fromEvents ? "From the contract's events, in ledger order." : "From the contract's records (events older than the RPC window are not available); entries without a time were recorded without one."}</p><ol class="timeline">${items}</ol>
 <details><summary>What the verifier recomputed for warrant ${w.id} (${lines.length} lines)</summary>${checkList(lines)}</details></article>`;
 }

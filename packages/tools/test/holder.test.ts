@@ -70,6 +70,16 @@ test("an account that no revealed scope names gets a plain no, and only for the 
   assert.doesNotMatch(text, /cannot tell/);
 });
 
+test("a false blinded point is the authority's violation: the holder sees it, recorded or not yet", async () => {
+  const s = parseSnapshot(readFileSync(join(REPO_ROOT, "reference/checked-snapshot.json"), "utf8"));
+  const alice = s.transfers[0]!.transfer.from;
+  const w2 = (a: ReturnType<typeof holderLookup>) => holderLines(a).join("\n").split("Warrant 2:")[1]!;
+  assert.match(w2(holderLookup(s, alice)), /violations by the authority: blinded point 0 stands for something its revealed scope does not name; recorded by the contract on .*no guardian gave a part for it/);
+  s.warrants[1]!.checked!.faults = [];
+  assert.match(w2(holderLookup(s, alice)), /by the authority: blinded point 0 .*has not been asked to record it yet/);
+  assert.match(holderLines(holderLookup(s, alice)).join("\n").split("Warrant 2:")[0]!, /violations none recorded/);
+});
+
 test("a sealed scope is reported apart: the lookup cannot tell, whoever asks", () => {
   const s = demo();
   const w = s.warrants[0]!;

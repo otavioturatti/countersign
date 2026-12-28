@@ -19,8 +19,10 @@
  *  6. The authority opens the transfer, and the amount is compared with what
  *     Alice's own wallet knows. At the notice date the trail is published.
  *
- * With --separate --record it runs something else and adds it to that record:
- * the authority's own commands in two processes (joint-separate.ts).
+ * This warrant is an ordinary one (two sealed deliveries, published at the
+ * notice date). With --separate --record it runs something else and adds it to
+ * that record: the authority's own commands in two processes, on a checked
+ * warrant (joint-separate.ts).
  *
  * One computer plays every part here, each with its own key and folder. The
  * officers authorize what the seat sends; the seat's key share is one file in
@@ -196,8 +198,8 @@ async function run(tmp: string, toReference: boolean): Promise<void> {
   const stack = await deployStack(issuer);
   const cards = homes.map((h) => parseCard(readFileSync(join(h, "card.txt"), "utf8")));
   const wasmSha256 = wasmBytes("warrant").sha256;
-  // Before anything is sent: --record rewrites the committed record, and this run does not play its separate part.
-  const complete = toReference ? keepSeparate(existsSync(jointRecordPath()) ? readJointRecord(jointRecordPath()) : null, wasmSha256) : (r: JointRecord) => r;
+  // --record rewrites the committed record, and this run does not play its separate part.
+  const complete = toReference ? keepSeparate(existsSync(jointRecordPath()) ? readJointRecord(jointRecordPath()) : null) : (r: JointRecord) => r;
   const d = await deployWarrant(issuer, { wasmHash: wasmSha256, registry: stack.registry, auditorId: 0, cards, profile: DEMO_PROFILE, salt: randomBytes(32) });
   await record(`Countersign deployed: ${d.contractId} (the pinned build ${wasmSha256.slice(0, 8)})`, d.tx.hash);
   await grantManager(issuer, stack.registry, d.contractId);

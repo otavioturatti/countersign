@@ -8,9 +8,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { CHECKED_DELIVERY_MARGIN } from "@warrant/core";
+
 import { DEMO_PROFILE } from "../src/demo/profile.js";
-import { FreshWarrantError, countdownLine, demoSteps, demoTiming, parseDemoOptions, resumeChoice, retryLine, type ChainWarrant } from "../src/demo/plan.js";
+import { FreshWarrantError, countdownLine, demoSteps, demoTiming, kindFlags, parseDemoOptions, resumeChoice, retryLine, savedKind, secondTiming, type ChainWarrant, type DemoKind } from "../src/demo/plan.js";
 import { forgetWarrant, type DemoState } from "../src/demo/state.js";
+
+const CHECKED: DemoKind = { full: false, ordinary: false };
+const ORDINARY: DemoKind = { full: false, ordinary: true };
 
 test("options: --full is off by default and on with the flag; unknown options are refused", () => {
   assert.equal(parseDemoOptions([]).full, false);
@@ -18,11 +23,12 @@ test("options: --full is off by default and on with the flag; unknown options ar
   assert.equal(parseDemoOptions(["--rogue", "label"]).rogue, "label");
   assert.equal(parseDemoOptions(["--rogue=label", "--full"]).full, true);
   assert.throws(() => parseDemoOptions(["--rogue", "nope"]), /--rogue must be one of/);
+  assert.deepEqual([parseDemoOptions([]).ordinary, parseDemoOptions(["--ordinary"]).ordinary], [false, true]);
   assert.throws(() => parseDemoOptions(["--quick"]), /unknown option --quick/);
 });
 
-test("default timing: guardians keep 180 s to approve and deliver, the notice date follows, and the trail is LATE about 3 min after opening", () => {
-  const t = demoTiming(false);
+test("ordinary timing: guardians keep 180 s to approve and deliver, the notice date follows, and the trail is LATE about 3 min after opening", () => {
+  const t = demoTiming(ORDINARY);
   assert.deepEqual(t, { expiresIn: 180, noticeIn: 185, extendBy: 0 });
   assert.ok(t.expiresIn >= 180, "a slow computer (two guardian processes, each checking the chain) still approves and delivers in time");
   assert.ok(t.expiresIn <= t.noticeIn, "approvals close no later than the notice date (contract rule: expires_at <= notice_at)");
@@ -30,15 +36,15 @@ test("default timing: guardians keep 180 s to approve and deliver, the notice da
   assert.ok(t.noticeIn + DEMO_PROFILE.grace <= 200, `LATE after ${t.noticeIn + DEMO_PROFILE.grace} s`);
 });
 
-test("full timing: 240 s to approve and deliver, room for the extension after a late delivery, and the extension moves the notice date later", () => {
-  const t = demoTiming(true);
+test("ordinary full timing: 240 s to approve and deliver, room for the extension after a late delivery, and the extension moves the notice date later", () => {
+  const t = demoTiming({ full: true, ordinary: true });
   assert.deepEqual(t, { expiresIn: 240, noticeIn: 290, extendBy: 45 });
   assert.ok(t.expiresIn >= 240);
   assert.ok(t.expiresIn < t.noticeIn);
   assert.ok(t.noticeIn - t.expiresIn >= 45, "a delivery at the last second still leaves time to open, ask for the extension and get two votes before the first notice date");
   assert.ok(t.extendBy >= 30 && t.extendBy <= DEMO_PROFILE.maxExtension);
   assert.ok(t.noticeIn + t.extendBy <= DEMO_PROFILE.maxNotice);
-  assert.ok(t.noticeIn > demoTiming(false).noticeIn, "the extension is requested before the first notice date");
+  assert.ok(t.noticeIn > demoTiming(ORDINARY).noticeIn, "the extension is requested before the first notice date");
 });
 
 const W = (o: Partial<ChainWarrant> = {}): ChainWarrant => ({ decision: "Pending", delivered: [], expiresAt: 1_000, noticeAt: 1_005, ...o });
@@ -88,6 +94,9 @@ test("a reopened warrant forgets everything that depended on it, and keeps the r
     noticeAt: 5,
     expiresAt: 4,
     decided: true,
+    refusedPart: "dd",
+    second: { warrantId: 2, noticeAt: 9, expiresAt: 8, decided: true },
+    pointChallenge: { slot: 0, valid: true, hash: "ee", instructions: 1 },
     opened: { amount: "1", senderBalance: "2", used: [1, 2], invalid: [] },
     extension: { previousNoticeAt: 5, newNoticeAt: 50, applied: false },
     challenge: { guardian: 1, slot: 0, valid: true, hash: "cc", instructions: 1 },
@@ -97,13 +106,44 @@ test("a reopened warrant forgets everything that depended on it, and keeps the r
     done: false,
   };
   const f = forgetWarrant(s);
-  for (const k of ["warrantId", "noticeAt", "expiresAt", "decided", "opened", "extension", "challenge", "lateFlagged", "published", "textsPublished", "done"] as const) assert.equal(f[k], undefined, k);
+  for (const k of ["warrantId", "noticeAt", "expiresAt", "decided", "refusedPart", "second", "pointChallenge", "opened", "extension", "challenge", "lateFlagged", "published", "textsPublished", "done"] as const) assert.equal(f[k], undefined, k);
   assert.deepEqual([f.contract, f.keyReady, f.authorityRegistered, f.full, f.transfers, f.txs, f.runs], [s.contract, true, true, true, s.transfers, s.txs, 2]);
 });
 
-test("steps: 10 by default; --full adds the extension and the on-chain proof challenge", () => {
-  const plain = demoSteps(false);
-  const full = demoSteps(true);
+test("checked timing: each guardian has 150 s to review and vote before the margin for its eight parts, and the second warrant shares the wait", () => {
+  for (const full of [false, true]) {
+    const t = demoTiming({ full, ordinary: false });
+    assert.ok(t.expiresIn - CHECKED_DELIVERY_MARGIN >= 150, "no guardian begins its parts with less than the margin left");
+    assert.ok(t.expiresIn < t.noticeIn && t.noticeIn + t.extendBy <= DEMO_PROFILE.maxNotice);
+    if (full) assert.ok(t.noticeIn - t.expiresIn >= 45 && t.extendBy >= 30, "room for the extension after a late delivery");
+  }
+  assert.deepEqual(secondTiming(-20), { noticeIn: 185, expiresIn: 180, extendBy: 0 }, "never less than an ordinary warrant gets alone");
+  assert.deepEqual(secondTiming(240.2), { noticeIn: 241, expiresIn: 236, extendBy: 0 }, "no earlier than the first warrant's notice date");
+});
+
+test("the default run: a checked warrant first, then an ordinary one; --ordinary keeps the ten steps of before", () => {
+  const steps = demoSteps(CHECKED);
+  assert.equal(steps.length, 11);
+  assert.equal(demoSteps({ full: true, ordinary: false }).length, 13);
+  assert.ok(steps.every((s) => s.title.length > 0));
+  const at = (key: string) => steps.findIndex((s) => s.key === key);
+  assert.match(steps[at("warrant")]!.title, /checked warrant/);
+  assert.match(steps[at("guardians")]!.title, /verifies each part when it is posted, and refuses a wrong one/);
+  assert.match(steps[at("second")]!.title, /ordinary warrant.*hides an extra transfer/);
+  assert.ok(at("open") < at("second") && at("second") < at("notice"));
+  assert.ok(!demoSteps(ORDINARY).some((s) => s.key === "second" || /checked/.test(s.title)));
+});
+
+test("a demo folder keeps its kind: one from before the choice is ordinary, one without a warrant yet is of no kind", () => {
+  assert.equal(savedKind({ full: true, ordinary: false }), null);
+  assert.deepEqual(savedKind({ warrantId: 1 }), ORDINARY);
+  assert.deepEqual(savedKind({ warrantId: 1, full: true, ordinary: false }), { full: true, ordinary: false });
+  assert.deepEqual([CHECKED, ORDINARY, { full: true, ordinary: true }].map(kindFlags), ["", "--ordinary", "--ordinary --full"]);
+});
+
+test("steps of --ordinary: 10; --full adds the extension and the on-chain proof challenge", () => {
+  const plain = demoSteps(ORDINARY);
+  const full = demoSteps({ full: true, ordinary: true });
   assert.equal(plain.length, 10);
   assert.equal(full.length, 12);
   assert.ok(!plain.some((s) => /extension|challenge/i.test(s.title)));
@@ -123,7 +163,7 @@ test("the countdown says how long is left, in minutes and seconds, and what it w
 });
 
 test("after a failure the demo says what the next run does, and how to start over", () => {
-  assert.equal(retryLine(new FreshWarrantError("warrant 1 expired"), false), "run npm run demo again: it opens a fresh warrant and goes on from there (npm run demo -- --fresh starts over from zero); npm run doctor checks the network");
-  assert.equal(retryLine(new Error("network"), false), "run npm run demo again to continue from here (npm run demo -- --fresh starts over from zero); npm run doctor checks the network");
-  assert.equal(retryLine(new FreshWarrantError("x"), true), "run npm run demo -- --full again: it opens a fresh warrant and goes on from there (npm run demo -- --fresh --full starts over from zero); npm run doctor checks the network");
+  assert.equal(retryLine(new FreshWarrantError("warrant 1 expired"), CHECKED), "run npm run demo again: it opens a fresh warrant and goes on from there (npm run demo -- --fresh starts over from zero); npm run doctor checks the network");
+  assert.equal(retryLine(new Error("network"), CHECKED), "run npm run demo again to continue from here (npm run demo -- --fresh starts over from zero); npm run doctor checks the network");
+  assert.equal(retryLine(new FreshWarrantError("x"), { full: true, ordinary: false }), "run npm run demo -- --full again: it opens a fresh warrant and goes on from there (npm run demo -- --fresh --full starts over from zero); npm run doctor checks the network");
 });

@@ -1,9 +1,10 @@
 /**
  * npm run demo: the whole Warrant story on the Stellar testnet, end to end.
  *
- *   npm run demo                       run (or resume) the demo; state in .warrant-demo/ (about 6 min)
+ *   npm run demo                       run (or resume) the demo; state in .warrant-demo/ (about 8 min)
  *   npm run demo -- --full             also the authority's extension, approved by two guardians,
- *                                      and challenge_item on a published proof (about 9 min)
+ *                                      challenge_point and challenge_item (about 10 min)
+ *   npm run demo -- --ordinary         the shorter story with one ordinary warrant (about 6 min)
  *   npm run demo -- --rogue label      guardian 2 smuggles an out-of-scope label instead
  *   npm run demo -- --fresh            start over in a new folder (the old one is kept)
  *   npm run demo -- --offline [--fast] replay the recorded run in fixtures/demo/, no network
@@ -12,7 +13,11 @@
  * Three guardians (each with its own WARRANT_HOME, driven by the real
  * `npm run guardian` commands), an issuer with OpenZeppelin's confidential
  * token, Alice and Bob, an authority. Guardian 2 is dishonest on purpose and
- * guardian 3 stays offline. Run it again after an interruption: it continues,
+ * guardian 3 stays offline. The first warrant is a checked one: guardian 2's
+ * wrong part is refused when it is posted, and the authority opens the amount
+ * from parts the contract verified. The second is an ordinary one, where the
+ * same guardian hides an extra transfer in a sealed delivery: it is caught,
+ * and suspended, at publication. Run it again after an interruption: it continues,
  * with a fresh warrant if the one it opened expired in the meantime.
  */
 
@@ -51,7 +56,7 @@ import {
   type DeployedInstance,
   type InstanceFile,
 } from "@warrant/chain";
-import { fromHex, lagrangeAtZero, mul, openDelivery, openTransfer, opensCommitment, pointFromBytes, pointHex, pointToBytes as corePointToBytes, deliveryProofFromBytes, toHex } from "@warrant/core";
+import { decodeScope, fromHex, instanceCtx, lagrangeAtZero, mul, networkId, openDelivery, openEnvelope, openPart, scopeEnvelopeInfo, openTransfer, opensCommitment, pointFromBytes, pointHex, pointToBytes as corePointToBytes, deliveryProofFromBytes, toHex } from "@warrant/core";
 import { H, auditTransfer, auditTransferRecipientChannel, auditTransferSenderChannel, fetchEvents, pointToBytes, scalarMul } from "@warrant/confidential-token-sdk";
 
 import {
@@ -66,6 +71,7 @@ import {
   registerAuthority,
   requestExtension,
   scopeFromTransfers,
+  type AuthorityIdentity,
 } from "../../../cli/src/authority-core.js";
 import { checkPublishedProofs } from "../../../cli/src/challenge.js";
 import { evidenceChecks } from "../checks.js";
@@ -78,7 +84,7 @@ import { renderReport } from "../report.js";
 import { toJsonText } from "../snapshot.js";
 import { bold, checkLine, dim, duration, green, red, shortAddr, tally, xlm, yellow, type Sink } from "../ui.js";
 import { recordFixtures, replay, FIXTURES, REPORT_PAGE } from "./offline.js";
-import { FreshWarrantError, countdownLine, demoSteps, demoTiming, parseDemoOptions, resumeChoice, retryLine, stoppedLine, type DemoStep, type StepKey } from "./plan.js";
+import { FreshWarrantError, countdownLine, demoSteps, demoTiming, kindFlags, parseDemoOptions, resumeChoice, retryLine, savedKind, secondTiming, stoppedLine, type DemoKind, type DemoStep, type DemoTiming, type StepKey } from "./plan.js";
 import { DEMO_PROFILE } from "./profile.js";
 import type { RogueMode } from "./rogue.js";
 import { demoKeys, forgetWarrant, loadState, runLogPath, saveState, statePath, type DemoState, type RunLine } from "./state.js";
@@ -93,6 +99,7 @@ const TRANSFERS = [
 
 const LEGAL_TEXT = "Example Court (testnet fiction), order 0001/2026: disclose the amount of transfer 1 between Alice and Bob. Demo only, not a real order.";
 const AUTHORITY_LABEL = "Example Court (testnet fiction)";
+const SECOND_TEXT = "Example Court (testnet fiction), order 0003/2026: disclose the amount of transfer 1 between Alice and Bob, asked again as an ordinary warrant. Demo only, not a real order.";
 const EXTENSION_TEXT = "Example Court (testnet fiction), order 0002/2026: the investigation continues; the notice date of warrant 1 moves later. Demo only, not a real order.";
 const PROFILE = DEMO_PROFILE;
 const DEPOSIT = 500_000_000n;
@@ -114,16 +121,22 @@ class Demo {
   private stepStart = Date.now();
   readonly steps: DemoStep[];
 
-  constructor(dir: string, rogue: RogueMode, full: boolean, private readonly out: Sink) {
+  constructor(dir: string, rogue: RogueMode, kind: DemoKind, private readonly out: Sink) {
     this.dir = dir;
     this.s = loadState(dir, rogue);
-    this.s.full ??= full;
+    const saved = savedKind(this.s) ?? kind;
+    this.s.full = saved.full;
+    this.s.ordinary = saved.ordinary;
     this.keys = demoKeys(dir);
-    this.steps = demoSteps(this.s.full);
+    this.steps = demoSteps(saved);
+  }
+
+  get kind(): DemoKind {
+    return { full: this.s.full === true, ordinary: this.s.ordinary !== false };
   }
 
   get timing() {
-    return demoTiming(this.s.full === true);
+    return demoTiming(this.kind);
   }
 
   say(text = ""): void {
@@ -514,54 +527,67 @@ async function stepWarrant(d: Demo): Promise<void> {
     }
   }
   if (d.s.warrantId === undefined) {
-    const transfers = new RpcTransferLookup(d.s.token!);
-    const items = await scopeFromTransfers(transfers, [{ txHash: fromHex(d.s.transfers[0]!.hash!) }]);
-    // An ordinary warrant: guardian 2's extra item goes in a sealed bundle, which a checked warrant does not take (checked.rs).
-    const o = await openWarrant(chain, auth, { items, checked: false, legalText: LEGAL_TEXT, noticeIn: d.timing.noticeIn, expiresIn: d.timing.expiresIn });
+    const o = await openDemoWarrant(d, chain, auth, { checked: !d.kind.ordinary, text: LEGAL_TEXT, timing: d.timing });
     d.s.warrantId = o.id;
     d.s.noticeAt = o.noticeAt;
     d.s.expiresAt = o.expiresAt;
-    // Only the commitment and one sealed copy per guardian (and the authority's) go into the instance file.
-    saveInstance(d.home.instance, recordOpened(JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile, auth, o));
-    d.link(`warrant ${o.id} opened: scope = transfer 1, sealed to the guardians; approvals until ${new Date(o.expiresAt * 1000).toISOString().slice(11, 19)} UTC, notice date ${new Date(o.noticeAt * 1000).toISOString().slice(11, 19)} UTC`, o.tx.hash);
-  } else d.say(`  warrant ${d.s.warrantId} is open (notice date ${new Date(d.s.noticeAt! * 1000).toISOString().slice(11, 19)} UTC)`);
+    d.link(`${o.checked ? "checked warrant" : "warrant"} ${o.id} opened: scope = transfer 1, sealed to the guardians; approvals until ${clock(o.expiresAt)} UTC, notice date ${clock(o.noticeAt)} UTC`, o.tx.hash);
+  } else d.say(`  warrant ${d.s.warrantId} is open (notice date ${clock(d.s.noticeAt!)} UTC)`);
+  if (!d.kind.ordinary) d.say("  with it the authority published eight blinded points: the contract checks every part against them, and they show neither the transfer nor how many the warrant names");
   d.say(`  legal basis, sealed to each guardian until the notice date (only its salted commitment is on chain and in the instance file): "${LEGAL_TEXT}"`);
 }
 
-async function stepGuardians(d: Demo): Promise<void> {
-  d.begin("guardians");
-  const id = d.s.warrantId!;
-  const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
-  if (!d.s.decided) {
-    const w = (await chain.warrant(id))!;
-    const t2 = d.s.transfers[1]!.hash!;
-    d.say("  guardian 1 (honest) reviews the warrant, approves, then delivers its encrypted partial:");
-    d.say(`  guardian 2 (${red("dishonest on purpose")}) approves and smuggles a partial for transfer 2 (mode ${d.s.rogue}):`);
-    d.say("  guardian 3 stays offline: 2 of 3 is enough");
-    const jobs: Promise<number>[] = [];
-    if (!w.delivered.includes(1)) {
-      jobs.push(
-        (async () => {
-          // approve without a terminal acts only with the code its review shows (audit G7).
-          let code: string | undefined;
-          const r = await d.guardian(1, ["review", String(id)], (l) => {
-            code = /approve \d+ --confirm ([0-9a-f]{8})/.exec(l)?.[1] ?? code;
-            return true;
-          });
-          return r !== 0 ? r : d.guardian(1, ["approve", String(id), "--wait", "10m", ...(code ? ["--confirm", code] : [])]);
-        })(),
-      );
-    }
-    if (!w.delivered.includes(2)) jobs.push(d.child(2, ["packages/tools/src/demo/rogue-guardian.ts", String(id), "--mode", d.s.rogue, "--smuggle", `${t2}:0`, "--wait", "600"], "guardian 2"));
-    const codes = await Promise.all(jobs);
-    if (codes.some((c) => c !== 0)) {
-      const now = await chain.warrant(id);
-      if (resumeChoice({ warrantId: id }, now, await chain.now()).action === "reopen") throw new FreshWarrantError(`warrant ${id} expired before two guardians delivered (exit codes ${codes.join(", ")}; a slow computer or a busy network)`);
-      throw new Error(`a guardian failed (exit codes ${codes.join(", ")})`);
-    }
-    d.s.decided = true;
-    d.save();
-  }
+const clock = (unix: number): string => new Date(unix * 1000).toISOString().slice(11, 19);
+
+/** Opens a warrant over transfer 1 and files its sealed order: only the commitment and one sealed copy per guardian (and the authority's) go into the instance file. */
+async function openDemoWarrant(d: Demo, chain: WarrantClient, auth: AuthorityIdentity, o: { checked: boolean; text: string; timing: DemoTiming }) {
+  const items = await scopeFromTransfers(new RpcTransferLookup(d.s.token!), [{ txHash: fromHex(d.s.transfers[0]!.hash!) }]);
+  const w = await openWarrant(chain, auth, { items, checked: o.checked, legalText: o.text, noticeIn: o.timing.noticeIn, expiresIn: o.timing.expiresIn });
+  saveInstance(d.home.instance, recordOpened(JSON.parse(readFileSync(d.home.instance, "utf8")) as InstanceFile, auth, w));
+  return w;
+}
+
+/** Guardian 1 (honest): review, then approve and deliver. approve without a terminal acts only with the code its review shows (audit G7). */
+async function honestGuardian(d: Demo, id: number): Promise<number> {
+  let code: string | undefined;
+  const r = await d.guardian(1, ["review", String(id)], (l) => {
+    code = /approve \d+ --confirm ([0-9a-f]{8})/.exec(l)?.[1] ?? code;
+    return true;
+  });
+  return r !== 0 ? r : d.guardian(1, ["approve", String(id), "--wait", "10m", ...(code ? ["--confirm", code] : [])], partLines());
+}
+
+/** Of the eight parts a guardian posts, every "part n of 8" line and only the last one's link: the transactions are all in the contract's events. */
+function partLines(note: (line: string) => void = () => {}): (line: string) => boolean {
+  let hide = false;
+  return (l) => {
+    note(l);
+    const part = /part (\d+) of (\d+) checked and accepted/.exec(l);
+    if (part) hide = part[1] !== part[2];
+    else if (hide && /^\s*https?:\/\//.test(l)) return false;
+    return true;
+  };
+}
+
+/** Guardian 2 (dishonest on purpose), its own process with its own folder. */
+function rogueGuardian(d: Demo, id: number, note?: (line: string) => void): Promise<number> {
+  return d.child(2, ["packages/tools/src/demo/rogue-guardian.ts", String(id), "--mode", d.s.rogue, "--smuggle", `${d.s.transfers[1]!.hash!}:0`, "--wait", "600"], "guardian 2", partLines(note));
+}
+
+/** Runs the guardians that have not delivered yet; when one stops because the warrant expired, the next run opens a fresh one. */
+async function guardiansAct(d: Demo, chain: WarrantClient, id: number, note?: (line: string) => void): Promise<void> {
+  const w = (await chain.warrant(id))!;
+  const jobs: Promise<number>[] = [];
+  if (!w.delivered.includes(1)) jobs.push(honestGuardian(d, id));
+  if (!w.delivered.includes(2)) jobs.push(rogueGuardian(d, id, note));
+  const codes = await Promise.all(jobs);
+  if (codes.every((c) => c === 0)) return;
+  if (resumeChoice({ warrantId: id }, await chain.warrant(id), await chain.now()).action === "reopen") throw new FreshWarrantError(`warrant ${id} expired before two guardians delivered (exit codes ${codes.join(", ")}; a slow computer or a busy network)`);
+  throw new Error(`a guardian failed (exit codes ${codes.join(", ")})`);
+}
+
+/** What the chain shows of an ordinary warrant's deliveries. */
+async function sayDeliveries(d: Demo, chain: WarrantClient, id: number): Promise<void> {
   const w = (await chain.warrant(id))!;
   for (const g of w.delivered) {
     const rec = (await chain.delivery(id, g))!;
@@ -570,6 +596,114 @@ async function stepGuardians(d: Demo): Promise<void> {
     else d.say(`  guardian ${g}: delivery on chain, a commitment ${c}...; its items were published at the notice date and the contract dropped the sealed copy`);
   }
   d.say(`  approvals ${JSON.stringify(w.approvals)}, decision ${w.decision}; nobody but the authority can open the envelopes`);
+}
+
+async function stepGuardians(d: Demo): Promise<void> {
+  d.begin("guardians");
+  const id = d.s.warrantId!;
+  const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
+  if (d.kind.ordinary) {
+    if (!d.s.decided) {
+      d.say("  guardian 1 (honest) reviews the warrant, approves, then delivers its encrypted partial:");
+      d.say(`  guardian 2 (${red("dishonest on purpose")}) approves and smuggles a partial for transfer 2 (mode ${d.s.rogue}):`);
+      d.say("  guardian 3 stays offline: 2 of 3 is enough");
+      await guardiansAct(d, chain, id);
+      d.s.decided = true;
+      d.save();
+    }
+    await sayDeliveries(d, chain, id);
+    return;
+  }
+  if (!d.s.decided) {
+    d.say("  guardian 1 (honest) reviews the warrant, approves, then posts its eight parts, one per blinded point:");
+    d.say(`  guardian 2 (${red("dishonest on purpose")}) approves too, and first posts a part of transfer 2, which the warrant does not name:`);
+    d.say("  guardian 3 stays offline: 2 of 3 is enough");
+    let refused = false;
+    await guardiansAct(d, chain, id, (l) => {
+      if (/WRONG PART REFUSED/.test(l)) refused = true;
+      const tx = /\/tx\/([0-9a-f]{64})/.exec(l)?.[1];
+      if (refused && tx) {
+        d.s.refusedPart ??= tx;
+        refused = false;
+      }
+    });
+    d.s.decided = true;
+    d.save();
+  }
+  const w = (await chain.warrant(id))!;
+  for (const g of w.delivered) d.say(`  guardian ${g}: ${(await chain.checkedDelivery(id, g))!.parts.length} parts on chain, each verified by the contract when it was posted`);
+  if (d.s.refusedPart) d.say(`  guardian 2's wrong part: ${red("refused")}, the transaction failed on chain ${dim(explorerTx(d.s.refusedPart))}`);
+  d.say(`  approvals ${JSON.stringify(w.approvals)}, decision ${w.decision}; only the authority can decrypt the parts`);
+}
+
+/** The secret of transfer 1 the authority gets from the parts of a checked warrant, as openResult combines them. */
+async function checkedSecret(chain: WarrantClient, auth: AuthorityIdentity, id: number, used: number[]) {
+  const w = (await chain.warrant(id))!;
+  const inst = instanceCtx(networkId(TESTNET.passphrase), chain.contractId);
+  const scope = decodeScope(openEnvelope(auth.box, 3, await chain.envelope(id), scopeEnvelopeInfo(inst, w.authority, w.legalBasisHash, w.scopeHash)));
+  const lam = lagrangeAtZero(used);
+  const parts = await Promise.all(used.map(async (g) => mul(lam.get(g)!, openPart(auth.a, (await chain.checkedDelivery(id, g))!.parts.find((p) => p.slot === 0)!, scope.salt, 0))));
+  return parts.reduce((a, b) => a.add(b));
+}
+
+/** What the authority finds in the sealed bundles of an ordinary warrant: each guardian's partial of transfer 1, and the smuggled one of transfer 2. */
+async function sealedPartials(d: Demo, chain: WarrantClient, auth: AuthorityIdentity, id: number) {
+  const transfers = new RpcTransferLookup(d.s.token!);
+  const [t1, t2] = await Promise.all([0, 1].map(async (i) => (await transfers.transferAt({ txHash: fromHex(d.s.transfers[i]!.hash!), eventIndex: 0 }))!));
+  const parts = new Map<number, ReturnType<typeof openDelivery>>();
+  let smuggled: ReturnType<typeof openDelivery> | null = null;
+  for (const g of (await chain.warrant(id))!.delivered) {
+    // From the sealed bundle, or from the published items once the trail is out (a rerun of a finished demo).
+    const items = (await deliveredItems(chain, auth, id, g))!;
+    for (const it of items) {
+      const P = openDelivery(auth.a, { index: g, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) });
+      if (toHex(it.rE) === toHex(corePointToBytes(t1!.transfer.rE))) parts.set(g, P);
+      if (toHex(it.rE) === toHex(corePointToBytes(t2!.transfer.rE))) smuggled = P;
+    }
+  }
+  const used = [...parts.keys()].sort().slice(0, 2);
+  const lam = lagrangeAtZero(used);
+  const secret = mul(lam.get(used[0]!)!, parts.get(used[0]!)!).add(mul(lam.get(used[1]!)!, parts.get(used[1]!)!));
+  const saySmuggled = () => {
+    if (!smuggled) return;
+    const any = [smuggled, mul(lam.get(2) ?? 1n, smuggled)].some((P) => {
+      const o = openTransfer(P, t2!.transfer);
+      return o.channelsAgree && opensCommitment(o.amount, o.rTransfer, t2!.cTransfer);
+    });
+    d.say(`  transfer 2 with guardian 2's smuggled partial: ${any ? red("OPENED") : green("fails")} (one partial is not enough: 2 of 3 are needed)`);
+  };
+  return { secret, saySmuggled };
+}
+
+/** The default run's second warrant, an ordinary one: what a sealed delivery lets a guardian hide until publication. */
+async function stepSecond(d: Demo): Promise<void> {
+  d.begin("second");
+  const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
+  const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
+  if (d.s.second) {
+    const choice = resumeChoice({ warrantId: d.s.second.warrantId }, await chain.warrant(d.s.second.warrantId), await chain.now());
+    if (choice.action === "reopen") {
+      d.say(yellow(`  ${choice.why}: opening a fresh warrant (the old one stays on chain, never opened)`));
+      delete d.s.second;
+      d.save();
+    }
+  }
+  if (!d.s.second) {
+    const o = await openDemoWarrant(d, chain, auth, { checked: false, text: SECOND_TEXT, timing: secondTiming(d.s.noticeAt! - (await chain.now())) });
+    d.s.second = { warrantId: o.id, noticeAt: o.noticeAt, expiresAt: o.expiresAt };
+    d.link(`ordinary warrant ${o.id} opened over transfer 1, without blinded points: each guardian delivers one sealed bundle, which the contract cannot look into; notice date ${clock(o.noticeAt)} UTC`, o.tx.hash);
+  }
+  const second = d.s.second;
+  const id = second.warrantId;
+  if (!second.decided) {
+    d.say(`  guardian 1 delivers honestly; guardian 2 (${red("dishonest on purpose")}) hides a partial for transfer 2 in its bundle (mode ${d.s.rogue}):`);
+    await guardiansAct(d, chain, id);
+    second.decided = true;
+    d.save();
+  }
+  await sayDeliveries(d, chain, id);
+  (await sealedPartials(d, chain, auth, id)).saySmuggled();
+  d.say("  the contract accepted it, as it accepts any sealed bundle; it finds the extra item when the bundle is published, in the next step");
 }
 
 async function stepOpen(d: Demo): Promise<void> {
@@ -582,7 +716,7 @@ async function stepOpen(d: Demo): Promise<void> {
   const ev = r.events[0]!;
   d.s.opened = { amount: ev.amount.toString(), senderBalance: ev.senderBalance.toString(), used: ev.used, invalid: ev.invalid };
   d.save();
-  for (const del of r.deliveries) d.say(`  guardian ${del.guardian}: ${del.items} item(s) in its envelope, every delivery proof valid: ${del.proofsOk ? green("yes") : red("no")}`);
+  for (const del of r.deliveries) d.say(`  guardian ${del.guardian}: ${d.kind.ordinary ? `${del.items} item(s) in its envelope, every delivery proof` : "its part for transfer 1, which the contract verified, and its proof recomputed here"} valid: ${del.proofsOk ? green("yes") : red("no")}`);
   d.say(`  combined guardians ${ev.used.join(" and ")} (Lagrange at zero); rejected items from guardian(s): ${ev.invalid.length ? ev.invalid.join(", ") : "none"}`);
   d.say(bold(`  transfer 1 opened: amount ${xlm(ev.amount)} XLM, Alice's balance after ${xlm(ev.senderBalance)} XLM`));
   d.say(`  the same five fields as the SDK's auditTransfer: amount, sender balance, sender blinding, r_transfer, channels agree (${ev.channelsAgree})`);
@@ -594,30 +728,11 @@ async function stepOpen(d: Demo): Promise<void> {
   // What the authority cannot open.
   const t2 = (await transfers.transferAt({ txHash: fromHex(d.s.transfers[1]!.hash!), eventIndex: 0 }))!;
   const t1 = (await transfers.transferAt(ev.event))!;
-  const parts = new Map<number, ReturnType<typeof openDelivery>>();
-  let smuggled: ReturnType<typeof openDelivery> | null = null;
-  for (const g of (await chain.warrant(id))!.delivered) {
-    // From the sealed bundle, or from the published items once the trail is out (a rerun of a finished demo).
-    const items = (await deliveredItems(chain, auth, id, g))!;
-    for (const it of items) {
-      const P = openDelivery(auth.a, { index: g, U: pointFromBytes(it.u), V: pointFromBytes(it.v), proof: deliveryProofFromBytes(it.proof) });
-      if (toHex(it.rE) === toHex(corePointToBytes(t1.transfer.rE))) parts.set(g, P);
-      if (toHex(it.rE) === toHex(corePointToBytes(t2.transfer.rE))) smuggled = P;
-    }
-  }
-  const used = [...parts.keys()].sort().slice(0, 2);
-  const lam = lagrangeAtZero(used);
-  const S1 = mul(lam.get(used[0]!)!, parts.get(used[0]!)!).add(mul(lam.get(used[1]!)!, parts.get(used[1]!)!));
+  const sealed = d.kind.ordinary ? await sealedPartials(d, chain, auth, id) : null;
+  const S1 = sealed ? sealed.secret : await checkedSecret(chain, auth, id, ev.used);
   const with1 = openTransfer(S1, t2.transfer);
   d.say(`  transfer 2 with transfer 1's secret: ${with1.channelsAgree && opensCommitment(with1.amount, with1.rTransfer, t2.cTransfer) ? red("OPENED") : green("fails")} (each transfer has its own R_e; a warrant opens only its scope)`);
-  if (smuggled) {
-    const tries = [smuggled, mul(lam.get(2) ?? 1n, smuggled)];
-    const any = tries.some((P) => {
-      const o = openTransfer(P, t2.transfer);
-      return o.channelsAgree && opensCommitment(o.amount, o.rTransfer, t2.cTransfer);
-    });
-    d.say(`  transfer 2 with guardian 2's smuggled partial: ${any ? red("OPENED") : green("fails")} (one partial is not enough: 2 of 3 are needed)`);
-  }
+  sealed?.saySmuggled();
   const old = auditTransfer(d.keys.oldAuditorKey, t1.transfer);
   d.say(`  transfer 1 with the issuer's old single key: ${old.channelsAgree && old.amount === ev.amount ? red("OPENED") : green("fails")} (after adoption the issuer cannot read new transfers alone)`);
 
@@ -635,7 +750,8 @@ async function stepOpen(d: Demo): Promise<void> {
   }
 
   const bundles: Record<string, string> = {};
-  for (const g of ev.used) bundles[String(g)] = toHex((await chain.delivery(id, g))!.bundleHash);
+  // An ordinary delivery has a commitment to name; the parts of a checked one are on chain as they are.
+  if (d.kind.ordinary) for (const g of ev.used) bundles[String(g)] = toHex((await chain.delivery(id, g))!.bundleHash);
   const evidence = evidenceFromOpening(d.s.contract!, id, ev, bundles);
   writeFileSync(join(d.dir, `evidence-warrant-${id}.json`), `${JSON.stringify(evidence, null, 2)}\n`);
   d.say(`  evidence package for the court written: evidence-warrant-${id}.json (amount, r_transfer, deliveries used; no secret key)`);
@@ -663,26 +779,37 @@ async function stepNotice(d: Demo): Promise<void> {
   if (!d.s.published) {
     const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
     const txs = await publishTrail(chain, auth, id);
-    for (const [i, t] of txs.entries()) d.link(i === 0 ? "the authority reveals the scope (it matches the scope_hash committed at opening)" : `the authority publishes delivery ${i} of the warrant (bundle checked against its commitment)`, t.hash);
+    for (const [i, t] of txs.entries()) d.link(i === 0 ? `the authority reveals the scope of warrant ${id} (it matches the scope_hash committed at opening${d.kind.ordinary ? "" : "; its parts have been public since they were posted, so nothing else is left to publish"})` : `the authority publishes delivery ${i} of the warrant (bundle checked against its commitment)`, t.hash);
     d.s.published = true;
     d.save();
   }
+  const second = d.s.second;
+  if (second && !second.published) {
+    await d.waitForLedger(chain, second.noticeAt, `the notice date of warrant ${second.warrantId}`);
+    const txs = await publishTrail(chain, createAuthority(d.home.authority, AUTHORITY_LABEL), second.warrantId);
+    for (const [i, t] of txs.entries()) d.link(i === 0 ? `the authority reveals the scope of warrant ${second.warrantId}` : `the authority publishes delivery ${i} of warrant ${second.warrantId} (bundle checked against its commitment)`, t.hash);
+    second.published = true;
+    d.save();
+  }
+  const ids = [id, ...(second ? [second.warrantId] : [])];
   if (!d.s.textsPublished) {
     // The order texts become public now, with the salts that open their commitments on chain.
     const auth = createAuthority(d.home.authority, AUTHORITY_LABEL);
-    const inst = parseInstance(JSON.parse(readFileSync(d.home.instance, "utf8")), d.home.instance) as DeployedInstance;
-    const texts = await publishableOrders(chain, auth, inst, id);
-    saveInstance(d.home.instance, withPublishedDocuments(inst.file, texts.documents));
-    d.say(`  the authority publishes ${texts.documents.length} order text(s) with their salts in the instance file; anyone checks them against the commitments on chain`);
+    let n = 0;
+    for (const w of ids) {
+      const inst = parseInstance(JSON.parse(readFileSync(d.home.instance, "utf8")), d.home.instance) as DeployedInstance;
+      const texts = await publishableOrders(chain, auth, inst, w);
+      saveInstance(d.home.instance, withPublishedDocuments(inst.file, texts.documents));
+      n += texts.documents.length;
+    }
+    d.say(`  the authority publishes ${n} order text(s) with their salts in the instance file; anyone checks them against the commitments on chain`);
     d.s.textsPublished = true;
     d.save();
   }
-  const v = await chain.violations(id);
-  for (const x of v) d.say(red(`  violation recorded by the contract: ${x.kind} by guardian ${x.guardian} (item ${x.slot})`));
+  for (const w of ids) for (const x of await chain.violations(w)) d.say(red(`  violation recorded by the contract${second ? ` in warrant ${w}` : ""}: ${x.kind} by guardian ${x.guardian} (item ${x.slot})`));
   const gs = await chain.guardians();
   for (const g of gs) if (g.suspended) d.say(red(`  guardian ${g.index} is suspended on chain: it can no longer vote or deliver`));
-  const st = await chain.status(id);
-  d.say(`  warrant ${id}: ${st.state}`);
+  for (const w of ids) d.say(`  warrant ${w}: ${(await chain.status(w)).state}`);
 }
 
 /** --full: the authority asks to move the notice date under a new order; guardians 3 and 1 approve it with npm run guardian -- extend. */
@@ -711,7 +838,7 @@ async function stepExtension(d: Demo): Promise<void> {
         return false;
       });
       const code = await d.guardian(g, ["extend", String(id), ...(confirm ? ["--confirm", confirm] : [])], (l) => !/^npm run guardian|^\s*$/.test(l));
-      if (code !== 0) throw new Error(`guardian ${g} could not approve the extension (exit code ${code}); run npm run demo -- --full again to continue`);
+      if (code !== 0) throw new Error(`guardian ${g} could not approve the extension (exit code ${code}); run npm run demo -- ${kindFlags(d.kind)} again to continue`);
     }
     const w = (await chain.warrant(id))!;
     if (w.noticeAt !== d.s.extension.newNoticeAt) throw new Error("the extension was not applied");
@@ -726,8 +853,16 @@ async function stepExtension(d: Demo): Promise<void> {
 /** --full: anyone (here Bob) makes the contract recompute a published delivery proof: challenge_item. */
 async function stepChallenge(d: Demo): Promise<void> {
   d.begin("challenge");
-  const id = d.s.warrantId!;
+  const id = d.s.second?.warrantId ?? d.s.warrantId!;
   const chain = new WarrantClient(d.s.contract!, d.s.deployedLedger);
+  if (d.s.second) {
+    if (!d.s.pointChallenge) {
+      const p = await chain.challengePoint(d.keys.bob, d.s.warrantId!, 0);
+      d.s.pointChallenge = { slot: 0, valid: p.valid, hash: p.hash, instructions: p.instructions };
+      d.link(`challenge_point(warrant ${d.s.warrantId}, slot 0) sent by Bob: the contract recomputes the blinded point from the revealed scope (${(p.instructions / 1e6).toFixed(1)}M of the 400M instruction limit)`, p.hash);
+    }
+    d.say(`  result on chain: the point ${d.s.pointChallenge.valid ? green("is the scope's") : red("is NOT the scope's, recorded against the authority")}`);
+  }
   const checked = await checkPublishedProofs(chain, id);
   for (const c of checked) d.say(`  guardian ${c.guardian}, item ${c.slot}: delivery proof checked off chain (free): ${c.valid ? green("valid") : red("INVALID")}`);
   if (!d.s.challenge) {
@@ -796,20 +931,22 @@ async function main(): Promise<void> {
   const dir = demoDir();
   // A demo folder holds one kind of run: asking for the other kind starts a new one (the old one is kept).
   const prev = existsSync(statePath(dir)) ? (JSON.parse(readFileSync(statePath(dir), "utf8")) as DemoState) : null;
-  const otherKind = prev !== null && prev.warrantId !== undefined && (prev.full === true) !== o.full;
+  const kind: DemoKind = { full: o.full, ordinary: o.ordinary };
+  const was = prev && savedKind(prev);
+  const otherKind = was !== null && (was.full !== kind.full || was.ordinary !== kind.ordinary);
   if ((o.fresh || otherKind) && existsSync(dir)) {
     const old = `${dir}-${new Date().toISOString().replace(/[:.]/g, "")}`;
     renameSync(dir, old);
-    process.stdout.write(`${otherKind ? `the demo in ${rel(dir)} is a ${prev!.full ? "--full" : "default"} run; ` : ""}previous demo kept in ${old}\n`);
+    process.stdout.write(`${otherKind ? `the demo in ${rel(dir)} is a ${kindFlags(was) || "default"} run; ` : ""}previous demo kept in ${old}\n`);
   }
-  const d = new Demo(dir, o.rogue, o.full, (l) => process.stdout.write(`${l}\n`));
+  const d = new Demo(dir, o.rogue, kind, (l) => process.stdout.write(`${l}\n`));
   if (d.s.rogue !== o.rogue && d.s.warrantId !== undefined) d.say(yellow(`  (this demo already runs with --rogue ${d.s.rogue}; keeping it)`));
   else d.s.rogue = o.rogue;
   const wasDone = d.s.done === true;
   d.s.runs += 1;
   d.save();
-  d.say(bold(`Countersign demo on the Stellar testnet${d.s.full ? " (--full: with the extension and challenge_item)" : ""}`));
-  d.say(dim(`state in ${rel(dir)}; if anything stops, run npm run demo again and it continues (run ${d.s.runs})`));
+  d.say(bold(`Countersign demo on the Stellar testnet${kindFlags(d.kind) ? ` (${kindFlags(d.kind)})` : ""}`));
+  d.say(dim(`state in ${rel(dir)}; if anything stops, run the same command again and it continues (run ${d.s.runs})`));
   if (d.s.done) d.say(green("this demo already finished; showing the result again (npm run demo -- --fresh starts a new one)"));
   try {
     await stepAccounts(d);
@@ -821,6 +958,7 @@ async function main(): Promise<void> {
     await stepGuardians(d);
     await stepOpen(d);
     if (d.s.full) await stepExtension(d);
+    if (!d.kind.ordinary) await stepSecond(d);
     await stepNotice(d);
     if (d.s.full) await stepChallenge(d);
     await stepVerify(d);
@@ -831,7 +969,7 @@ async function main(): Promise<void> {
   } catch (err) {
     d.finish();
     d.say(red(stoppedLine(err)));
-    d.say(dim(retryLine(err, d.s.full === true)));
+    d.say(dim(retryLine(err, d.kind)));
     process.exitCode = 1;
   } finally {
     // The recorded run (for --offline) keeps every run that did work, in order; a rerun of a finished demo adds nothing.

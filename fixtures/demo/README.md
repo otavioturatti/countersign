@@ -1,9 +1,11 @@
 # A recorded run of `npm run demo -- --full`
 
 `npm run demo -- --offline` uses these files when there is no network or no
-Friendbot. They come from one real run of `npm run demo -- --full` on the
-Stellar testnet on Dec 20, 2026, on the build `warrant-dec20` (the default
-story plus an extension approved by two guardians and a `challenge_item`; the
+Friendbot. Since Dec 27 `npm run demo` starts with a checked warrant, which this
+recording does not have: `npm run demo -- --ordinary --full` tells its story, and the recorded
+checked run is `reference/checked-snapshot.json`. The files come from one real run of `npm run demo -- --full` on the
+Stellar testnet on Dec 20, 2026, on the build `warrant-dec20` (one
+ordinary warrant, an extension approved by two guardians and a `challenge_item`; the
 date is in `run.json`), copied with `npm run demo -- --record`. The earlier
 recordings are kept in `contracts/warrant/evidence/`: of Dec 16 on
 `warrant-phase4` (`testnet-demo-live-dec16.json`), of `warrant-dec18`
@@ -42,6 +44,6 @@ clear text and need no system keystore (`npm run demo:pop` and the test suites
 do the same for their temporary folders). `evidence.json` opens one testnet
 transfer on purpose: its amount is what the demo prints.
 
-To refresh: `npm run demo -- --fresh --full`, then `npm run demo -- --record`, which
+To refresh: `npm run demo -- --fresh --ordinary --full`, then `npm run demo -- --record`, which
 also rewrites the example report [docs/report/index.html](../../docs/report/index.html).
 The code is in [packages/tools/src/demo](../../packages/tools/src/demo/main.ts).

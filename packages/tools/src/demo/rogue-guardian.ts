@@ -4,20 +4,38 @@
  * honest guardian, endorses the authority, votes yes, waits for the second
  * approval (no longer than the warrant's expiry) and then delivers a rogue
  * bundle (rogue.ts): the honest item plus a smuggled partial of another
- * transfer.
+ * transfer. On a checked warrant it posts that partial in place of its part,
+ * which the contract refuses in a transaction of its own, and then delivers
+ * its eight right parts with the guardian's own code.
  *
  *   node --import tsx packages/tools/src/demo/rogue-guardian.ts <warrant id> --mode disguise|label --smuggle <tx hash>:<event index> [--wait 600]
  */
 
-import { RpcTransferLookup, TESTNET, WarrantClient, errorMessage, explorerTx, instancePath, isContractError, loadInstance } from "@warrant/chain";
-import { be32, bundleHash, concat, encodeBundle, fromHex, instanceCtx, networkId, pointFromBytes, sealEnvelope } from "@warrant/core";
+import {
+  RpcTransferLookup,
+  TESTNET,
+  WarrantClient,
+  addrVal,
+  bytesVal,
+  errorMessage,
+  explorerTx,
+  forceFailure,
+  instancePath,
+  isContractError,
+  loadInstance,
+  simulateTwin,
+  u32Val,
+} from "@warrant/chain";
+import { be32, bundleHash, concat, encodeBundle, fromHex, instanceCtx, makePart, networkId, pointFromBytes, sealEnvelope, type CheckedPart } from "@warrant/core";
 
-import { guardianContext, reviewWarrant } from "../../../guardian/src/guardian.js";
+import { deliverWarrant, guardianContext, recordWarrantApproval, reviewWarrant } from "../../../guardian/src/guardian.js";
 import { warrantHome } from "../../../guardian/src/home.js";
 import { loadIdentity } from "../../../guardian/src/identity.js";
+import { render } from "../../../guardian/src/messages.js";
 import { loadShare } from "../../../guardian/src/secrets.js";
+import { errorCode } from "../attacks/plan.js";
 import { REPO_ROOT } from "../infra.js";
-import { ROGUE_MODES, rogueBundle, rogueWaitStep, type RogueMode } from "./rogue.js";
+import { ROGUE_MODES, rogueBundle, rogueWaitStep, wrongPart, type RogueMode } from "./rogue.js";
 
 const say = (s: string) => process.stdout.write(`${s}\n`);
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -51,6 +69,8 @@ async function main(): Promise<void> {
   if (!rv.allOk || !rv.items) throw new Error("review failed; even a rogue guardian would not get an approval through this");
 
   const w = rv.warrant;
+  // Its own command delivers only what was approved on this computer, so the approval is recorded here too.
+  if (rv.points != null) recordWarrantApproval(ctx, a.id, rv);
   if (!w.approvals.includes(ctx.index)) {
     const auth = rv.authority.record!;
     if (auth.state === "Pending" && !auth.approvals.includes(ctx.index)) {
@@ -83,6 +103,22 @@ async function main(): Promise<void> {
   if (!smuggle) throw new Error("the transfer to smuggle is not on chain");
   const auth = (await chain.authority(w.authority))!;
   const inst = instanceCtx(networkId(TESTNET.passphrase), instance.contract);
+  const points = await chain.blindedPoints(a.id);
+  if (points) {
+    const slot = 0; // where the part for transfer 1 goes; the guardian's own command posts it last
+    const given = (await chain.checkedDelivery(a.id, ctx.index))?.parts.some((p) => p.slot === slot) ?? false;
+    if (!given) {
+      const args = (p: CheckedPart) => [u32Val(a.id), addrVal(identity.address), u32Val(slot), bytesVal(p.u), bytesVal(p.v), bytesVal(p.proof)];
+      const call = { contract: instance.contract, method: "deliver_item", callerAuth: true };
+      const right = makePart(ctx.index, share.share, points[slot]!, auth.key, inst, a.id, slot);
+      const wrong = wrongPart({ index: ctx.index, share: share.share, authorityKey: pointFromBytes(auth.key), instanceBytes: inst, warrant: a.id, smuggle }, slot);
+      const twin = await simulateTwin(identity.address, { ...call, args: args(right) });
+      const f = await forceFailure(identity.keypair, { ...call, args: args(wrong) }, twin, errorCode("BadProof"));
+      say(`WRONG PART REFUSED by the contract (BadProof): in place of its part for transfer 1 it posted one of the transfer the warrant does not name; nothing was kept\n  ${explorerTx(f.hash)}`);
+    }
+    await deliverWarrant(ctx, a.id, (e) => say(render("en", e)));
+    return;
+  }
   const items = await rogueBundle({ mode: a.mode, index: ctx.index, share: share.share, authorityKey: pointFromBytes(auth.key), instanceBytes: inst, warrant: a.id, scope: rv.items, transfers, smuggle });
   const env = sealEnvelope([auth.x25519, ...ctx.guardians.map((g) => g.x25519)], encodeBundle(items), concat(utf8("WARRANT_BUNDLE_ENVELOPE_V1"), inst, be32(a.id), be32(ctx.index)));
   const t = await chain.deliver(identity.keypair, a.id, bundleHash(a.id, ctx.index, items), env);
