@@ -17,6 +17,7 @@
  */
 
 import { authorityFaults, partialOf, type AuthorityFault } from "./checked-checks.js";
+import { refusedPartsOf } from "./checks.js";
 import { eventKey, type Snapshot, type WarrantJson } from "./snapshot.js";
 
 export type HolderRole = "sender" | "receiver" | "sender and receiver";
@@ -48,6 +49,15 @@ export interface HolderViolation {
   recordedAt: number;
 }
 
+/** A part a guardian sent on this warrant that the contract refused: in a failed transaction, public, and not in the contract. */
+export interface HolderRefusedPart {
+  guardian: number | null;
+  slot: number | null;
+  tx: string;
+  /** It was the right part for its slot, refused for another reason. */
+  right: boolean;
+}
+
 /** A warrant whose revealed scope names a transfer of the account. */
 export interface HolderWarrant {
   id: number;
@@ -75,6 +85,8 @@ export interface HolderWarrant {
   late: boolean;
   /** What guardians did, as the contract recorded it. */
   violations: HolderViolation[];
+  /** Checked warrant: the parts the contract refused, which no violation records. Left out: a right part the contract has already. Null: not looked for. */
+  refusedParts: HolderRefusedPart[] | null;
   /** Checked warrant: blinded points the authority published that its revealed scope does not give. */
   authorityFaults: AuthorityFault[];
 }
@@ -185,6 +197,7 @@ export function holderLookup(s: Snapshot, account: string): HolderAnswer {
       lateFlaggedAt: w.warrant.lateFlaggedAt,
       late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
       violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
+      refusedParts: s.refused?.read ? refusedPartsOf(s, w).filter((r) => !(r.right && r.held)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right })) : null,
       authorityFaults: authorityFaults(w),
     });
   }
@@ -262,6 +275,12 @@ export function authorityFaultText(f: AuthorityFault): string {
   return `by the authority: blinded point ${f.slot} stands for something its revealed scope does not name; ${f.recordedAt === null ? "the contract has not been asked to record it yet (challenge_point)" : `recorded by the contract on ${utc(f.recordedAt)}, ${given}`}`;
 }
 
+/** A refused part in words. The transaction is told apart, so that the page can link it. */
+export function refusedPartText(r: HolderRefusedPart): string {
+  const who = r.guardian === null ? "a former or later guardian" : `guardian ${r.guardian}`;
+  return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no violation was recorded, and the authority can read it in the failed transaction`;
+}
+
 /** The answer as plain lines, for the terminal. */
 export function holderLines(a: HolderAnswer): string[] {
   const out: string[] = [`${namedSentence(a)}.`];
@@ -283,6 +302,7 @@ export function holderLines(a: HolderAnswer): string[] {
     out.push(row("late", lateText(w)));
     const violations = [...w.authorityFaults.map(authorityFaultText), ...w.violations.map((v) => `${v.kind} by guardian ${v.guardian} (item ${v.slot}), recorded on ${utc(v.recordedAt)}`)];
     out.push(row("violations", violations.join("; ") || "none recorded"));
+    for (const r of w.refusedParts ?? []) out.push(row("not kept", `${refusedPartText(r)} ${r.tx}`));
   }
   const sealed = sealedSentences(a.sealed);
   if (sealed.length || a.unread.length) out.push("");

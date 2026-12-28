@@ -33,6 +33,7 @@ import {
   type TxJson,
   type WarrantJson,
   type CheckedJson,
+  type RefusedReadJson,
 } from "./snapshot.js";
 import { requestsOf } from "./request-checks.js";
 
@@ -61,6 +62,8 @@ export interface InstanceReader {
   tokenWiring?(token: string): Promise<TokenWiring>;
   /** An account's confidential transfers in a period (chain/account-transfers.ts), for the requests by account and period. */
   accountTransfers?(q: AccountQuery): Promise<RequestRead>;
+  /** The parts of checked warrants the contract refused, from the failed transactions of the guardians' accounts since `fromLedger`. */
+  refusedParts?(accounts: string[], fromLedger: number | undefined): Promise<RefusedReadJson>;
 }
 
 export interface InstanceInfo {
@@ -297,6 +300,17 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     }
   }
 
+  // What the contract refused is in no read of it: the failed transactions of every account that was a guardian.
+  let refused: Snapshot["refused"];
+  if (checkedBuild && reader.refusedParts) {
+    const accounts = [...new Set([...(reshareFields.generations ?? []).flatMap((g) => g.guardians.map((x) => x.address)), ...guardians.map((g) => g.address)])];
+    try {
+      refused = { read: await reader.refusedParts(accounts, info.deployedLedger) };
+    } catch (err) {
+      refused = { read: null, why: err instanceof Error ? err.message : String(err) };
+    }
+  }
+
   const known = new Map((opts.knownTxs ?? []).map((t) => [t.hash, t] as const));
   const hashes = new Set<string>([...events.map((e) => e.txHash), ...known.keys(), ...(info.deployTx ? [info.deployTx] : [])]);
   let txs: TxJson[] = [];
@@ -345,6 +359,7 @@ export async function collect(reader: InstanceReader, info: InstanceInfo, opts: 
     events,
     txs,
     ...(requests.length ? { requests } : {}),
+    ...(refused ? { refused } : {}),
     ...(info.labels && Object.keys(info.labels).length > 0 ? { labels: { ...info.labels } } : {}),
     gaps,
   };

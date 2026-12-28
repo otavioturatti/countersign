@@ -6,6 +6,7 @@
  */
 
 import proofsFile from "../../reference/guardian-proofs.json" with { type: "json" };
+import { refusedNote } from "../../packages/tools/src/checked-checks.js";
 import type { CheckLine } from "../../packages/tools/src/checks.js";
 import { namedKeyHex } from "../../packages/tools/src/collect.js";
 
@@ -585,7 +586,7 @@ export function checkRow(l: CheckLine, shown: CheckLine["verdict"] | "wait", aft
 function recheckBlock(e: Entry, r: Recheck): HTMLElement {
   const fails = r.lines.filter((l) => l.verdict === "fail");
   const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
-  const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
+  const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
   const head = waiting
     ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`]
     : r.fail

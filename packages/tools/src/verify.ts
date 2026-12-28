@@ -41,10 +41,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { errorMessage, explorerContract, loadInstance, rawRpc, tokenPins, warrantPins, type Instance, type RawRpc, type TokenPins } from "@warrant/chain";
+import { errorMessage, explorerContract, explorerTx, loadInstance, rawRpc, tokenPins, warrantPins, type Instance, type RawRpc, type TokenPins } from "@warrant/chain";
 
 import { ArchiveTransferLookup, archiveFor, loadArchive } from "../../guardian/src/archive.js";
 import { ATTACKS_RECORD, attackHistory, chainChecks, loadAttackRecord, recordChecks } from "./attacks/record.js";
+import { refusedNote } from "./checked-checks.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence, type Pinned } from "./checks.js";
 import { collect, type CollectOptions, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
@@ -210,7 +211,7 @@ export function summary(out: Sink, lines: CheckLine[]): number {
   const t = tally(lines);
   out("");
   out(
-    `${t.ok + t.warn + t.fail} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}${
+    `${t.ok + t.warn + t.fail} facts checked: ${green(`${t.ok} ok`)}, ${t.warn ? yellow(`${t.warn} warnings`) : "0 warnings"} (misbehaviour or lateness the contract recorded${refusedNote(lines)}, a superseded build, or someone who can replace the registry's key), ${t.fail ? red(`${t.fail} failed`) : "0 failed"}${
       t.unchecked ? `; ${bold(yellow(`${t.unchecked} NOT checked`))} (the SKIP lines: the run is incomplete, not a success)` : ""
     }`,
   );
@@ -251,12 +252,12 @@ export async function liveSnapshot(info: InstanceInfo, d: VerifyDeps, opts: Coll
 }
 
 /** The recorded transactions against the network's history archives: with --history, or when a transfer had to come from the repository's event archive. */
-async function historySection(info: InstanceInfo, reader: InstanceReader, asked: boolean, d: VerifyDeps): Promise<CheckLine[]> {
+async function historySection(info: InstanceInfo, reader: InstanceReader, s: Snapshot, asked: boolean, d: VerifyDeps): Promise<CheckLine[]> {
   const archive = reader.eventArchive?.() ?? null;
   if (!asked && !archive?.used) return [];
   sectionHead(d.out, "Recorded transactions, in the network's history archives");
   if (!asked) d.out(dim("  the RPC no longer has a transfer checked above (it came from the repository's event archive), so the records are checked against the network's own"));
-  return archiveLines(recordedTransactions(info, archive?.file ?? null, loadInstanceLog(d.root, info.contract)), d);
+  return archiveLines(recordedTransactions(info, archive?.file ?? null, loadInstanceLog(d.root, info.contract), s.refused?.read?.parts), d);
 }
 
 async function archiveLines(txs: readonly RecordedTx[], d: VerifyDeps): Promise<CheckLine[]> {
@@ -430,6 +431,8 @@ function changes(prev: Snapshot | null, s: Snapshot): string[] {
     for (const v of w.violations.slice(p.violations.length)) out.push(`warrant ${w.id}: violation: ${v.kind} by guardian ${v.guardian} (item ${v.slot})`);
     if (w.extensions.length > p.extensions.length) out.push(`warrant ${w.id}: notice date extended`);
   }
+  const before = new Set(prev.refused?.read?.parts.map((p) => p.tx));
+  for (const p of prev.refused?.read ? (s.refused?.read?.parts ?? []) : []) if (!before.has(p.tx)) out.push(`warrant ${p.warrant ?? "?"}: the contract refused a part guardian ${s.guardians.find((g) => g.address === p.account)?.index ?? p.account} sent for slot ${p.slot ?? "?"}: ${explorerTx(p.tx)}`);
   for (const g of s.guardians) if (g.suspended && !prev.guardians.find((x) => x.index === g.index)?.suspended) out.push(`guardian ${g.index} suspended (warrant ${g.suspendedIn})`);
   return out;
 }
@@ -552,7 +555,7 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   const registry: CheckLine[] = !setup ? [] : live ? await registryLines({ contract: s.contract }, buildsOf(d.root), d.registry) : [{ verdict: "info", text: "who can still replace the registry's key is not in a snapshot: npm run verify reads it from the network" }];
   const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root), token, registry, ev?.warrant);
   lines.push(...(await requestSection(s, a, live !== undefined, d)));
-  if (live) lines.push(...(await historySection(live.info, live.reader, a.history ?? false, d)));
+  if (live) lines.push(...(await historySection(live.info, live.reader, s, a.history ?? false, d)));
   let code = 0;
   if (ev && a.evidence) {
     const e = evidenceSection(s, ev, a.evidence, out, [...lines], referenceContract(d.root), token, a.snapshot);

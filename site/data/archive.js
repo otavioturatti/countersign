@@ -12494,6 +12494,93 @@ window.WARRANT_ARCHIVE = {
     "labels": {
      "GBSQTXO7PJU5NMRWGPYAFV7DAWSFRCNEPRU7VPVROBYZWDSWSTVDY74V": "Example Court (testnet fiction)"
     },
+    "refused": {
+     "read": {
+      "fromLedger": 6477370,
+      "toLedger": 6477865,
+      "oldestLedger": 128,
+      "parts": [
+       {
+        "tx": "115f046e914d9870166a0a24884051a756bf448822a917cb808963637162ce97",
+        "ledger": 6477425,
+        "closedAt": "2026-12-27T22:33:05Z",
+        "account": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "caller": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "warrant": 1,
+        "slot": 0,
+        "u": "187b24ebc124ab3de972e36683740236733adbb552d7f4f2e3c63e588ca37a272b1ed435841efce2af0c280b355636b3314da667716076e6f26913226a7c10ad",
+        "v": "08b28b6e6755276a6db33640549d1b885bd59e8f4ea313e5ea9c12667cffe6b61622bfa9bd314b0d8bbb726967d368366a82d484818f314f94a397619c471a2f",
+        "proof": "3eb0800eb3577cb6c71b60656f7df3e126043c2b1a1dbaf8d2ba00dc7d5695c4f0d9704afe6eac43a7a4140d0674a8f71e4dd7def3170c58c159ad5d1930b49fd9bdcc4757f4187f5f276e0f128d0d0d",
+        "signed": true
+       },
+       {
+        "tx": "3aad4443666cd6dc9eed81a535eb037c9b463669b1a76d50a3d3bfb54f4a36b8",
+        "ledger": 6477426,
+        "closedAt": "2026-12-27T22:33:10Z",
+        "account": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "caller": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "warrant": 1,
+        "slot": 0,
+        "u": "1b7aa186b2195cfcb31233555e21b6d35bb62b85c7a6b94f68c6ee0a0a8482c72001bfb810ab59ca8c40cb3d8221c334ef4a00b3ba35a4ee51d76d457fd5a7f1",
+        "v": "16e11a3b301dad7f6d3aa3d137838b74f79b2210a6a255b5604827c1cf65691a215d2f4279bf6d2c5aa9db16aec6d7e751c71a09a998795dc99812ff2b34838c",
+        "proof": "650f223daa61360aca67d68b3ef1fe8518d3c123bb919d800886c1432cf9e3075d15f8ed61d886ecc967d95b2cc0d3fb06fd5276b39f62a3201733840e9068d0348cda94ce54fed7829bda25b69bfb2c",
+        "signed": true
+       },
+       {
+        "tx": "67c865da64ae83414e071fc64cfd6a2999ef52685acd3c66fdf54b67ab8acbcb",
+        "ledger": 6477427,
+        "closedAt": "2026-12-27T22:33:15Z",
+        "account": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "caller": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "warrant": 1,
+        "slot": 0,
+        "u": "2acaf8a10b7ac3938e0bd12e5a9cd45bac3cc20c7f5401ec425005e744bda79a05aed1800a8c09fb78852ece6a88e3b992b2403946ee01f3f5b46dad51316656",
+        "v": "0afccd119194327bc6a2a06dbb1ce6c20c1624c3faab2a8d69d18ec795fd173d0cda94d3cadfba8a893f7dec2340fbe02a02459002088fc514155bf1d97e074a",
+        "proof": "f53b5b4e4f6a4140cf0e732fed84a71d2dd7113a9258f5eaa6006029369c656563c0763d651c88b103a3b7fe8cd1045718e4f05d1d792cad7182c868bb5f09eaedaba0e423367c338a3fbe03e1c48a6b",
+        "signed": true
+       },
+       {
+        "tx": "1782475063df1fab84e04b999b9571cec910e27b81fee31fa6f9abab2dfa1459",
+        "ledger": 6477428,
+        "closedAt": "2026-12-27T22:33:20Z",
+        "account": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "caller": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "warrant": 1,
+        "slot": 0,
+        "u": "1d070a16d7a94645422c009c03c5cd924051e074175748066c6bf4a06abf848f0d79dcbf41f4b11ce192b26b883985a193be7e592909c141d62811041b614138",
+        "v": "0118dc04fbd55e7ead09db7c581e6f81c65a2111e8090bd16fd58167a007a8cd18fccfa493c093e21ae3cd18e37c19fa1a37742bd0f3c6a652e421bf9ea48db5",
+        "proof": "9b437174aebe21c24bcf13887284cfbe303d64129f5d547555af1374aef23a121def13d8f98e3f1deaa919b8d976e0bc0e96ddc902ed0b4cedbd9c460333b2a95064ed1ee41dc8e717b4f9cdde45bcfc",
+        "signed": true
+       },
+       {
+        "tx": "2e55c66c644c10ea94ee78603c3351f4e0de85e5b73a9de7b05af2026177a2d5",
+        "ledger": 6477429,
+        "closedAt": "2026-12-27T22:33:25Z",
+        "account": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "caller": "GDEZWWAW5V3NKY4MOPP3CGOWK4J6NSDA7GM5VHMIT3HVLJNL54TVWZ2S",
+        "warrant": 1,
+        "slot": 7,
+        "u": "16eeafed828fed209b0611439fb1509da1b5a0ec2dfccf7d74b286bd2f2619b9055903d77852ec66a993bc41ba0618353a6bc1f0904eec1230d21a79a563916f",
+        "v": "215c33fd1b8e628738e3b9e087c20c82d07e567a17bd44cdf27dca21d2b7e8aa0c43e27093ba49ffe31af85e82791d55d1a12b31c9258c5253faadd06dd33d32",
+        "proof": "ac99106b79e16c734f3a735f1845a11012cbf34484c98bca9149a8adb7c3019d226e72d71c9851dd739d922bb22fd4f32c570958472afef5848100f70a868012b9ad1f641c61f9e34dad67519918f060",
+        "signed": true
+       },
+       {
+        "tx": "973611aa085bb5be73401ae356b0bde7a89d51d3959b4a17b4c5d8696a582734",
+        "ledger": 6477430,
+        "closedAt": "2026-12-27T22:33:30Z",
+        "account": "GBAGOHC6RYK6SWADQXXPZWOAT6KB6TDSMB3WYZBW25EV6H7BRBCMGYNJ",
+        "caller": "GBAGOHC6RYK6SWADQXXPZWOAT6KB6TDSMB3WYZBW25EV6H7BRBCMGYNJ",
+        "warrant": 1,
+        "slot": 0,
+        "u": "00a022e8b2e6026f61d757d2770dd832f67c1c2304300969582f284423dcb3a1291ae5a0e2ec95c521c1158dc872632f72c0af10abe77aae4632a5e9c80ae421",
+        "v": "242f187f2df9111a5ce97e2f82ddf1451a98386ff51a7ef0712f87aa9bb99bbf21d958bb15bdab4cd6e5460a0d4870f2c759735df2177e032f81253208c00309",
+        "proof": "e3483e5f88f0ee4dbebb48167872e26f2908f93699b6d466ff3b7701c91f08dc8cfa02ac880e1d0c7c4ce755aeb28e840c14a78cbb009e57f4b06aca2d5dc893b3128fa4c90f90eebdb6d98c1f968fb9",
+        "signed": true
+       }
+      ]
+     }
+    },
     "gaps": []
    },
    "gaps": []

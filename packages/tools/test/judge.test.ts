@@ -81,6 +81,9 @@ test("judge: what each step measured, read from its own output", () => {
     stepDetail(step("checked-recorded"), `${point}32 facts checked: 31 ok, 1 warnings (x), 0 failed\n`),
     "32 facts checked: 31 ok, 1 warnings, 0 failed; the warning is expected: in the recorded run the authority publishes one false point on purpose; the guardians rejected that warrant and the contract recorded the fault",
   );
+  const part = "  WARN REFUSED PART: guardian 2, warrant 1, slot 0: it does not verify  a\n  WARN REFUSED PART: guardian 3, warrant 1, slot 0: it is the right one  b\n";
+  assert.match(stepDetail(step("checked-recorded"), `${point}${part}35 facts checked: 32 ok, 3 warnings (x), 0 failed\n`)!, /recorded the fault; 2 refused parts are expected too: the run posts them as attacks, and the contract kept none$/);
+  assert.match(stepDetail(step("verify-reference"), `${part}9 facts checked: 7 ok, 2 warnings (x), 0 failed\n`)!, /warning: REFUSED PART/, "expected only in that recorded run");
   assert.match(stepDetail(step("verify-reference"), `${point}9 facts checked: 8 ok, 1 warnings (x), 0 failed\n`)!, /warning: VIOLATION of the authority/, "expected only in that recorded run");
   assert.equal(stepDetail(step("verify-recorded"), "  verdict: ACCEPTED (against the recorded snapshot)\n\n40 facts checked: 38 ok, 0 warnings (x), 0 failed\n"), "40 facts checked: 38 ok, 0 warnings, 0 failed; evidence ACCEPTED");
   assert.equal(stepDetail(step("verify-reference"), "9 facts checked: 8 ok, 0 warnings (x), 0 failed; 1 NOT checked (the SKIP lines)\n"), "9 facts checked: 8 ok, 0 warnings, 0 failed, 1 NOT checked");

@@ -14,6 +14,7 @@
  */
 
 import { eventKey, eventRefJson, type Snapshot, type TransferJson } from "../../packages/tools/src/snapshot.js";
+import { isRefusedPart } from "../../packages/tools/src/checked-checks.js";
 import { warrantChecks, type CheckLine, type Pinned } from "../../packages/tools/src/checks.js";
 
 import type { InstanceRecord } from "./archive.js";
@@ -169,7 +170,7 @@ export function readCheck(shown: InstanceRecord, live: InstanceRecord, used: Rea
   const t0 = Date.now();
   // Only the transfers the read accepted: the merged record also keeps one the RPC should have and does not know.
   const whole: Snapshot = { ...s, transfers: l.transfers, gaps: l.gaps };
-  const archived = used.size > 0 || s.events.length > l.events.length;
+  const archived = used.size > 0 || s.events.length > l.events.length || (s.refused !== undefined && l.refused === undefined);
   return { live: true, contract: l.contract, ledger: l.ledger, at: l.takenAt, groups: withAccess(marked(whole, pins, archived ? withoutTransfers(l, used) : null, null), access, "live"), answers: 0, ms: Date.now() - t0 };
 }
 
@@ -257,8 +258,9 @@ function warningsSentence(warned: CheckItem[]): string {
   const recorded = warned.filter((x) => /^VIOLATION |^LATE: |is suspended \(violation/.test(x.text)).length;
   const older = warned.filter(replacedBuild).length;
   const risk = warned.filter(keyAtRisk).length;
-  const other = warned.length - recorded - older - risk;
-  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+  const refused = warned.filter(isRefusedPart).length;
+  const other = warned.length - recorded - older - risk - refused;
+  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", refused ? "a part the contract refused" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
   return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
 }
 

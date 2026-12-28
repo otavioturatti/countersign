@@ -20,6 +20,7 @@ import type { PublishedDocument, SealedDocument } from "../../packages/chain/src
 import type { EventRef } from "../../packages/chain/src/types.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
 import { LiveReader } from "../../packages/tools/src/live.js";
+import { readRefusedParts } from "../../packages/tools/src/refused.js";
 import { eventKey } from "../../packages/tools/src/snapshot.js";
 
 import { ARCHIVE_KIND, ARCHIVE_VERSION, archiveFromScript, archiveScript, type Archive, type InstanceRecord, type Pin } from "./archive.js";
@@ -74,6 +75,9 @@ function transferSource(contract: string, token: string): TransferSource {
   return Object.assign((ref: EventRef) => live.transfer(ref), { whyNot: (ref: EventRef) => live.whyNot(ref) });
 }
 
+/** The refused parts, from Horizon (Node only: it needs the SDK's decoder). */
+const refusedSource = (contract: string): NonNullable<ReadOptions["refusedParts"]> => (accounts, fromLedger) => readRefusedParts({ contract, accounts, ...(fromLedger !== undefined ? { fromLedger } : {}) });
+
 export interface SnapshotResult {
   archive: Archive;
   conflicts: string[];
@@ -91,12 +95,12 @@ export async function takeSnapshot(rpc: Rpc, previous: Archive | null, root = RE
       ...(r.documents ? { documents: r.documents } : {}),
       ...(r.sealedDocuments ? { sealedDocuments: r.sealedDocuments } : {}),
       ...(r.publishedDocuments ? { publishedDocuments: r.publishedDocuments } : {}),
-      ...(withTransfers ? { transfers: transferSource(r.contract, r.token ?? "") } : {}),
+      ...(withTransfers ? { transfers: transferSource(r.contract, r.token ?? ""), refusedParts: refusedSource(r.contract) } : {}),
     },
   }));
   if (refContract) {
     const o = referenceOptions(reference);
-    items.unshift({ contract: refContract, options: { ...o, ...(withTransfers ? { transfers: transferSource(refContract, o.token ?? "") } : {}) } });
+    items.unshift({ contract: refContract, options: { ...o, ...(withTransfers ? { transfers: transferSource(refContract, o.token ?? ""), refusedParts: refusedSource(refContract) } : {}) } });
   }
   const { records, scan } = await readInstances(rpc, items, null);
   const conflicts: string[] = [];

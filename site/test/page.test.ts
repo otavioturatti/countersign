@@ -115,7 +115,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.match(text, /hash committed at opening; the transfers stay sealed until the notice date/);
   assert.doesNotMatch(text, /the key ceremony is under way/);
   delete counts[refKey];
-  assert.deepEqual(counts, { CCYSFRUH: [31, 1, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
+  assert.deepEqual(counts, { CCYSFRUH: [31, 6, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
   // Verification of Dec 20 (round 2), R3: the card names the build that fixed it, the end of the supersededBy chain.
   assert.match(text, /superseded \(by warrant-dec20\): it lacks/);
   assert.doesNotMatch(text, /superseded by warrant-dec18/);
