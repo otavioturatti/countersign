@@ -6,12 +6,11 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 
 |Where|What it shows|What it does not|
 |---|---|---|
-|[Three people](#guardians), `warrant-dec20`|Shares on three people's own computers; a seat that changed hands; two warrants opened|Parts checked as posted; and the author's account can still replace the key|
+|[Three people](#guardians), `warrant-dec20`|Shares on three people's own computers; a seat that changed hands; two warrants opened; a key only the contract can write|Parts checked as posted|
 |[Three machines](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public) in public CI, `warrant-dec27`|Linux, macOS and Windows guardians; every part checked as posted|Three people: one script|
-|[No registry admin](docs/EVIDENCE.md#28-dec-28-a-registry-with-no-admin-and-no-manager-but-the-contract), `warrant-dec27`|Only the quorum's contract can write the key; `npm run verify` has no warning|Three people: one script, one computer|
-|[27 attacks](docs/EVIDENCE.md#24-dec-27-and-28-attacks-sent-to-the-testnet), `warrant-dec27`|All refused; nine against checked delivery|That no other attack works|
+|[27 attacks](docs/EVIDENCE.md#24-dec-27-and-28-attacks-sent-to-the-testnet), `warrant-dec27`|All refused, over synthetic transfers; nine against checked delivery|That no other attack works|
 
-**Who it is for, and why they would pay.** Issuers of tokenized funds and bonds, held through banks and brokers ([why not just ask them](docs/MARKET.md#why-not-ask-the-intermediary)), that do not want, or may not have, sight of balances. Someone must hold the auditor key, and an issuer that holds it can only promise not to look. With Countersign, anyone can check on the ledger that three guardians made the key and two must act, though not that two never collude: together they could open everything ([limits](#limits-stated-plainly)). We propose US$24,000 to 102,000 a year, assuming ten court orders ([itemized](docs/MARKET.md#what-a-year-costs)), plus small [network fees](docs/COSTS.md). That price is a hypothesis: no issuer has validated it or adopted Countersign.
+**Who it is for, and why they would pay.** Issuers of tokenized funds and bonds, held through banks and brokers ([why not just ask them](docs/MARKET.md#why-not-ask-the-intermediary)), that do not want, or may not have, sight of balances. Someone must hold the auditor key, and an issuer that holds it can only promise not to look. With Countersign, anyone can check on the ledger that three guardians made the key and two must act, though not that two never collude: together they could open everything ([limits](#limits-stated-plainly)). We propose US$24,000 to 102,000 a year, assuming ten court orders ([itemized](docs/MARKET.md#what-a-year-costs)), plus [network fees](docs/COSTS.md). That price is a hypothesis: no issuer has validated it or adopted Countersign.
 
 ## Check it in a minute
 
@@ -29,7 +28,7 @@ npm run demo              # about 8 minutes, on testnet, with a cheating guardia
 npm run verify -- --reference   # the three people's instance
 ```
 
-`npm test` runs 1117 tests (1160 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. [Commands](docs/REFERENCE.md).
+`npm test` runs 1117 tests (1160 with subtests, ten skipped on Windows), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. [Commands](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27, 2026; commands and folders keep that name. [Another entry](docs/PRIOR_ART.md#the-other-warrant) has that name and goal: [what we added after reading it](docs/PRIOR_ART.md).
 
@@ -40,24 +39,25 @@ Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27,
 
 **Why now.** Transfers made before adoption [stay readable by the old key](docs/MARKET.md#why-now-in-full), so adopting is best before a token's first transfer. SDF's meeting notes summarize Alex Voto's view, SDF's senior product manager of privacy ([Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the auditor key should "only answer scoped requests when a regulator compels one". Today's market is small: Remura's pilot, the only public mainnet deployment we found, had two confidential transfers on Dec 11, 2026.
 
-**Evidence that the question is real.** This shows the problem, not demand: no issuer yet. At least [seven other projects](docs/MARKET.md#the-same-key-in-other-projects-built-this-month) built on Stellar this month put OpenZeppelin's confidential token under one auditor key; another, on other technology, writes that ["choosing who holds that key matters"](https://github.com/JaDi03/terna/blob/76e2cc2539bc1fad9177fb29e3e1370d02f83fef/README.md#L217). On the supply side, Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian: an offer, not a contract. [What counts against us](docs/MARKET.md).
+**Evidence that the question is real.** This shows the problem, not demand: no issuer yet. At least [seven other projects](docs/MARKET.md#the-same-key-in-other-projects-built-this-month) built on Stellar this month put OpenZeppelin's confidential token under one auditor key; another, on other technology, writes that ["choosing who holds that key matters"](https://github.com/JaDi03/terna/blob/76e2cc2539bc1fad9177fb29e3e1370d02f83fef/README.md#L217). Supply side: Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one person holding the key, and that GCSI is available as a guardian: an offer, not a contract. [What counts against us](docs/MARKET.md).
 
 ## What is new
 
 The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for OpenZeppelin's unchanged Confidential Tokens:
 
-- **Up to eight transfers under one seal** until a notice date. Since Dec 27, a checked warrant hides their number too.
+- **Up to eight transfers under one seal** until a notice date. Since Dec 27, a checked warrant hides their number.
 - **Three people, and a seat that changed hands, same key.** The contract checks each new guardian's proof.
 - **Violations on chain.** On an ordinary warrant, a guardian that slips another transfer into its delivery is recorded and suspended once it is published. A delivery nobody can publish escapes this.
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
-**Added on Dec 27, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each;** code and design are ours:
+**Added on Dec 27 and 28, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each;** code and design are ours:
 
 - **Parts checked as posted.** On a checked warrant, the contract refuses a wrong part, over blinded points ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check that before voting, anyone after the reveal. A refused part suspends nobody and stays readable by the authority: alone it opens nothing, two guardians' can.
 - **Requests by account and period.** Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
 - **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Holder lookup.** `npm run holder -- <G...> --reference` tells a holder which warrants name their transfers.
 - **History archives.** `npm run verify -- --reference --history` rechecks recorded transactions there.
+- **Attacks on testnet**, and **a registry with no admin**: both in the table above.
 
 ## How it works
 
@@ -107,7 +107,7 @@ The demo of Dec 20, 2026, on `warrant-dec20`, with contracts byte-identical to R
 
 The [reference instance](reference/testnet.json) is held by three different people, each running [`npm run guardian`](packages/guardian/README.md) on their own computer with their own testnet account: Sec.Esp, an outsider the author invited, and kristen and Arthur, two friends of the author. The three wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
-**One power remains:** the author's account that set the instance up is still admin and manager of its auditor registry, and alone could replace the key for future transfers.
+**No account can replace the key.** The author's, admin and manager of its registry until Dec 28, 2026, gave up both roles for good ([3eb22b87...](https://stellar.expert/explorer/testnet/tx/3eb22b8730bd695e9963deeafb52eb6389a7fd3a6c1f2b9cf60287d1264b39a1), [cd086e8d...](https://stellar.expert/explorer/testnet/tx/cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947)). With two shares lost, nothing recovers it.
 
 | What they did, Dec 22 and 23, 2026 | Transaction |
 |---|---|

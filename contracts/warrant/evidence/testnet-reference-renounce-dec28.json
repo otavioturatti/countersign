@@ -1,0 +1,73 @@
+{
+ "network": "testnet",
+ "date": "2026-12-28",
+ "note": "The account that deployed the reference instance gives up its two roles in the auditor registry. Transactions read from Horizon and the RPC; the verify lines are copied from runs before and after.",
+ "account": "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5",
+ "registry": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+ "contract": "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX",
+ "auditorId": 21,
+ "command": "npm run operator -- renounce --instance reference/testnet.json",
+ "transactions": [
+  {
+   "hash": "3eb22b8730bd695e9963deeafb52eb6389a7fd3a6c1f2b9cf60287d1264b39a1",
+   "what": "The account gives up the manager role: it can no longer write a key",
+   "source": "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5",
+   "sequence": "26914107617706054",
+   "contract": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+   "function": "renounce_role",
+   "args": [
+    "manager",
+    "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5"
+   ],
+   "ledger": 6488463,
+   "closedAt": "2026-12-28T13:52:56Z",
+   "result": "SUCCESS",
+   "returned": null
+  },
+  {
+   "hash": "cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947",
+   "what": "The account gives up the admin: nobody can grant the manager role again",
+   "source": "GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5",
+   "sequence": "26914107617706055",
+   "contract": "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU",
+   "function": "renounce_admin",
+   "args": [],
+   "ledger": 6488465,
+   "closedAt": "2026-12-28T13:53:06Z",
+   "result": "SUCCESS",
+   "returned": null
+  }
+ ],
+ "verify": {
+  "before": {
+   "command": "npm run verify -- --reference",
+   "ledger": 6487721,
+   "ledgerTime": "2026-12-28T12:51:06.000Z",
+   "registry": [
+    "WARN the account GC7NPP34FI2URIZEIIBSIAC4C3FTKDE32VFWM2ZBJTQLSYNUEBDGR7Q5 can still replace the registry's key of auditor id 21 without the quorum: it is the registry's admin, which grants the manager role and a manager. Transfers made after that would be encrypted to a key of its choice; those already made stay under the quorum's key",
+    "info 15 other contracts hold the manager role and cannot replace this key: each runs a Countersign build of this repository, which writes only its own auditor id (2, 3, 5, 7, 8, 9, 13, 18, 19, 20)"
+   ],
+   "result": "50 facts checked: 49 ok, 1 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed"
+  },
+  "after": {
+   "command": "npm run verify -- --reference",
+   "ledger": 6488471,
+   "ledgerTime": "2026-12-28T13:53:36.000Z",
+   "registry": [
+    "ok   nobody but the quorum's contract can replace the registry's key of auditor id 21: the registry has no admin, no account holds a role that writes it, and no role grants that one",
+    "info 15 other contracts hold the manager role and cannot replace this key: each runs a Countersign build of this repository, which writes only its own auditor id (2, 3, 5, 7, 8, 9, 13, 18, 19, 20)"
+   ],
+   "result": "50 facts checked: 50 ok, 0 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed"
+  },
+  "afterHistory": {
+   "command": "npm run verify -- --reference --history",
+   "ledger": 6488477,
+   "ledgerTime": "2026-12-28T13:54:06.000Z",
+   "registry": [
+    "ok   nobody but the quorum's contract can replace the registry's key of auditor id 21: the registry has no admin, no account holds a role that writes it, and no role grants that one",
+    "info 15 other contracts hold the manager role and cannot replace this key: each runs a Countersign build of this repository, which writes only its own auditor id (2, 3, 5, 7, 8, 9, 13, 18, 19, 20)"
+   ],
+   "result": "94 facts checked: 94 ok, 0 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed"
+  }
+ }
+}
