@@ -20,8 +20,8 @@ the terms, and the limits in full.
 | A signer that goes silent in the proof of possession is blamed, and the other two finish | `pop_restart` on testnet ([docs/EVIDENCE.md](EVIDENCE.md)); `src/test/review.rs`, `packages/guardian/test/pop.test.ts` | Works |
 | A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](EVIDENCE.md)) | Works (on testnet: a complaint answered and decided, on `warrant-dec20` too, and both one-day deadlines called on Dec 17 and, on `warrant-dec20`, on Dec 22) |
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
-| The contract refuses votes, deliveries, reveals, publications and key ceremony messages that break its rules | `npm run attacks -- --check`; `npm run verify -- --attacks`; 18 refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), section 24) | Works, for the 18 attacks listed |
-| On a checked warrant the contract refuses a wrong part when a guardian posts it, and what it checks shows neither the transfers nor how many there are | `cargo test --release checked` in `contracts/warrant`; `npm run verify -- --instance reference/checked.json`; `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`; 8 refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), section 27) | Works; the reference instance runs the earlier build, where parts are checked once published |
+| The contract refuses votes, deliveries, reveals, publications and key ceremony messages that break its rules | `npm run attacks -- --check`; `npm run verify -- --attacks`; 27 refused transactions on testnet on `warrant-dec27`, and 18 on `warrant-dec20` ([docs/EVIDENCE.md](EVIDENCE.md), section 24) | Works, for the attacks listed |
+| On a checked warrant the contract refuses a wrong part when a guardian posts it, and what it checks shows neither the transfers nor how many there are | `cargo test --release checked` in `contracts/warrant`; `npm run verify -- --instance reference/checked.json`; `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`; refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), 9 in section 24 and 8 in section 27) | Works; the reference instance runs the earlier build, where parts are checked once published |
 | An authority that needs a court's key, and a seat that needs two officers, cannot act on one key | `npm run verify -- --joint` reads the accounts' signers from the ledger ([docs/EVIDENCE.md](EVIDENCE.md), section 23) | Works; the refused attempts are in our record, not on the ledger |
 | A request by account and period names every transfer, and no other | `npm run verify -- --request --history` compares it with the RPC and with two history archives ([docs/EVIDENCE.md](EVIDENCE.md), section 25) | Works; the programs check it, not the contract; a guardian's review reads the RPC (about 7 days) or, with `--history`, two archives it trusts |
 | Three machines with three operating systems made and held the shares of one instance | `npm run machines -- check --history`; the job logs ([docs/EVIDENCE.md](EVIDENCE.md), section 26) | Works; the ledger shows three accounts, and that each was made on one machine is what the logs say |
@@ -41,7 +41,7 @@ npm run verify -- --reference   # the same for the instance held by three people
 npm run guardian -- review <id> --history   # a guardian: a request whose period the RPC no longer covers, read from the history archives (approve takes it too)
 npm run verify -- --reference --history   # and its recorded transactions against the network's history archives (about 52 MB)
 npm run holder -- <G...> --reference   # read-only: which warrants name a transfer this account sent or received
-npm run attacks           # sends 18 attacks to a fresh testnet instance, each refused by the contract, about 9 minutes
+npm run attacks           # sends 27 attacks to a fresh testnet instance, each refused by the contract, about 15 minutes
 npm run attacks -- --check   # no network: the committed record of that run against itself
 npm run verify -- --attacks  # read-only: each transaction of that record on the testnet (--history: also in the archives)
 npm run demo:joint        # one ordinary warrant with a two-key authority and an organisation's seat, on testnet, 6 to 10 minutes
@@ -124,8 +124,9 @@ officers authorize transactions, but one computer still holds the seat's whole k
 use the share outside the contract; and `npm run guardian` has no hand-off between officers, so the recorded run
 signed for them through the library.
 
-**Attacks.** `npm run attacks` sends 18 attacks to a fresh testnet instance as real transactions, each refused by the
-contract ([docs/EVIDENCE.md](EVIDENCE.md), section 24). The error codes come from the diagnostic events the RPC
+**Attacks.** `npm run attacks` sends 27 attacks to a fresh testnet instance as real transactions, each refused by the
+contract ([docs/EVIDENCE.md](EVIDENCE.md), section 24). The committed record is on `warrant-dec27`; the one of 18 of them on
+`warrant-dec20` is `contracts/warrant/evidence/testnet-attacks-dec20.json`, which both checks below take as a file. The error codes come from the diagnostic events the RPC
 returned; the ledger itself keeps only that the call trapped. `npm run attacks -- --check` checks the committed record
 offline; `npm run verify -- --attacks` asks the testnet for each transaction. Those the RPC no longer keeps it says so,
 looks up in the history archives, and reports as NOT checked if they cannot be read; their error codes then rest on the

@@ -1,11 +1,13 @@
 /**
- * npm run attacks: 18 attacks on a fresh testnet instance, each sent as a real
+ * npm run attacks: 27 attacks on a fresh testnet instance, each sent as a real
  * transaction that must end FAILED because the contract refused it.
  *
- *   npm run attacks                     run them (testnet, about 10 minutes); the record goes to
+ *   npm run attacks                     run them (testnet, about 15 minutes); the record goes to
  *                                       .warrant-demo/attacks/testnet-attacks.json
  *   npm run attacks -- --record         write it to contracts/warrant/evidence instead (the versioned record)
- *   npm run attacks -- --check [file]   check a record against itself, no network (npm run judge runs this)
+ *   npm run attacks -- --check [file]   check a record against itself, no network (npm run judge runs this);
+ *                                       contracts/warrant/evidence/testnet-attacks-dec20.json is the run of
+ *                                       18 of them on the earlier build, warrant-dec20
  *
  * npm run verify -- --attacks [file] asks the testnet for each transaction of
  * the record. Exit code 0 when every attack was refused as expected (or every

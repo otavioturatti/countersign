@@ -1,7 +1,7 @@
 /**
  * The run of npm run attacks: a fresh instance on the testnet, its honest path
  * (key ceremony, a warrant opened by two guardians, a trail published) and,
- * between those steps, every attack of plan.ts as a transaction of its own
+ * between those steps, every attack of plan.ts and checked-plan.ts as a transaction of its own
  * that the contract must refuse on chain (packages/chain/src/forced.ts).
  *
  * The scopes are synthetic transfers, as in npm run demo:pop: the contract
@@ -47,7 +47,9 @@ import {
   type InstanceFile,
 } from "@warrant/chain";
 import {
+  MAX_ITEMS,
   be32,
+  blindingScalar,
   bundleHash,
   concat,
   dealReshare,
@@ -57,6 +59,8 @@ import {
   deliveryProofToBytes,
   encodeBundle,
   instanceCtx,
+  makePart,
+  mul,
   networkId,
   openEnvelope,
   pointFromBytes,
@@ -70,6 +74,7 @@ import {
   secureScalar,
   toHex,
   x25519Keypair,
+  type CheckedPart,
   type DeliveryItem,
   type ScopeItem,
 } from "@warrant/core";
@@ -84,14 +89,20 @@ import { loadShare } from "../../src/secrets.js";
 import { rogueBundle } from "../../../tools/src/demo/rogue.js";
 import { currentVerifier, deployContract, ensureWasm, verifierHealthy, wasmBytes, REPO_ROOT } from "../../../tools/src/infra.js";
 import type { Sink } from "../../../tools/src/ui.js";
-import { ATTACKS, errorCode, type Role } from "../../../tools/src/attacks/plan.js";
+import { ALL_ATTACKS } from "../../../tools/src/attacks/checked-plan.js";
+import { errorCode, type Role } from "../../../tools/src/attacks/plan.js";
 import { decodeCall, type AttackRecord, type HonestStep, type RecordedAttack } from "../../../tools/src/attacks/record.js";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const iso = (t: number) => new Date(t * 1000).toISOString().replace(".000Z", "Z");
 /** Seconds from the opening of the attacked warrant to its notice date: about twice what the steps before it take. */
-const NOTICE_IN = 300;
+const NOTICE_IN = 660;
+/** The same for the two checked warrants, opened later. */
+const CHECKED_NOTICE_IN = 420;
+
+/** The functions attacked that take no caller: anyone holding the data may call them. */
+const NO_CALLER = new Set(["reveal_scope", "publish_delivery", "challenge_point"]);
 
 /** Friendbot, asked again after a growing wait: other runs may be asking too. */
 async function fund(address: string): Promise<"funded" | "existed"> {
@@ -159,10 +170,9 @@ export async function runAttacks(tmp: string, say: Sink): Promise<AttackRecord> 
 
   /** Sends the attack `id` with these arguments and records how the chain refused it. */
   async function attack(id: string, args: xdr.ScVal[], twin: xdr.SorobanTransactionData, reads: xdr.LedgerKey[] = []): Promise<void> {
-    const p = ATTACKS.find((a) => a.id === id)!;
+    const p = ALL_ATTACKS.find((a) => a.id === id)!;
     const code = errorCode(p.error);
-    // reveal_scope and publish_delivery take no caller: anyone holding the data may call them.
-    const call: ForcedCall = { contract, method: p.fn, args, callerAuth: p.fn !== "reveal_scope" && p.fn !== "publish_delivery" };
+    const call: ForcedCall = { contract, method: p.fn, args, callerAuth: !NO_CALLER.has(p.fn) };
     const kp = signers[p.attacker];
     const f = await forceFailure(kp, call, twin, code, undefined, { reads });
     attacks.push({
@@ -288,8 +298,64 @@ export async function runAttacks(tmp: string, say: Sink): Promise<AttackRecord> 
   const id2 = u32Val(w2.id);
   await attack("unendorsed-court", [id2, addrVal(g1.identity.address)], twinOf(vote1), [key("Warrant", id2), key("Envelope", id2), key("Authority", addrVal(second.address))]);
 
+  // ------------------------------------------------------------ checked warrants
+  say("\n5. A warrant whose parts the contract checks, and one with a false point");
+  const openChecked = async (client: WarrantClient, salt: Uint8Array, order: string) => {
+    const items = await scopeFromTransfers(transfers, [{ txHash: named.event.txHash }]);
+    const w = await openWarrant(client, court, { items, scopeSalt: salt, checked: true, legalText: order, noticeIn: CHECKED_NOTICE_IN, expiresIn: CHECKED_NOTICE_IN - 10 });
+    instance.sealedDocuments[toHex(w.legalHash)] = w.legalDocument;
+    return { ...w, items, salt };
+  };
+  const wc = await openChecked(chain, new Uint8Array(randomBytes(32)), "Example Court, testnet fiction: order attacks/3");
+  await done("court", `opens warrant ${wc.id}, checked: the contract verifies each part when it is posted`, wc.tx.hash);
+  const falseSalt = new Uint8Array(randomBytes(32));
+  const falsePoint = pointToBytes(mul(blindingScalar(falseSalt, 0), pointFromBytes((await scopeFromTransfers(transfers, [{ txHash: other.event.txHash }]))[0]!.rE)));
+  const lying = Object.create(chain, {
+    openCheckedWarrant: { value: (signer: Keypair, a: Parameters<WarrantClient["openCheckedWarrant"]>[1]) => chain.openCheckedWarrant(signer, { ...a, points: [falsePoint, ...a.points.slice(1)] }) },
+  }) as WarrantClient;
+  const wf = await openChecked(lying, falseSalt, "Example Court, testnet fiction: order attacks/4");
+  await done("court", `opens warrant ${wf.id}, checked, whose blinded point 0 stands for a transfer its scope does not name`, wf.tx.hash);
+  for (const g of [g1, g3]) await done(`guardian ${g.index}`, `rejects warrant ${wf.id}`, (await chain.reject(g.identity.keypair, wf.id)).hash);
+  for (const g of [g1, g2]) await done(`guardian ${g.index}`, `approves warrant ${wc.id}`, (await chain.approve(g.identity.keypair, wc.id)).hash);
+
+  const idc = u32Val(wc.id);
+  const points = (await chain.blindedPoints(wc.id))!;
+  const last = MAX_ITEMS - 1;
+  const part = (c: GuardianContext, slot: number, share = shareOf(c)) => makePart(c.index, share, points[slot]!, pointToBytes(court.A), inst, wc.id, slot);
+  const partArgs = (c: GuardianContext, slot: number, p: CheckedPart) => [idc, addrVal(c.identity.address), u32Val(slot), bytesVal(p.u), bytesVal(p.v), bytesVal(p.proof)];
+  for (let slot = last; slot >= 0; slot -= 1) await done("guardian 1", `posts part ${slot} of warrant ${wc.id}, accepted`, (await chain.deliverItem(g1.identity.keypair, wc.id, slot, part(g1, slot))).hash);
+  await done("guardian 2", `posts part ${last} of warrant ${wc.id}, accepted`, (await chain.deliverItem(g2.identity.keypair, wc.id, last, part(g2, last))).hash);
+  const right = part(g2, 0);
+  const canPost = await simulateTwin(g2.identity.address, callOf("deliver_item", partArgs(g2, 0, right)));
+  await attack("point-before-reveal", [idc, u32Val(0)], canPost, [key("Scope", idc)]);
+  const altered = new Uint8Array(right.proof);
+  altered[79] = altered[79]! ^ 1;
+  await attack("part-altered-proof", partArgs(g2, 0, { ...right, proof: altered }), canPost);
+  await attack("part-of-another-guardian", partArgs(g2, 0, (await chain.checkedDelivery(wc.id, 1))!.parts.find((p) => p.slot === 0)!), canPost);
+  await attack("part-of-another-slot", partArgs(g2, 0, part(g2, 1)), canPost);
+  await attack("part-of-another-share", partArgs(g2, 0, part(g2, 0, secureScalar())), canPost);
+  await attack("part-repeated", partArgs(g2, last, part(g2, last)), canPost);
+  await attack("part-without-vote", partArgs(g3, 0, part(g3, 0)), canPost);
+  await attack("bundle-instead-of-parts", [idc, addrVal(g2.identity.address), bytesVal(new Uint8Array(randomBytes(32))), bytesVal(new Uint8Array(64))], canPost, [key("Delivery", idc, u32Val(2))]);
+  if ((await chain.now()) >= wc.expiresAt) throw new Error("the run was too slow: the checked warrant expired before its attacks ended");
+
+  while ((await chain.now()) < Math.max(wc.noticeAt, wf.noticeAt) + 6) await sleep(4000);
+  for (const w of [wc, wf]) await done("court", `reveals the scope of warrant ${w.id}`, (await chain.revealScope(court.keypair, w.id, w.items, w.salt)).hash);
+  await attack("part-after-reveal", partArgs(g2, 0, right), canPost);
+  const point = async (id: number, valid: boolean, what: string) => {
+    const r = await chain.challengePoint(outsider, id, 0);
+    if (r.valid !== valid) throw new Error(`challenge_point on warrant ${id} says ${r.valid}`);
+    await done("outsider", `has the contract recompute blinded point 0 of warrant ${id}: ${what}`, r.hash);
+  };
+  await point(wc.id, true, "it is the scope's");
+  await point(wf.id, false, "false, recorded as a fault of the court");
+  const kept = (await chain.checkedDelivery(wc.id, 2))!.parts.map((p) => p.slot);
+  if (kept.join() !== String(last)) throw new Error("a refused part was kept");
+  const faults = await chain.pointFaults(wf.id);
+  if (faults.map((f) => f.slot).join() !== "0") throw new Error("the false point was not recorded");
+
   // ------------------------------------------------------------ the notice date
-  say("\n5. Warrant 1 after its notice date");
+  say("\n6. Warrant 1 after its notice date");
   while ((await chain.now()) < w1.noticeAt + 6) await sleep(4000);
   const canReveal = await simulateTwin(court.address, callOf("reveal_scope", reveal(sealed.items, sealed.salt), false));
   await attack("scope-other-salt", reveal(sealed.items, new Uint8Array(randomBytes(32))), canReveal);
@@ -303,9 +369,9 @@ export async function runAttacks(tmp: string, say: Sink): Promise<AttackRecord> 
   const violations = await chain.violations(w1.id);
   if (violations.length !== 1 || violations[0]!.guardian !== 2) throw new Error("the smuggled item was not recorded");
 
-  // ------------------------------------------------------------ warrant 3
-  say("\n6. The next warrant: the suspended guardian is refused, the two others open it");
-  const w3 = await open(court, named.event.txHash, 1800, "Example Court, testnet fiction: order attacks/3");
+  // ------------------------------------------------------------ the next warrant
+  say("\n7. The next warrant: the suspended guardian is refused, the two others open it");
+  const w3 = await open(court, named.event.txHash, 1800, "Example Court, testnet fiction: order attacks/5");
   await done("court", `opens warrant ${w3.id}`, w3.tx.hash);
   const id3 = u32Val(w3.id);
   await attack("suspended-votes", [id3, addrVal(g2.identity.address)], await simulateTwin(g1.identity.address, callOf("approve", [id3, addrVal(g1.identity.address)])));
@@ -329,7 +395,7 @@ export async function runAttacks(tmp: string, say: Sink): Promise<AttackRecord> 
   say(`  ok       the court opens the transfer of warrant ${w3.id}: the amount is the sender's`);
 
   // ------------------------------------------------------------ replacing a guardian
-  say("\n7. Replacing guardian 2");
+  say("\n8. Replacing guardian 2");
   const newCards = [cards[0]!, { address: outsider.publicKey(), x25519: x25519Keypair().publicKey }, cards[2]!];
   const r = await chain.proposeReshare(g1.identity.keypair, newCards);
   await done("guardian 1", "proposes an outsider in the place of guardian 2", r.hash);
@@ -356,12 +422,13 @@ export async function runAttacks(tmp: string, say: Sink): Promise<AttackRecord> 
   if (guardians.map((g) => g.address).join() !== ids.map((i) => i.address).join()) throw new Error("the guardians changed during the run");
   return {
     version: 1,
+    plan: "all",
     run: new Date().toISOString().slice(0, 19) + "Z",
     network: "testnet",
     note:
       "npm run attacks. Fresh accounts (Friendbot) and a fresh instance; every key was made for the run and deleted after it, and none is recorded. The transfers in the scopes are synthetic: the contract does not read the token. " +
       "onChain comes from the diagnostic events the testnet RPC returned for each failed transaction: the RPC node records them as it applies the ledger, and the ledger itself keeps only that the call trapped. " +
-      "simulation is what the same call returned, authorization enforced, just before it was sent. The replacement of guardian 2 was left unfinished on purpose.",
+      "simulation is what the same call returned, authorization enforced, just before it was sent. The replacement of guardian 2 and its delivery of the checked warrant were left unfinished on purpose.",
     contract,
     wasmSha256,
     registry: registry.contractId,
@@ -376,6 +443,8 @@ export async function runAttacks(tmp: string, say: Sink): Promise<AttackRecord> 
       suspended: guardians.filter((g) => g.suspended).map((g) => g.index),
       warrants: [
         { id: w1.id, state: s1.state, approvals: s1.approvals, delivered: s1.delivered, violations: violations.map((v) => ({ guardian: v.guardian, kind: v.kind })) },
+        { id: wc.id, checked: true, partsKept: { "1": MAX_ITEMS, "2": kept.length } },
+        { id: wf.id, checked: true, state: (await chain.status(wf.id)).state, falsePoints: faults.map((f) => f.slot) },
         { id: w3.id, state: s3.state, approvals: s3.approvals, delivered: s3.delivered, openedTheRightAmount: true },
       ],
     },
