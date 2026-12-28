@@ -8,7 +8,7 @@
 import { join } from "node:path";
 
 import { Keypair } from "@stellar/stellar-sdk";
-import { TESTNET } from "@warrant/chain";
+import { TESTNET, offering, orNotIncluded } from "@warrant/chain";
 import {
   ChainClient,
   CircuitProver,
@@ -56,7 +56,7 @@ export function wallet(name: string, keypair: Keypair, token: string): Wallet {
   const sig = keypair.sign(payload);
   if (!sig.equals(keypair.sign(payload))) throw new Error(`${name}: key-derivation signature is not deterministic`);
   const d = deriveSk(new Uint8Array(sig), token, keypair.publicKey());
-  return { name, keypair, address: keypair.publicKey(), signer: keypairSigner(keypair.secret(), TESTNET.passphrase), keys: deriveKeys(d.sk, d.addrF) };
+  return { name, keypair, address: keypair.publicKey(), signer: offering(keypairSigner(keypair.secret(), TESTNET.passphrase), TESTNET.passphrase), keys: deriveKeys(d.sk, d.addrF) };
 }
 
 const provers = new ProverPool<CircuitName, CircuitProver>((name) => new CircuitProver(loadCircuit(name)));
@@ -98,16 +98,16 @@ export async function registeredUnder(client: ChainClient, w: Wallet): Promise<n
 export async function register(client: ChainClient, w: Wallet, auditorId: number): Promise<{ hash: string; proofMs: number }> {
   const wit = buildRegisterWitness(w.keys, w.address);
   const { proof, ms } = await prove("register", wit.inputs);
-  const r = await submitRegister(client, w.signer, w.address, auditorId, wit, proof);
+  const r = await orNotIncluded(submitRegister(client, w.signer, w.address, auditorId, wit, proof));
   return { hash: r.hash, proofMs: ms };
 }
 
 export async function deposit(client: ChainClient, w: Wallet, amount: bigint): Promise<string> {
-  return (await submitDeposit(client, w.signer, w.address, w.address, amount)).hash;
+  return (await orNotIncluded(submitDeposit(client, w.signer, w.address, w.address, amount))).hash;
 }
 
 export async function merge(client: ChainClient, w: Wallet): Promise<string> {
-  return (await submitMerge(client, w.signer, w.address)).hash;
+  return (await orNotIncluded(submitMerge(client, w.signer, w.address))).hash;
 }
 
 /** A confidential transfer, encrypted by the SDK to the registry keys of both parties' auditor ids. */
@@ -121,6 +121,6 @@ export async function transfer(client: ChainClient, from: Wallet, fromEngine: St
   const kAudR = await client.auditorKey(recipient.auditorId);
   const wit = buildTransferWitness({ keys: from.keys, v, r, amount, pvkB: to.keys.PVK, kAudR, kAudS });
   const { proof, ms } = await prove("transfer", wit.inputs);
-  const sent = await submitTransfer(client, from.signer, from.address, to.address, wit, proof);
+  const sent = await orNotIncluded(submitTransfer(client, from.signer, from.address, to.address, wit, proof));
   return { hash: sent.hash, proofMs: ms };
 }

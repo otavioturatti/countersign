@@ -21,6 +21,8 @@ import {
   type Transaction,
 } from "@stellar/stellar-sdk";
 
+import { inclusionFee, notIncludedHint } from "../../../packages/chain/src/fee.js";
+
 export const NET = {
   name: "testnet",
   rpcUrl: "https://soroban-testnet.stellar.org",
@@ -134,7 +136,7 @@ export async function txFacts(hash: string): Promise<{ ledger: number; feeCharge
     if (r.status === rpc.Api.GetTransactionStatus.FAILED) throw new Error(`transaction ${hash} failed on chain`);
     await new Promise((res) => setTimeout(res, 1000));
   }
-  throw new Error(`transaction ${hash} not found after 40 s`);
+  throw new Error(`transaction ${hash} not found after 40 s: ${notIncludedHint()}`);
 }
 
 /** Log and record a confirmed transaction (also for ones the confidential SDK submitted). */
@@ -160,7 +162,7 @@ export async function confirm(label: string, hash: string, startedAt: number): P
 export async function submit(label: string, source: Keypair, op: xdr.Operation, extraSigners: Keypair[] = []) {
   const t0 = Date.now();
   const account = await server.getAccount(source.publicKey());
-  const raw = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: NET.passphrase })
+  const raw = new TransactionBuilder(account, { fee: inclusionFee(), networkPassphrase: NET.passphrase })
     .addOperation(op)
     .setTimeout(60)
     .build();

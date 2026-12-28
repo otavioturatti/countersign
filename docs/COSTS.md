@@ -236,8 +236,13 @@ rate and by what each build writes, which this page does not separate.
   leaves out the extensions of older entries (on the mainnet they start with
   that longer lifetime and need none for months); the high end keeps them and
   tops up growing entries for the longest lifetime they can have.
-- **Not included:** surge pricing (the inclusion fee is 100 stroops per
-  transaction when the network is not congested), and the price of XLM.
+- **Not included:** surge pricing, and the price of XLM. The inclusion fee is
+  100 stroops per operation when the network is not congested. In a full ledger
+  every contract transaction pays the lowest offer that got in. Since Dec 28,
+  2026 ours offer at most 100,000 stroops (0.01 XLM) per operation
+  (`packages/chain/src/fee.ts`; `WARRANT_INCLUSION_FEE` changes it); before,
+  most offered 100, and a full testnet left them out. That offer is a limit:
+  with room in the ledger the charge is still 100.
 
 ## Every Countersign transaction of the recorded demo
 
