@@ -6,6 +6,7 @@
  * every step and the transaction that wrote it. Pure: no DOM, no network.
  */
 
+import { authorityFaultText } from "../../packages/tools/src/holder.js";
 import { sha256 } from "@noble/hashes/sha2";
 import { fromHex, publishedOrderMatches, toHex } from "@warrant/core";
 
@@ -91,6 +92,10 @@ export interface WarrantView {
   scopeItems: number | null;
   revealedAt: number | null;
   violations: ViolationView[];
+  /** The contract verifies each part when it is posted (contracts/warrant/src/checked.rs). */
+  checked: boolean;
+  /** The authority's false points the contract recorded, in words, with the transaction. The checks recompute every point and name any other (live-check.ts). */
+  authorityFaults: { slot: number; text: string; txHash: string | null }[];
   checks: { guardian: number; slot: number; valid: boolean; txHash: string }[];
   extensions: { from: number; to: number; approvers: number[]; txHash: string | null }[];
   late: { flaggedAt: number | null; txHash: string | null } | null;
@@ -501,7 +506,13 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
         ...(w?.partial?.includes(i) ? { partial: true } : {}),
         violations: violations.filter((v) => v.guardian === i).map((v) => v.kind),
       }));
-      const tone: Tone = violations.length > 0 ? "bad" : (TONE_OF_STATE[state] ?? "neutral");
+      const raw = r.snapshot?.warrants.find((x) => x.id === id);
+      const authorityFaults = (raw?.checked?.faults ?? []).map((f) => ({
+        slot: f.slot,
+        text: authorityFaultText(f).replace(/^b/, "B"),
+        txHash: evs.find((e) => e.name === "point_checked" && data(e).valid === false && n(data(e).slot) === f.slot)?.txHash ?? null,
+      }));
+      const tone: Tone = violations.length + authorityFaults.length > 0 ? "bad" : (TONE_OF_STATE[state] ?? "neutral");
       return {
         id,
         state,
@@ -510,6 +521,8 @@ export function instanceView(r: InstanceRecord, o: ViewOptions): InstanceView {
         authorityLabel: authority ? (labels[authority] ?? null) : null,
         legalBasisHash,
         ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o, state === "Rejected" || state === "Expired", r.snapshot?.sealedOrders === true),
+        checked: Boolean(raw?.checked),
+        authorityFaults,
         scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
         openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1000) : null),
         expiresAt: w?.expiresAt ?? n(od.expires_at),

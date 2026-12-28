@@ -6910,6 +6910,105 @@
     ]
   };
 
+  // packages/tools/src/holder.ts
+  function seats(s2, w) {
+    const generation = s2.generations?.find((g) => g.generation === (w.warrant.generation ?? 1));
+    const list4 = s2.generations ? generation?.guardians ?? [] : s2.guardians;
+    const labels = /* @__PURE__ */ new Map();
+    for (const g of [...s2.guardians, ...list4]) if (g.label) labels.set(g.address, g.label);
+    return (index) => {
+      const g = list4.find((x) => x.index === index);
+      return { index, address: g?.address ?? null, label: g ? labels.get(g.address) ?? null : null };
+    };
+  }
+  function sealedWhy(s2, w) {
+    if (w.status.state === "Rejected") return "refused";
+    if (w.status.state === "Expired") return "expired";
+    return s2.ledgerTime < w.warrant.noticeAt ? "before-notice" : "after-notice";
+  }
+  function holderLookup(s2, account2) {
+    const a = { account: account2, contract: s2.contract, token: s2.token, ledger: s2.ledger, ledgerTime: s2.ledgerTime, takenAt: s2.takenAt, warrants: s2.warrants.length, revealed: 0, named: [], sealed: [], unread: [], notNamed: [] };
+    const transfers = new Map(s2.transfers.map((t) => [eventKey(t.event), t]));
+    const authorityLabel = (address) => s2.authorities.find((x) => x.address === address)?.label ?? s2.labels?.[address] ?? null;
+    for (const w of s2.warrants) {
+      if (!w.scope) {
+        a.sealed.push({ id: w.id, state: w.status.state, why: sealedWhy(s2, w), authority: w.warrant.authority, openedAt: w.warrant.openedAt, noticeAt: w.warrant.noticeAt, delivered: [...w.warrant.delivered] });
+        continue;
+      }
+      a.revealed += 1;
+      const mine = [];
+      const missing = [];
+      for (const item of w.scope.items) {
+        const t = transfers.get(eventKey(item.event));
+        if (!t) {
+          missing.push(eventKey(item.event));
+          continue;
+        }
+        const { from, to } = t.transfer;
+        if (from !== account2 && to !== account2) continue;
+        const role = from === account2 && to === account2 ? "sender and receiver" : from === account2 ? "sender" : "receiver";
+        mine.push({ txHash: item.event.txHash, eventIndex: item.event.eventIndex, ledger: t.ledger, role, from, to, counterpartLabel: s2.labels?.[from === account2 ? to : from] ?? null, rEMatches: t.transfer.rE === item.rE });
+      }
+      if (mine.length === 0) {
+        if (missing.length > 0) a.unread.push({ id: w.id, state: w.status.state, items: w.scope.items.length, missing });
+        else a.notNamed.push(w.id);
+        continue;
+      }
+      const seat = seats(s2, w);
+      a.named.push({
+        id: w.id,
+        state: w.status.state,
+        authority: w.warrant.authority,
+        authorityLabel: authorityLabel(w.warrant.authority),
+        openedAt: w.warrant.openedAt,
+        noticeAt: w.warrant.noticeAt,
+        originalNoticeAt: w.warrant.originalNoticeAt,
+        revealedAt: w.scope.revealedAt,
+        scopeItems: w.scope.items.length,
+        unreadItems: missing.length,
+        transfers: mine,
+        approvals: w.warrant.approvals.map(seat),
+        rejections: w.warrant.rejections.map(seat),
+        delivered: w.warrant.delivered.map(seat),
+        published: w.warrant.published.map(seat),
+        partial: partialOf(w).map(seat),
+        partsPublic: w.checked?.parts.some((d2) => d2.parts.length > 0) ?? false,
+        lateFlaggedAt: w.warrant.lateFlaggedAt,
+        late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
+        violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
+        authorityFaults: authorityFaults(w)
+      });
+    }
+    return a;
+  }
+  var utc = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  var shortAccount = (a) => a.length > 16 ? `${a.slice(0, 8)}...${a.slice(-6)}` : a;
+  var and = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var plural = (n2, one, many) => n2 === 1 ? one : many;
+  var seatText = (g) => `${g.index}${g.label ? ` (${g.label})` : g.address ? ` (${shortAccount(g.address)})` : ""}`;
+  var guardiansText = (gs) => gs.length === 0 ? "no guardian" : `${plural(gs.length, "guardian", "guardians")} ${and(gs.map(seatText))}`;
+  function transferSentence(t) {
+    const other = (address) => `${address}${t.counterpartLabel ? ` (${t.counterpartLabel})` : ""}`;
+    if (t.role === "sender and receiver") return "this account is the sender and the receiver";
+    return t.role === "sender" ? `this account is the sender; the receiver is ${other(t.to)}` : `this account is the receiver; the sender is ${other(t.from)}`;
+  }
+  var R_E_CAUTION = "the R_e in the scope is not this transfer's: npm run verify reports it";
+  function lateText(w) {
+    if (!w.late) return "no LATE recorded";
+    const what = `the scope was not revealed by the notice date plus its grace${w.partsPublic ? "; the guardians' parts had been public since they were posted" : ""}`;
+    return w.lateFlaggedAt !== null ? `LATE recorded on ${utc(w.lateFlaggedAt)}: ${what}` : `LATE: ${what}`;
+  }
+  function deliveredText(w) {
+    const some = w.partial.length > 0 ? `${guardiansText(w.partial)} gave only some parts, public since they were posted: with another guardian's parts they may be enough to open a transfer` : "";
+    if (w.delivered.length === 0) return some || "no guardian: nothing can be opened";
+    const enough = w.delivered.length >= 2 ? "two deliveries are enough for the authority to open the amount of each transfer the warrant names" : "one delivery alone opens nothing";
+    return `${guardiansText(w.delivered)}; ${enough}; published by ${guardiansText(w.published)}${some ? `; ${some}` : ""}`;
+  }
+  function authorityFaultText(f) {
+    const given = f.guardians.length === 0 ? "no guardian gave a part for it" : `${plural(f.guardians.length, "guardian", "guardians")} ${and(f.guardians)} had given a part for it`;
+    return `by the authority: blinded point ${f.slot} stands for something its revealed scope does not name; ${f.recordedAt === null ? "the contract has not been asked to record it yet (challenge_point)" : `recorded by the contract on ${utc(f.recordedAt)}, ${given}`}`;
+  }
+
   // site/src/model.ts
   var data = (e) => e.data !== null && typeof e.data === "object" && !Array.isArray(e.data) ? e.data : {};
   var n = (v) => typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null;
@@ -6917,9 +7016,9 @@
   var enumName2 = (v) => Array.isArray(v) && typeof v[0] === "string" ? v[0] : typeof v === "string" ? v : null;
   var topicId = (e) => n(e.topics[0]);
   var shortHash = (h2) => h2.length > 16 ? `${h2.slice(0, 8)}...${h2.slice(-6)}` : h2;
-  var utc = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
-  var and = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var guardians = (xs) => xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${and(xs)}`;
+  var utc2 = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  var and2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var guardians = (xs) => xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${and2(xs)}`;
   var VIOLATION_TEXT = {
     WrongPoint: "an item labelled as a transfer of the scope but computed on another transfer's point: a partial of a transfer the warrant does not name",
     OutOfScope: "an item for a transfer outside the warrant's scope",
@@ -6971,7 +7070,7 @@
       case "authority_active":
         return { text: `${names2.authority(String(e.topics[0]))} is active: endorsed by ${guardians(list2(d2.approvers))}`, tone: "neutral" };
       case "warrant_opened":
-        return { text: `${typeof d2.authority === "string" ? names2.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc(n(d2.notice_at)) : "?"}`, tone: "neutral" };
+        return { text: `${typeof d2.authority === "string" ? names2.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc2(n(d2.notice_at)) : "?"}`, tone: "neutral" };
       case "warrant_vote":
         return d2.approve === false ? { text: `Guardian ${g ?? "?"} votes to reject`, tone: "neutral" } : { text: `Guardian ${g ?? "?"} votes to approve`, tone: "neutral" };
       case "warrant_approved":
@@ -6997,11 +7096,11 @@
       case "delivery_committed":
         return { text: `Guardian ${g ?? "?"} delivers its encrypted partial and commits to it (commitment ${typeof d2.bundle_hash === "string" ? shortHash(d2.bundle_hash) : "?"})`, tone: "neutral" };
       case "extension_requested":
-        return { text: `The authority asks to move the notice date to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"} under a new order (its hash is on chain)`, tone: "neutral" };
+        return { text: `The authority asks to move the notice date to ${n(d2.new_notice_at) !== null ? utc2(n(d2.new_notice_at)) : "?"} under a new order (its hash is on chain)`, tone: "neutral" };
       case "extension_vote":
         return { text: `Guardian ${g ?? "?"} votes to move the notice date`, tone: "neutral" };
       case "notice_extended":
-        return { text: `Notice date moved from ${n(d2.previous_notice_at) !== null ? utc(n(d2.previous_notice_at)) : "?"} to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"}, approved by ${guardians(list2(d2.approvers))}`, tone: "neutral" };
+        return { text: `Notice date moved from ${n(d2.previous_notice_at) !== null ? utc2(n(d2.previous_notice_at)) : "?"} to ${n(d2.new_notice_at) !== null ? utc2(n(d2.new_notice_at)) : "?"}, approved by ${guardians(list2(d2.approvers))}`, tone: "neutral" };
       case "warrant_late": {
         const un = list2(d2.unpublished);
         const nd = list2(d2.undelivered);
@@ -7198,7 +7297,13 @@
         ...w?.partial?.includes(i) ? { partial: true } : {},
         violations: violations.filter((v) => v.guardian === i).map((v) => v.kind)
       }));
-      const tone = violations.length > 0 ? "bad" : TONE_OF_STATE[state] ?? "neutral";
+      const raw = r.snapshot?.warrants.find((x) => x.id === id);
+      const authorityFaults2 = (raw?.checked?.faults ?? []).map((f) => ({
+        slot: f.slot,
+        text: authorityFaultText(f).replace(/^b/, "B"),
+        txHash: evs.find((e) => e.name === "point_checked" && data(e).valid === false && n(data(e).slot) === f.slot)?.txHash ?? null
+      }));
+      const tone = violations.length + authorityFaults2.length > 0 ? "bad" : TONE_OF_STATE[state] ?? "neutral";
       return {
         id,
         state,
@@ -7207,6 +7312,8 @@
         authorityLabel: authority ? labels[authority] ?? null : null,
         legalBasisHash,
         ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o, state === "Rejected" || state === "Expired", r.snapshot?.sealedOrders === true),
+        checked: Boolean(raw?.checked),
+        authorityFaults: authorityFaults2,
         scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
         openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1e3) : null),
         expiresAt: w?.expiresAt ?? n(od.expires_at),
@@ -7627,10 +7734,10 @@
   var account = (address, label) => h("a", { class: "addr", href: explorerAccount2(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
   var contractLink = (id) => h("a", { class: "addr", href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
   var hash = (value, title) => value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read");
-  var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc(t));
+  var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc2(t));
   var requester = (label, role) => label === null ? null : role === "reference" ? label : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
   var andList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var guardiansText = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
+  var guardiansText2 = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
   var Guardians = (xs) => xs.length === 1 ? `Guardian ${xs[0]}` : `Guardians ${andList(xs)}`;
   var STAMP_TEXT = {
     Open: "Open",
@@ -7654,11 +7761,12 @@
   var stateTone = (state) => state === "Late" || state === "Revealed" ? "warn" : state === "Published" ? "ok" : "neutral";
   function pending(w) {
     const g = w.state === "Revealed" ? w.guardians.filter((x) => x.delivered && !x.published).map((x) => x.index) : [];
-    return g.length === 0 ? "" : `, ${guardiansText(g)} ${g.length === 1 ? "has" : "have"} not published`;
+    return g.length === 0 ? "" : `, ${guardiansText2(g)} ${g.length === 1 ? "has" : "have"} not published`;
   }
   function outcomeParts(w) {
     const out = [{ text: `${STAMP_TEXT[w.state] ?? w.state}${pending(w)}`, tone: stateTone(w.state) }];
     if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
+    if (w.authorityFaults.length) out.push({ text: `The authority caught: published ${w.authorityFaults.length === 1 ? "a false point" : `${w.authorityFaults.length} false points`}`, tone: "bad", title: w.authorityFaults.map((f) => f.text).join(". ") });
     const byGuardian = /* @__PURE__ */ new Map();
     for (const v of w.violations) byGuardian.set(v.guardian, [...byGuardian.get(v.guardian) ?? [], v.kind]);
     for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0]))
@@ -7715,14 +7823,15 @@
     const of = (role) => entries.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
     const [ref, demo] = [of("reference"), of("demo")];
     const n2 = (x, one, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
-    const violations = (ws) => ws.reduce((a, w) => a + w.violations.length, 0);
+    const violations = (ws) => ws.reduce((a, w) => a + w.violations.length + w.authorityFaults.length, 0);
+    const byAuthority = demo.reduce((a, w) => a + w.authorityFaults.length, 0);
     const late = (ws) => ws.filter((w) => w.late).length;
     if (ref.length + demo.length === 0) return "No warrant could be loaded yet.";
     const own2 = `${violations(ref) ? n2(violations(ref), "violation") : "no violation"}, ${late(ref) || "none"} late`;
     return [
       `${n2(ref.length + demo.length, "warrant")}.`,
       ref.length ? `The reference instance's ${ref.length}: ${own2}.` : "",
-      demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n2(violations(demo), "violation")} caught, ${n2(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : ""
+      demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n2(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n2(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : ""
     ].filter(Boolean).join(" ");
   }
   function caseLine(entries, reference) {
@@ -7855,14 +7964,14 @@
     const none = pick((g) => g.vote === null);
     const out = [];
     if (w.openable) {
-      out.push(`opened by ${guardiansText(delivered)}.`);
+      out.push(`opened by ${guardiansText2(delivered)}.`);
       if (onlyApproved.length) out.push(`${Guardians(onlyApproved)} approved but did not deliver.`);
       if (refused.length) out.push(`${Guardians(refused)} refused.`);
     } else if (w.state === "Rejected") {
-      out.push(`refused by ${guardiansText(refused)}, so nothing can be opened.`);
+      out.push(`refused by ${guardiansText2(refused)}, so nothing can be opened.`);
       if (approved.length) out.push(`${Guardians(approved)} approved.`);
     } else {
-      out.push(approved.length ? `approved by ${guardiansText(approved)}${delivered.length ? `, delivered by ${guardiansText(delivered)}` : partly.length ? "" : ", with no part delivered"}${partly.length ? `; ${guardiansText(partly)} gave only some of the parts, which with another guardian's may open a transfer.` : "; not opened."}` : "no guardian has approved it; not opened.");
+      out.push(approved.length ? `approved by ${guardiansText2(approved)}${delivered.length ? `, delivered by ${guardiansText2(delivered)}` : partly.length ? "" : ", with no part delivered"}${partly.length ? `; ${guardiansText2(partly)} gave only some of the parts, which with another guardian's may open a transfer.` : "; not opened."}` : "no guardian has approved it; not opened.");
       if (refused.length) out.push(`${Guardians(refused)} refused.`);
     }
     if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? `${none.length === 1 ? "has" : "have"} not voted yet` : "did not take part"}.`);
@@ -7883,7 +7992,7 @@
     }
     if (v.keyEpoch !== null) {
       const made = [...v.ceremony].reverse().find((x) => x.event === "key_set" || x.event === "key_pending") ?? [...v.ceremony].reverse().find((x) => x.event === "dkg_confirmed");
-      return `On the reference instance the group key was made${made ? ` on ${made.at.slice(0, 10)}` : ""}${v.confirmedBy.length ? `, confirmed by ${guardiansText(v.confirmedBy)}` : ""}.`;
+      return `On the reference instance the group key was made${made ? ` on ${made.at.slice(0, 10)}` : ""}${v.confirmedBy.length ? `, confirmed by ${guardiansText2(v.confirmedBy)}` : ""}.`;
     }
     return "The reference instance has no group key yet.";
   }
@@ -7891,7 +8000,7 @@
     const list4 = numbered(entries);
     const pick = list4.filter((x) => x.e.role === "reference").pop() ?? list4.pop();
     if (!pick) return "The latest warrant";
-    return `${pick.e.role === "reference" ? "The reference instance's latest warrant" : "A demonstration's warrant"}${pick.w.openedAt !== null ? `, opened ${utc(pick.w.openedAt).slice(0, 10)}` : ""}`;
+    return `${pick.e.role === "reference" ? "The reference instance's latest warrant" : "A demonstration's warrant"}${pick.w.openedAt !== null ? `, opened ${utc2(pick.w.openedAt).slice(0, 10)}` : ""}`;
   }
   function renderHero(entries, archive, reference) {
     const ref = entries.find((e2) => e2.role === "reference") ?? null;
@@ -7900,6 +8009,8 @@
     const pickRef = newest(list4.filter((x) => x.e.role === "reference"));
     const pick = pickRef ?? newest(list4);
     const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
+    const checked = entries.find((x) => x.role === "demo" && x.view.warrants.some((w2) => w2.checked && w2.openable));
+    const checkedLine = checked ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. ", h("a", { href: `#case-${checked.contract}` }, "See the recorded run")) : null;
     const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : reference === "not deployed" ? h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.") : h("p", { class: "seal-key-line" }, REFERENCE_NOT_LOADED);
     if (!pick) {
       return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
@@ -7912,6 +8023,7 @@
       h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : e.run?.name ?? "a demonstration"}`), `: ${warrantCaption(w)}`),
       e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`) : null,
       rule,
+      checkedLine,
       refLine
     );
   }
@@ -7950,7 +8062,7 @@
           h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel, e.role) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
         ),
         h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
-        w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
+        w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc2(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
         h("p", { class: "reg-outcome" }, stamps(w))
       )
     ).reverse();
@@ -8096,14 +8208,15 @@
   }
   function warrantSection(e, w) {
     const notice = [when(w.noticeAt)];
-    if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
+    if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc2(w.originalNoticeAt)})`));
     const outcome = [];
     if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
-    if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
-    else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
-    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, void 0, "notice date moved")));
-    if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash, void 0, "late recorded")));
-    if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+    if (w.openable) outcome.push(h("li", null, `Two guardians delivered their encrypted parts${w.checked ? ", and the contract verified each part as it was posted" : ""}: enough for the authority to open the named transfer${(w.scopeItems ?? 1) > 1 ? "s" : ""}. The opening itself happens off chain; the chain records the deliveries.`));
+    else if (w.state !== "Rejected") outcome.push(h("li", null, w.guardians.filter((g) => g.delivered || g.partial).length >= 2 ? "Fewer than two complete deliveries, but the parts already given may be enough to open a transfer." : "Fewer than two deliveries: the transfer cannot be opened."));
+    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc2(x.from)} to ${utc2(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, void 0, "notice date moved")));
+    if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc2(w.late.flaggedAt)}` : ""}: the scope was not revealed by the notice date plus its grace. `, tx(w.late.txHash, void 0, "late recorded")));
+    if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc2(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+    for (const f of w.authorityFaults) outcome.push(h("li", { class: "o-bad" }, `${f.text}. `, tx(f.txHash, void 0, "the authority's false point recorded")));
     for (const v of w.violations)
       outcome.push(h("li", { class: "o-bad" }, `Guardian ${v.guardian} caught (${v.kind}), item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash, void 0, `guardian ${v.guardian} caught, ${v.kind}`)));
     for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash, void 0, `proof of guardian ${c.guardian} checked`)));
@@ -8119,8 +8232,9 @@
         field(
           "Scope",
           hash(w.scopeHash, "Scope hash committed at opening"),
-          h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)")
+          h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc2(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)")
         ),
+        w.checked ? field("Delivery check", "When a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one. Until the notice date the chain shows neither which transfer it opens nor how many there are.") : null,
         field("Opened", when(w.openedAt)),
         field("Votes and deliveries close", when(w.expiresAt)),
         field("Notice date", ...notice),
@@ -8149,7 +8263,7 @@
       ),
       h("ul", { class: "votes-lines", "aria-hidden": "true" }, w.guardians.map((g) => h("li", { class: g.violations.length ? "o-bad" : null }, guardianWords(g)))),
       h("ul", { class: "outcome-list" }, outcome),
-      h("details", { class: "custody-box", open: w.violations.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked2(e)))
+      h("details", { class: "custody-box", open: w.violations.length + w.authorityFaults.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked2(e)))
     );
   }
   function renderCase(e, archive, no = null) {
@@ -8317,105 +8431,6 @@
     return { start, settled: () => running ?? Promise.resolve(), demos };
   }
 
-  // packages/tools/src/holder.ts
-  function seats(s2, w) {
-    const generation = s2.generations?.find((g) => g.generation === (w.warrant.generation ?? 1));
-    const list4 = s2.generations ? generation?.guardians ?? [] : s2.guardians;
-    const labels = /* @__PURE__ */ new Map();
-    for (const g of [...s2.guardians, ...list4]) if (g.label) labels.set(g.address, g.label);
-    return (index) => {
-      const g = list4.find((x) => x.index === index);
-      return { index, address: g?.address ?? null, label: g ? labels.get(g.address) ?? null : null };
-    };
-  }
-  function sealedWhy(s2, w) {
-    if (w.status.state === "Rejected") return "refused";
-    if (w.status.state === "Expired") return "expired";
-    return s2.ledgerTime < w.warrant.noticeAt ? "before-notice" : "after-notice";
-  }
-  function holderLookup(s2, account2) {
-    const a = { account: account2, contract: s2.contract, token: s2.token, ledger: s2.ledger, ledgerTime: s2.ledgerTime, takenAt: s2.takenAt, warrants: s2.warrants.length, revealed: 0, named: [], sealed: [], unread: [], notNamed: [] };
-    const transfers = new Map(s2.transfers.map((t) => [eventKey(t.event), t]));
-    const authorityLabel = (address) => s2.authorities.find((x) => x.address === address)?.label ?? s2.labels?.[address] ?? null;
-    for (const w of s2.warrants) {
-      if (!w.scope) {
-        a.sealed.push({ id: w.id, state: w.status.state, why: sealedWhy(s2, w), authority: w.warrant.authority, openedAt: w.warrant.openedAt, noticeAt: w.warrant.noticeAt, delivered: [...w.warrant.delivered] });
-        continue;
-      }
-      a.revealed += 1;
-      const mine = [];
-      const missing = [];
-      for (const item of w.scope.items) {
-        const t = transfers.get(eventKey(item.event));
-        if (!t) {
-          missing.push(eventKey(item.event));
-          continue;
-        }
-        const { from, to } = t.transfer;
-        if (from !== account2 && to !== account2) continue;
-        const role = from === account2 && to === account2 ? "sender and receiver" : from === account2 ? "sender" : "receiver";
-        mine.push({ txHash: item.event.txHash, eventIndex: item.event.eventIndex, ledger: t.ledger, role, from, to, counterpartLabel: s2.labels?.[from === account2 ? to : from] ?? null, rEMatches: t.transfer.rE === item.rE });
-      }
-      if (mine.length === 0) {
-        if (missing.length > 0) a.unread.push({ id: w.id, state: w.status.state, items: w.scope.items.length, missing });
-        else a.notNamed.push(w.id);
-        continue;
-      }
-      const seat = seats(s2, w);
-      a.named.push({
-        id: w.id,
-        state: w.status.state,
-        authority: w.warrant.authority,
-        authorityLabel: authorityLabel(w.warrant.authority),
-        openedAt: w.warrant.openedAt,
-        noticeAt: w.warrant.noticeAt,
-        originalNoticeAt: w.warrant.originalNoticeAt,
-        revealedAt: w.scope.revealedAt,
-        scopeItems: w.scope.items.length,
-        unreadItems: missing.length,
-        transfers: mine,
-        approvals: w.warrant.approvals.map(seat),
-        rejections: w.warrant.rejections.map(seat),
-        delivered: w.warrant.delivered.map(seat),
-        published: w.warrant.published.map(seat),
-        partial: partialOf(w).map(seat),
-        partsPublic: w.checked?.parts.some((d2) => d2.parts.length > 0) ?? false,
-        lateFlaggedAt: w.warrant.lateFlaggedAt,
-        late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
-        violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
-        authorityFaults: authorityFaults(w)
-      });
-    }
-    return a;
-  }
-  var utc2 = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
-  var shortAccount = (a) => a.length > 16 ? `${a.slice(0, 8)}...${a.slice(-6)}` : a;
-  var and2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var plural = (n2, one, many) => n2 === 1 ? one : many;
-  var seatText = (g) => `${g.index}${g.label ? ` (${g.label})` : g.address ? ` (${shortAccount(g.address)})` : ""}`;
-  var guardiansText2 = (gs) => gs.length === 0 ? "no guardian" : `${plural(gs.length, "guardian", "guardians")} ${and2(gs.map(seatText))}`;
-  function transferSentence(t) {
-    const other = (address) => `${address}${t.counterpartLabel ? ` (${t.counterpartLabel})` : ""}`;
-    if (t.role === "sender and receiver") return "this account is the sender and the receiver";
-    return t.role === "sender" ? `this account is the sender; the receiver is ${other(t.to)}` : `this account is the receiver; the sender is ${other(t.from)}`;
-  }
-  var R_E_CAUTION = "the R_e in the scope is not this transfer's: npm run verify reports it";
-  function lateText(w) {
-    if (!w.late) return "no LATE recorded";
-    const what = `the scope was not revealed by the notice date plus its grace${w.partsPublic ? "; the guardians' parts had been public since they were posted" : ""}`;
-    return w.lateFlaggedAt !== null ? `LATE recorded on ${utc2(w.lateFlaggedAt)}: ${what}` : `LATE: ${what}`;
-  }
-  function deliveredText(w) {
-    const some = w.partial.length > 0 ? `${guardiansText2(w.partial)} gave only some parts, public since they were posted: with another guardian's parts they may be enough to open a transfer` : "";
-    if (w.delivered.length === 0) return some || "no guardian: nothing can be opened";
-    const enough = w.delivered.length >= 2 ? "two deliveries are enough for the authority to open the amount of each transfer the warrant names" : "one delivery alone opens nothing";
-    return `${guardiansText2(w.delivered)}; ${enough}; published by ${guardiansText2(w.published)}${some ? `; ${some}` : ""}`;
-  }
-  function authorityFaultText(f) {
-    const given = f.guardians.length === 0 ? "no guardian gave a part for it" : `${plural(f.guardians.length, "guardian", "guardians")} ${and2(f.guardians)} had given a part for it`;
-    return `by the authority: blinded point ${f.slot} stands for something its revealed scope does not name; ${f.recordedAt === null ? "the contract has not been asked to record it yet (challenge_point)" : `recorded by the contract on ${utc2(f.recordedAt)}, ${given}`}`;
-  }
-
   // site/src/holder-view.ts
   var count = (n2, one, many) => `${n2} ${n2 === 1 ? one : many}`;
   var nameOf2 = (e) => e.run?.name ?? "Reference";
@@ -8475,15 +8490,15 @@
         }),
         row("Requested by", account(w.authority, requester(w.authorityLabel, e.role))),
         row("Opened", when(w.openedAt)),
-        row("Notice date", when(w.noticeAt), w.originalNoticeAt !== w.noticeAt ? ` (first set to ${utc(w.originalNoticeAt)})` : null),
+        row("Notice date", when(w.noticeAt), w.originalNoticeAt !== w.noticeAt ? ` (first set to ${utc2(w.originalNoticeAt)})` : null),
         row("Scope revealed", when(w.revealedAt), ` (${count(w.scopeItems, "transfer", "transfers")} in the scope${w.unreadItems ? `, ${w.unreadItems} of them not read` : ""})`),
-        row("Approved", guardiansText2(w.approvals)),
-        w.rejections.length ? row("Refused", guardiansText2(w.rejections)) : null,
+        row("Approved", guardiansText(w.approvals)),
+        w.rejections.length ? row("Refused", guardiansText(w.rejections)) : null,
         row("Delivered", deliveredText(w)),
         row("Late", h("span", { class: w.late ? "o-warn" : null }, lateText(w))),
         row("Violations", w.violations.length + w.authorityFaults.length === 0 ? "none recorded" : [
           ...w.authorityFaults.map((f) => h("span", { class: "o-bad holder-violation" }, authorityFaultText(f).replace(/^b/, "B"))),
-          ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc(v.recordedAt)}`))
+          ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc2(v.recordedAt)}`))
         ])
       )
     );
@@ -8492,7 +8507,7 @@
     return [
       a.named.length ? h("ol", { class: "holder-list", "aria-label": "Warrants that name a transfer of this account, the newest first" }, a.named.map(({ e, w }) => warrantCard(e, w))) : null,
       unknownCount(a.unknown) ? h("p", { class: "holder-unknown" }, unknownLine(a.unknown)) : null,
-      a.oldest !== null ? h("p", { class: "holder-asof" }, `The oldest reading used is of ${utc(a.oldest)}. A warrant opened, or a scope revealed, after an instance was read is not in this answer.`) : null
+      a.oldest !== null ? h("p", { class: "holder-asof" }, `The oldest reading used is of ${utc2(a.oldest)}. A warrant opened, or a scope revealed, after an instance was read is not in this answer.`) : null
     ];
   }
   function exampleAccount(src) {

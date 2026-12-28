@@ -106,10 +106,11 @@ function pending(w: WarrantView): string {
   return g.length === 0 ? "" : `, ${guardiansText(g)} ${g.length === 1 ? "has" : "have"} not published`;
 }
 
-/** Every fact of a warrant's outcome, in order: its state, late, then each guardian the contract caught. */
+/** Every fact of a warrant's outcome, in order: its state, late, the authority's false points, then each guardian the contract caught. */
 export function outcomeParts(w: WarrantView): { text: string; tone: Tone; title?: string }[] {
   const out: { text: string; tone: Tone; title?: string }[] = [{ text: `${STAMP_TEXT[w.state] ?? w.state}${pending(w)}`, tone: stateTone(w.state) }];
   if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
+  if (w.authorityFaults.length) out.push({ text: `The authority caught: published ${w.authorityFaults.length === 1 ? "a false point" : `${w.authorityFaults.length} false points`}`, tone: "bad", title: w.authorityFaults.map((f) => f.text).join(". ") });
   const byGuardian = new Map<number, string[]>();
   for (const v of w.violations) byGuardian.set(v.guardian, [...(byGuardian.get(v.guardian) ?? []), v.kind]);
   for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0]))
@@ -193,14 +194,15 @@ export function registerLine(entries: Entry[]): string {
   const of = (role: Entry["role"]) => entries.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
   const [ref, demo] = [of("reference"), of("demo")];
   const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
-  const violations = (ws: WarrantView[]) => ws.reduce((a, w) => a + w.violations.length, 0);
+  const violations = (ws: WarrantView[]) => ws.reduce((a, w) => a + w.violations.length + w.authorityFaults.length, 0);
+  const byAuthority = demo.reduce((a, w) => a + w.authorityFaults.length, 0);
   const late = (ws: WarrantView[]) => ws.filter((w) => w.late).length;
   if (ref.length + demo.length === 0) return "No warrant could be loaded yet.";
   const own = `${violations(ref) ? n(violations(ref), "violation") : "no violation"}, ${late(ref) || "none"} late`;
   return [
     `${n(ref.length + demo.length, "warrant")}.`,
     ref.length ? `The reference instance's ${ref.length}: ${own}.` : "",
-    demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n(violations(demo), "violation")} caught, ${n(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : "",
+    demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : "",
   ].filter(Boolean).join(" ");
 }
 
@@ -450,6 +452,10 @@ export function renderHero(entries: Entry[], archive: Archive | null, reference:
   const pickRef = newest(list.filter((x) => x.e.role === "reference"));
   const pick = pickRef ?? newest(list);
   const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
+  const checked = entries.find((x) => x.role === "demo" && x.view.warrants.some((w) => w.checked && w.openable));
+  const checkedLine = checked
+    ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. ", h("a", { href: `#case-${checked.contract}` }, "See the recorded run"))
+    : null;
   const refLine = ref
     ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file"))
     : reference === "not deployed"
@@ -468,6 +474,7 @@ export function renderHero(entries: Entry[], archive: Archive | null, reference:
       ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`)
       : null,
     rule,
+    checkedLine,
     refLine,
   );
 }
@@ -694,11 +701,12 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
   if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
   const outcome: Child[] = [];
   if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
-  if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
-  else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
+  if (w.openable) outcome.push(h("li", null, `Two guardians delivered their encrypted parts${w.checked ? ", and the contract verified each part as it was posted" : ""}: enough for the authority to open the named transfer${(w.scopeItems ?? 1) > 1 ? "s" : ""}. The opening itself happens off chain; the chain records the deliveries.`));
+  else if (w.state !== "Rejected") outcome.push(h("li", null, w.guardians.filter((g) => g.delivered || g.partial).length >= 2 ? "Fewer than two complete deliveries, but the parts already given may be enough to open a transfer." : "Fewer than two deliveries: the transfer cannot be opened."));
   for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, undefined, "notice date moved")));
-  if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash, undefined, "late recorded")));
+  if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the scope was not revealed by the notice date plus its grace. `, tx(w.late.txHash, undefined, "late recorded")));
   if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+  for (const f of w.authorityFaults) outcome.push(h("li", { class: "o-bad" }, `${f.text}. `, tx(f.txHash, undefined, "the authority's false point recorded")));
   for (const v of w.violations)
     outcome.push(h("li", { class: "o-bad" }, `Guardian ${v.guardian} caught (${v.kind}), item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash, undefined, `guardian ${v.guardian} caught, ${v.kind}`)));
   for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash, undefined, `proof of guardian ${c.guardian} checked`)));
@@ -717,6 +725,7 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
         hash(w.scopeHash, "Scope hash committed at opening"),
         h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)"),
       ),
+      w.checked ? field("Delivery check", "When a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one. Until the notice date the chain shows neither which transfer it opens nor how many there are.") : null,
       field("Opened", when(w.openedAt)),
       field("Votes and deliveries close", when(w.expiresAt)),
       field("Notice date", ...notice),
@@ -745,7 +754,7 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
     ),
     h("ul", { class: "votes-lines", "aria-hidden": "true" }, w.guardians.map((g) => h("li", { class: g.violations.length ? "o-bad" : null }, guardianWords(g)))),
     h("ul", { class: "outcome-list" }, outcome),
-    h("details", { class: "custody-box", open: w.violations.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e))),
+    h("details", { class: "custody-box", open: w.violations.length + w.authorityFaults.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e))),
   );
 }
 
