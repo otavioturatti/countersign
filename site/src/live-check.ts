@@ -236,7 +236,7 @@ export function verdictOf(r: CheckReport): { tone: "ok" | "warn" | "bad"; head: 
   const more: string[] = [];
   const risk = c.live.warned.filter(keyAtRisk);
   if (risk.length > 0) more.push(riskSentence(risk));
-  if (r.live && c.archive.made > 0) more.push(`${c.archive.made} more ${c.archive.made === 1 ? "check" : "checks"} needed a transfer older than the RPC's 7 days, taken from the archive kept in the repository: ${tallied(c.archive)}.`);
+  if (r.live && c.archive.made > 0) more.push(`${c.archive.made} more ${c.archive.made === 1 ? "compares" : "compare"} the ledger with a transfer from the repository's archive, older than the RPC's 7 days: ${tallied(c.archive)}.`);
   if (c.skipped.length > 0) more.push(`${checks(c.skipped.length)} could not be made, so this run is not complete.`);
   const head = r.live ? `${checks(c.live.made)} against the Stellar testnet, just now: ${tallied(c.live)}.` : `The same checks on the recorded state: ${checks(c.archive.made)}, ${tallied(c.archive)}.`;
   if (!r.live) more.push("Who can still replace the registry's key was not recorded: only a live read says.");
@@ -277,15 +277,13 @@ export interface DemosVerdict {
   head: string;
   /** Read next to the headline. */
   more: string[];
-  /** Read at the top of the list of results. */
+  /** Read at the top of the list of results; what the count leaves out comes first. */
   notes: string[];
-  /** What the count leaves out, in a few words: the closed list's label carries it. */
-  leftOut: string;
 }
 
 /** The second line: the demonstrations read so far (`done` false) or all of them. Only what was read live is in the headline of a live run. */
 export function demosVerdict(results: DemoResult[], total: number, done: boolean): DemosVerdict {
-  if (results.length === 0 && !done) return { tone: "ok", head: `And ${total} demonstrations: reading them now.`, more: [], notes: [], leftOut: "" };
+  if (results.length === 0 && !done) return { tone: "ok", head: "And the demonstrations: reading them now.", more: [], notes: [] };
   const checked = results.filter((r) => r.report);
   const counts = checked.map((r) => countOf(r.report!));
   const sum = (of: (c: Count) => Tally): Tally => ({ made: counts.reduce((n, c) => n + of(c).made, 0), passed: counts.reduce((n, c) => n + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
@@ -295,7 +293,7 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   const read = checked.filter((r) => r.report!.live).length;
   const demonstrations = (n: number) => `${n} ${n === 1 ? "demonstration" : "demonstrations"}`;
   const recordedOnly = done && read === 0;
-  const head = !done && read === 0 ? `And ${total} demonstrations: reading them now.` : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
+  const head = !done && read === 0 ? "And the demonstrations: reading them now." : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
   const more: string[] = [];
   const notes: string[] = [];
   const warned = [...live.warned, ...archive.warned];
@@ -324,9 +322,10 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
   const refusals = skippedItems.filter(notAsked).length;
   const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the RPC keeps" : `${old} transfers are older than the RPC keeps`, refusals ? "newer refusals need npm run verify" : "", skipped > old + refusals ? "another reason is inside" : ""].filter(Boolean).join("; ");
-  const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
+  const leftOut = [left.length ? `${left.length} of the ${total} demonstrations not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
+  if (leftOut) notes.unshift(`Not in the count above: ${leftOut}.`);
   const bad = live.failed.length + archive.failed.length > 0;
-  return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
+  return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes };
 }
 
 /** A line in the list of demonstrations, without what the notes above it say once. */

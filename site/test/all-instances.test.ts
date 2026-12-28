@@ -53,7 +53,7 @@ function network(fail: (method: string, params: any) => number | null = () => nu
   return { fetch: f, asked };
 }
 
-function open(fetchImpl: typeof fetch | undefined): { page: Page; panel: FakeElement } {
+function open(fetchImpl: typeof fetch | undefined): { page: Page; panel: FakeElement; doc: FakeDocument } {
   const doc = new FakeDocument();
   for (const id of ["check-body", "cases"]) {
     const el = doc.createElement("div");
@@ -61,7 +61,7 @@ function open(fetchImpl: typeof fetch | undefined): { page: Page; panel: FakeEle
     doc.body.appendChild(el);
   }
   const page = boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: fetchImpl, offline: false, defer: (f) => f(), sleep: async () => {} });
-  return { page, panel: doc.getElementById("check-body")! };
+  return { page, panel: doc.getElementById("check-body")!, doc };
 }
 const demos = (panel: FakeElement) => panel.byClass("check-demos")[0]!;
 
@@ -86,12 +86,13 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   assert.ok(box.textContent.includes(`And ${made} checks on 2 demonstrations: ${sum((c) => c.live.passed)} ok, ${sum((c) => c.live.warned.length)} warnings, 0 failed.`), box.textContent.slice(0, 600));
   assert.ok(box.textContent.includes(`${sum((c) => c.archive.made)} more checks rest on the archive kept in the repository: ${sum((c) => c.archive.passed)} ok`), box.textContent.slice(0, 900));
   assert.match(box.textContent, /Warnings: misbehaviour or lateness provoked here and recorded, a refused part, a build since replaced, or an account that can still replace the registry's key\./);
-  // Nothing failed: the calm colour, two lines, and the rest inside the closed list, whose label says something was left out.
+  // Nothing failed: the calm colour, two lines, and the rest inside the closed list, whose first line says what was left out.
   assert.equal(box.byClass("tag-ok").length, 1);
   assert.equal(box.byClass("tag-warn").length, 0);
   const closed = box.all().find((e) => e.tagName === "details")!;
   assert.equal(box.all().filter((e) => e.tagName === "p").length - closed.all().filter((e) => e.tagName === "p").length, 2);
-  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result \(3 not counted, 1 check not made: a transfer is older than the RPC keeps\)$/);
+  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result$/);
+  assert.equal(closed.byClass("demo-more")[0]!.textContent, "Not in the count above: 3 of the 14 demonstrations not counted, 1 check not made: a transfer is older than the RPC keeps.");
   for (const note of [/more checks rest on the archive/, /could not be made/, /3 are not counted/]) assert.match(closed.textContent, note);
   // What a replaced build lacks is in the case files; here it is said once that builds were replaced.
   assert.doesNotMatch(box.textContent, /it lacks/);
@@ -157,7 +158,7 @@ const demo = (contract: string): DemoResult => ({ name: nameOf(contract), contra
 const asLive = (d: DemoResult): DemoResult => ({ ...d, report: { ...d.report!, groups: d.report!.groups.map((g) => ({ ...g, items: g.items.map((x) => ({ ...x, from: "live" as const })) })) } });
 
 test("while they arrive the line says how many have, and counts only those", () => {
-  assert.equal(demosVerdict([], 12, false).head, "And 12 demonstrations: reading them now.");
+  assert.equal(demosVerdict([], 12, false).head, "And the demonstrations: reading them now.");
   const one = asLive(demo(FULL));
   const c = countOf(one.report!);
   assert.equal(demosVerdict([one], 12, false).head, `And ${c.live.made} checks on 1 demonstration so far: ${c.live.passed} ok, ${c.live.warned.length} warnings, 0 failed.`);
@@ -233,6 +234,38 @@ test("the browser does not read Horizon: a live read keeps the refused parts the
   assert.ok(items.some((x) => x.from === "live" && x.verdict === "ok"));
   const report = readCheck(record, live, new Set(), PAGE_PINS, [])!;
   const missing = countOf(report).skipped.length;
-  assert.equal(demosVerdict([{ name: "Checked delivery", contract: kept.contract, report }], 1, true).leftOut, `${missing} ${missing === 1 ? "check" : "checks"} not made: newer refusals need npm run verify`);
+  assert.equal(demosVerdict([{ name: "Checked delivery", contract: kept.contract, report }], 1, true).notes[0], `Not in the count above: ${missing} ${missing === 1 ? "check" : "checks"} not made: newer refusals need npm run verify.`);
   assert.ok(items.some((x) => x.verdict === "unchecked" && /^refused parts after ledger \d+ were NOT looked for/.test(x.text)));
+});
+
+test("weeks later, when the RPC keeps no event of any instance: the state is read live, the rest is the archive's, and nothing looks like a failure", async () => {
+  const cut = 6_600_000;
+  const now = network();
+  const forgot = (async (url: string, init?: RequestInit) => {
+    const { id, method } = JSON.parse(String(init!.body)) as { id: number; method: string };
+    const answers: Record<string, unknown> = {
+      getHealth: { status: "healthy", oldestLedger: cut, latestLedger: cut + 120_960, ledgerRetentionWindow: 120_960 },
+      getEvents: { events: [], cursor: "99999999999999999999-0", latestLedger: cut + 120_960, oldestLedger: cut },
+      getTransaction: { status: "NOT_FOUND" },
+    };
+    return method in answers ? Response.json({ jsonrpc: "2.0", id, result: answers[method] }) : now.fetch(url, init);
+  }) as typeof fetch;
+  const { page, panel, doc } = open(forgot);
+  await page.done;
+  assert.match(panel.byClass("check-head")[0]!.textContent, /^48 checks against the Stellar testnet, just now: 47 ok, 1 warning, 0 failed\.$/);
+  assert.match(panel.byClass("check-head")[0]!.getAttribute("class")!, /tag-ok/);
+  assert.match(panel.textContent, /2 more compare the ledger with a transfer from the repository's archive/);
+  assert.equal(demos(panel).byClass("tag-ok").length, 1);
+  const reference = page.entries.find((e) => e.role === "reference")!;
+  assert.equal(reference.comparison!.agreement, "match");
+  assert.equal(reference.comparison!.events.matched, 0);
+  const file = doc.getElementById(`case-${reference.contract}`)!;
+  const agree = file.byClass("agree")[0]!.textContent;
+  assert.match(agree, /^Archive = chain (\d+) of \1 permanent facts read the same live as in the archive; 45 event\(s\) are older than the RPC's 7 days and come from the repository's archive\. From a clone, npm run verify -- --reference --history looks for the recorded transactions/);
+  const stamp = file.byClass("recheck")[0]!.textContent;
+  assert.match(stamp, /^Rechecked here .*49 ok, 1 warning\(s\)/);
+  // The seal still says who delivered: the contract's own state.
+  const given = (r: typeof reference.live) => r!.snapshot!.warrants.map((w) => w.deliveries.map((d) => d.guardian));
+  assert.deepEqual(given(reference.live), given(archive.reference.record));
+  assert.ok(given(reference.live).every((g) => g.length === 2));
 });

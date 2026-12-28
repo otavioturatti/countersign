@@ -142,7 +142,7 @@ test("the live transfer is the archived one, field by field, and is read without
   assert.deepEqual([c.live.passed, c.archive.made, c.skipped.length], [49, 0, 0]);
   // With no archive the scan of events starts at the RPC's first ledger, which the recording does not have.
   const start = snapshot.events[0]!.ledger;
-  const none = countOf(await run((m, p) => network(m, m === "getEvents" && p?.startLedger === 6_356_163 ? { ...p, startLedger: start } : p), { archived: null }));
+  const none = countOf(await run((m, p) => network(m, m === "getEvents" && typeof p?.startLedger === "number" && p.startLedger < start ? { ...p, startLedger: start } : p), { archived: null }));
   assert.deepEqual([none.live.passed, none.skipped.length], [49, 0], "no archive at all: the testnet alone answers every check");
 });
 
@@ -160,7 +160,8 @@ test("once the RPC forgets the transfer, only the checks that need it are the ar
   assert.deepEqual([c.live.passed, c.archive.passed, c.skipped.length], [47, 2, 0]);
   const v = verdictOf(r);
   assert.equal(v.head, "48 checks against the Stellar testnet, just now: 47 ok, 1 warning, 0 failed.");
-  assert.match(v.more.join(" "), /2 more checks needed a transfer older than the RPC's 7 days, taken from the archive kept in the repository: 2 ok, 0 warnings, 0 failed/);
+  assert.match(v.more.join("\n"), /^2 more compare the ledger with a transfer from the repository's archive, older than the RPC's 7 days: 2 ok, 0 warnings, 0 failed\.$/m);
+  assert.equal(v.tone, "ok", "an event the RPC forgot is not a failure, nor a check not made");
   // Links survive the RPC's window: they are the archived events'.
   assert.equal(items(r).filter((x) => x.tx).length, items(await run(network)).filter((x) => x.tx).length);
 });
@@ -273,7 +274,7 @@ test("with no network the control says so and shows the recorded result with its
   const body = mounted({ run: () => run(down), recorded });
   await press(body);
   assert.match(body.textContent, /could not be read just now.*Failed to fetch.*Nothing was checked against the network/);
-  assert.match(body.textContent, new RegExp(`recorded on 2026-12-24 at ledger ${snapshot.ledger} and is kept in the repository`));
+  assert.match(body.textContent, new RegExp(`recorded on 2026-12-28 at ledger ${snapshot.ledger} and is kept in the repository`));
   assert.match(body.textContent, /49 checks, 49 ok, 0 warnings, 0 failed\./);
   assert.doesNotMatch(body.textContent, /just now: /);
   assert.equal(body.byClass("src-live").length, 0);
@@ -355,14 +356,14 @@ test("a check the page never makes does not turn the stamp amber: it is counted 
   assert.match(text, /^Rechecked here In your browser, the checks of npm run verify: 27 ok, 0 warning\(s\) \(.*\), 0 failed, in \d+ ms\. 1 check this page does not make: parts refused after this record; npm run verify asks Horizon for them\.$/);
   assert.doesNotMatch(text, /could not read/);
   // The summary at the top still counts it.
-  assert.equal(demosVerdict([{ name: "x", contract: NO_ADMIN, report }], 1, true).leftOut, "1 check not made: newer refusals need npm run verify");
+  assert.equal(demosVerdict([{ name: "x", contract: NO_ADMIN, report }], 1, true).notes[0], "Not in the count above: 1 check not made: newer refusals need npm run verify.");
 });
 
 test("what the page tried to read and could not keeps the amber stamp, also next to a check it never makes", () => {
   const failed = { verdict: "unchecked" as const, text: "who can replace the registry's key was NOT checked: no answer from the testnet in 10 s" };
   const alone = checkedLine(readLater(0, [failed]));
   assert.deepEqual([alone.ok, alone.warn], [0, 1]);
-  assert.match(alone.text, /^Not fully checked .*26 ok, .*, 0 failed, 1 not checked \(data the page could not read: npm run verify checks them\), in \d+ ms\.$/);
+  assert.match(alone.text, /^Not fully checked .*26 ok, .*, 0 failed, 1 not checked \(data the page could not read: each line says why\), in \d+ ms\.$/);
   const both = checkedLine(readLater(5_000, [failed]));
   assert.deepEqual([both.ok, both.warn], [0, 1]);
   assert.match(both.text, /^Not fully checked .*1 not checked \(data the page could not read.* 1 check this page does not make: parts refused after this record/);

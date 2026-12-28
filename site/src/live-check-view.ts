@@ -145,7 +145,7 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
       return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;
     });
     replace(demoText, h("p", { class: `demo-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "demo-more" }, m)), open);
-    replace(demoLabel, `See each demonstration's result${v.leftOut ? ` (${v.leftOut})` : ""}`);
+    replace(demoLabel, "See each demonstration's result");
     replace(demoNotes, v.notes.map((m) => h("p", { class: "demo-more" }, m)));
     replace(
       demoList,
