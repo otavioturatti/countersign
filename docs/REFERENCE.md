@@ -51,11 +51,11 @@ npm run verify -- --joint    # read-only: both recorded runs of demo:joint and t
 npm run authority -- request --account <G...> --from <2026-12-20> --until <2026-12-27> --legal-file <path>   # asks for a person and a period (--dry-run shows it, --record files the sealed orders)
 npm run verify -- --request --history   # read-only: the recorded request by account and period names every transfer, and no other
 npm run verify -- --statement <file>    # the statement someone holds is the one the chain commits to (with --request, --instance or --contract)
-npm run request-run       # that request again with fresh accounts on testnet, about 22 minutes (its warrants are ordinary ones, with sealed deliveries)
+npm run request-run       # that request again with fresh accounts on testnet, about 22 minutes (its warrants are ordinary ones, with sealed deliveries; -- --help sends nothing)
 npm run authority -- joint --cosigner <G...>     # makes the authority's account need another party's signature too
 npm run authority -- register --handoff <file>   # signs into a file for the other party; also open, request, extend and publish
 npm run cosign -- <file>  # the other party sees the transfers and the order, checked against the call's hashes, signs and sends it (npm run cosign -- init makes its key)
-npm run checked-run       # checked deliveries with fresh accounts on testnet: wrong parts refused, a false blinded point caught, about 20 minutes
+npm run checked-run       # checked deliveries with fresh accounts on testnet: wrong parts refused, a false blinded point caught, about 20 minutes (-- --help sends nothing)
 npm run authority -- open --ordinary ...   # sealed bundles, one transaction per guardian, where the instance's build has checked deliveries
 npm run verify -- --instance reference/checked.json   # read-only: the recorded run of checked-run (--snapshot reference/checked-snapshot.json: no network)
 npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, with a checked warrant, about 12 minutes
@@ -73,7 +73,10 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 1032 tests (1067 in the runner's count, with subtests) and `npm run test:repo` runs 69
+Every command above that can send transactions answers `--help` (`npm run checked-run -- --help`) with what it does and
+stops there: it sends nothing and does not touch the network.
+
+On Dec 27, 2026, `npm test` runs 1036 tests (1072 in the runner's count, with subtests) and `npm run test:repo` runs 69
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
