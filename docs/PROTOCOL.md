@@ -568,7 +568,9 @@ early, even though the contract refuses it (verification of Dec 20, R2). The
 date voted for in an extension is recorded on that computer before the vote
 is sent and kept if the vote fails or the extension is never applied; that
 computer then publishes only from that date, while the commands of the other
-guardians that delivered publish its bundle from the date they know. A guardian publishes
+guardians that approved publish its bundle from the date they know, also one that
+gave nothing itself: once any approver delivered, or posted one part of a checked
+warrant, every approver's command owes the trail. A guardian publishes
 its own bundle first, and a bundle of another guardian that does not open for
 it, or does not match its commitment, is reported and skipped, so one
 unreadable envelope does not stop the rest of the trail.
@@ -1402,8 +1404,9 @@ the part of the same slot, the authority opens that transfer, though neither
 guardian delivered in full. So one accepted part counts as a delivery in what
 it owes:
 
-- the guardian's command reveals the scope at the notice date if it has any
-  part in, as after a whole delivery;
+- the command of every guardian that approved reveals the scope at the notice
+  date once any of them has a part in, also one that posted nothing itself, as
+  after a whole delivery;
 - it posts the slots from 7 down to 0. The transfers take the first slots, so
   with `n` transfers the first `8 - n` parts open nothing. The next one can:
   with seven transfers, two parts from each of two guardians open one, and
@@ -1419,8 +1422,9 @@ it owes:
   so short a life;
 - the contract lists such a guardian as `partial`, in `status` and in the
   `LATE` record, and not among those that gave nothing;
-- `npm run verify` warns when two guardians' parts meet on a slot and fewer
-  than two of them are listed as delivered.
+- while the scope is sealed, `npm run verify` warns when two guardians' parts
+  meet on a slot and fewer than two of them are listed as delivered; once it
+  is revealed, it says whether the scope names a transfer there.
 
 The margin is the client's rule, by the ledger time its RPC reports. A
 guardian that wants to collude can post one part and stop; the contract shows

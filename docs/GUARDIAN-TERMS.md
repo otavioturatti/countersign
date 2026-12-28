@@ -33,7 +33,7 @@ Once: create its card (`npm run guardian -- init`) and take part in the key
 ceremony. For each warrant: `review` it (who asks, the order sealed to it, the
 scoped transfers, the dates), then `approve` or `reject` (an opening shows the
 amount and the sender's balance right after the transfer), deliver its partial
-when it approves, and publish its delivery at the notice date. Now and then:
+when it approves, and at the notice date reveal the scope and publish the deliveries of a warrant it approved, also when only another guardian delivered. Now and then:
 vote on a notice date extension, or on a replacement of the guardians.
 
 ## Pay

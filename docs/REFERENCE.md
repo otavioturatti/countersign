@@ -73,7 +73,7 @@ npm run example:records   # the same quorum as the key of a sealed register, no 
 npm run test:site         # the page's tests, and its archive compared with the testnet live
 ```
 
-On Dec 27, 2026, `npm test` runs 1029 tests (1064 in the runner's count, with subtests) and `npm run test:repo` runs 69
+On Dec 27, 2026, `npm test` runs 1032 tests (1067 in the runner's count, with subtests) and `npm run test:repo` runs 69
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -303,7 +303,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    publication; at delivery the scope is still sealed. The authority checks
    them off chain on receipt. On a checked warrant (build `warrant-dec27`) the contract verifies
    every part when it is posted, at eight transactions per guardian ([PROTOCOL.md](PROTOCOL.md), section 16).
-   A delivery cut off halfway may already open a transfer: it counts as one, and its guardian reveals the scope at the notice date.
+   A delivery cut off halfway may already open a transfer: it counts as one, and the command of every guardian that approved, also one that posted nothing, reveals the scope at the notice date.
    The reference instance runs `warrant-dec20`, without it: its four published proofs were
    checked by its contract on Dec 27 ([EVIDENCE.md](EVIDENCE.md), section 27).
 7. **A silent DKG guardian costs a day per stalled step** before `dkg_timeout` (it ran on testnet on Dec 17, 2026, and on `warrant-dec20` on Dec 22). Any two guardians can replace the third, keeping the key; that cannot take the old share away: a guardian that left, with another old share, still opens everything under the key, past and future; from generation 2 on, a share also comes back from the chain with the `identity.json` of its guardian, so a refresh that should outlive a stolen `identity.json` moves the guardians to new identities; a stalled redistribution blames nobody; a lost share and the admin's renunciation: [docs/KEY_LIFECYCLE.md](KEY_LIFECYCLE.md).

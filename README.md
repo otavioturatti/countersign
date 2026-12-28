@@ -20,7 +20,7 @@ npm run demo              # about 8 minutes, on testnet, with a cheating guardia
 npm run verify -- --reference   # rechecks the instance held by three people
 ```
 
-`npm test` runs 1029 tests (1064 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 1032 tests (1067 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warrant until Dec 27, 2026; commands and folders keep that name.
 
