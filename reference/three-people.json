@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "contract": "CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR",
+  "deployedLedger": 6490241,
+  "deployTx": "cf918954a9f101d25f6f5f58f7489cdd408434d54c4025ca8a8d276146add22d",
+  "grantTx": "e84922e4349f8505907ecc7cbf7cca5528eb56546091e3508b7f38db7f5db75b",
+  "wasmSha256": "6420e59cbe97a02e0437ac691eb31741609414b6c6ed62abff50ecd558fca6be",
+  "registry": "CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA",
+  "auditorId": 0,
+  "token": "CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX",
+  "guardians": [
+    {
+      "index": 1,
+      "address": "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+      "x25519": "x25519:7e3d74156298429786358b82219e60f182831f7c69649ae9bc32a824c57c285e",
+      "label": "Sec.Esp"
+    },
+    {
+      "index": 2,
+      "address": "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+      "x25519": "x25519:9535359131e89ffb572929c4d86991bb77a1a9ff1158be73458f1e70e8d5c36d",
+      "label": "kristen"
+    },
+    {
+      "index": 3,
+      "address": "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ",
+      "x25519": "x25519:99ac94561164aa6ddd479338c5e1cba3e993f43cac9e6f0c79bf18f5e338157f",
+      "label": "Arthur"
+    }
+  ],
+  "labels": {},
+  "operator_contact": null
+}
