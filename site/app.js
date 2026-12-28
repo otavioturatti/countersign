@@ -2354,12 +2354,12 @@
   };
   var encryptAmount = (vTransfer, s2, sigma) => frAdd(vTransfer, poseidonWithDomain(DOMAIN.TRANSFER_AMOUNT, [s2, sigma]));
   var encryptBalance = (vNew, vk, sigma) => frAdd(vNew, poseidonWithDomain(DOMAIN.ENCRYPTED_BALANCE, [vk, sigma]));
-  function encryptAuditorSender(sAs, sigma, plain) {
+  function encryptAuditorSender(sAs, sigma, plain2) {
     const [m0, m1, m2] = spongeSqueeze3(DOMAIN.AUDITOR_SENDER, sAs, sigma);
     return {
-      vAudS: frAdd(plain.amount, m0),
-      bAudS: frAdd(plain.vNew, m1),
-      rAudS: frAdd(plain.rNew, m2)
+      vAudS: frAdd(plain2.amount, m0),
+      bAudS: frAdd(plain2.vNew, m1),
+      rAudS: frAdd(plain2.rNew, m2)
     };
   }
 
@@ -5269,6 +5269,41 @@
     transient;
   };
   var BUSY = /queue (is )?full|busy|try again|retry later|timed? ?out|rate limit|too many/i;
+  function within(p, ms, late) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(late()), ms);
+      p.then(resolve, reject).finally(() => clearTimeout(timer));
+    });
+  }
+  function withDeadline(rpc, ms) {
+    const step2 = Math.min(250, ms / 4);
+    let left = ms;
+    let last = 0;
+    let running = false;
+    const waiting = /* @__PURE__ */ new Set();
+    const tick = () => {
+      const now = Date.now();
+      left -= Math.min(now - last, 2 * step2);
+      last = now;
+      if (left <= 0) for (const give of [...waiting]) give();
+      running = left > 0 && waiting.size > 0;
+      if (running) setTimeout(tick, step2);
+    };
+    return (method, params) => new Promise((resolve, reject) => {
+      const give = () => {
+        waiting.delete(give);
+        reject(new RpcError(`${method}: the testnet took longer than ${ms / 1e3} s to answer`));
+      };
+      if (left <= 0) return give();
+      waiting.add(give);
+      if (!running) {
+        running = true;
+        last = Date.now();
+        setTimeout(tick, step2);
+      }
+      rpc(method, params).then(resolve, reject).finally(() => waiting.delete(give));
+    });
+  }
   function makeRpc(o = {}) {
     const url = o.url ?? TESTNET_RPC;
     const doFetch = o.fetch ?? ((...a) => fetch(...a));
@@ -5278,27 +5313,32 @@
     let id = 0;
     const once = async (method, params) => {
       const ctl = typeof AbortController === "function" ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
-      let res;
-      try {
-        res = await doFetch(url, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: id += 1, method, ...params ? { params } : {} }),
-          ...ctl ? { signal: ctl.signal } : {}
-        });
-      } catch (err) {
-        throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
-      const body = await res.json();
-      if (body.error !== void 0) {
-        const msg = body.error.message ?? JSON.stringify(body.error);
-        throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
-      }
-      return body.result;
+      const ask = async () => {
+        let res;
+        let body;
+        try {
+          res = await doFetch(url, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: id += 1, method, ...params ? { params } : {} }),
+            ...ctl ? { signal: ctl.signal } : {}
+          });
+          if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
+          body = await res.json();
+        } catch (err) {
+          if (err instanceof RpcError) throw err;
+          throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
+        }
+        if (body.error !== void 0) {
+          const msg = body.error.message ?? JSON.stringify(body.error);
+          throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
+        }
+        return body.result;
+      };
+      return within(ask(), timeoutMs, () => {
+        ctl?.abort();
+        return new RpcError(`${method}: no answer from the testnet in ${timeoutMs / 1e3} s`, null, true);
+      });
     };
     return async (method, params) => {
       let last;
@@ -5835,13 +5875,14 @@
     const mode = events.some((e) => e.name.startsWith("pop_")) ? "Bound" : "V080";
     return { ...base, format: "older", mode, older, events, gaps };
   }
-  async function readInstances(rpc, items, fromLedger, concurrency = 2, arrived) {
-    const scan = await scanEvents(rpc, items.map((i) => i.contract), fromLedger);
+  async function readInstances(rpc, items, fromLedger, concurrency = 2, arrived, scanRpc = rpc) {
+    const scan = await scanEvents(scanRpc, items.map((i) => i.contract), fromLedger);
     let failure = null;
     const read = await pool(
       items.map((i) => async () => {
         try {
-          const r = await readInstance(rpc, i.contract, { ...i.options, scan });
+          const own2 = i.start?.() ?? { rpc, options: i.options };
+          const r = await readInstance(own2.rpc, i.contract, { ...own2.options, scan });
           arrived?.(i.contract, r);
           return r;
         } catch (err) {
@@ -6613,6 +6654,7 @@
     verificationKeys: { ...confidential_token_default.code.verificationKeys },
     verifiers: confidential_token_default.verifiers.filter((v) => v.network === "testnet").map((v) => v.address)
   };
+  var notAsked = (l) => l.verdict === "unchecked" && /^refused parts after ledger \d+ were NOT looked for/.test(l.text);
   function checkGroups(s2, pinned) {
     return [
       { title: "Guardians, key creation, registry", lines: setupChecks(s2, pinned && pinned.length > 0 ? pinned : PAGE_PINS, PAGE_TOKEN_PINS) },
@@ -6785,8 +6827,14 @@
   }
   function textLines(s2) {
     const bare = withoutTexts(s2);
-    const lean = (x, id) => warrantChecks({ ...x, warrants: x.warrants.map((w) => ({ ...w, deliveries: [], published: [] })) }, id).map((l) => l.text);
-    return new Map(s2.warrants.map((w) => [`Warrant ${w.id}`, new Set(lean(s2, w.id).filter((t) => !lean(bare, w.id).includes(t)))]));
+    const lean = ({ refused: _r, ...x }) => ({ ...x, warrants: x.warrants.map(({ checked: _c, ...w }) => ({ ...w, deliveries: [], published: [] })) });
+    const [full, without] = [lean(s2), lean(bare)];
+    return new Map(
+      s2.warrants.map((w) => {
+        const same = new Set(warrantChecks(without, w.id).map((l) => l.text));
+        return [`Warrant ${w.id}`, new Set(warrantChecks(full, w.id).map((l) => l.text).filter((t) => !same.has(t)))];
+      })
+    );
   }
   var withoutTexts = (s2) => ({
     ...s2,
@@ -6896,7 +6944,7 @@
     const risk = warned.filter(keyAtRisk).length;
     const refused = warned.filter(isRefusedPart).length;
     const other = warned.length - recorded - older - risk - refused;
-    const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", refused ? "a part the contract refused" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+    const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded" : "", refused ? "a refused part" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
     return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
   }
   function demosVerdict(results, total, done) {
@@ -6905,11 +6953,12 @@
     const counts = checked.map((r) => countOf(r.report));
     const sum = (of) => ({ made: counts.reduce((n2, c) => n2 + of(c).made, 0), passed: counts.reduce((n2, c) => n2 + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
     const [live, archive] = [sum((c) => c.live), sum((c) => c.archive)];
-    const skipped = counts.reduce((n2, c) => n2 + c.skipped.length, 0);
+    const skippedItems = counts.flatMap((c) => c.skipped);
+    const skipped = skippedItems.length;
     const read = checked.filter((r) => r.report.live).length;
     const demonstrations = (n2) => `${n2} ${n2 === 1 ? "demonstration" : "demonstrations"}`;
     const recordedOnly = done && read === 0;
-    const head = recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
+    const head = !done && read === 0 ? `And ${total} demonstrations: reading them now.` : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
     const more = [];
     const notes = [];
     const warned = [...live.warned, ...archive.warned];
@@ -6917,7 +6966,14 @@
     if (!recordedOnly && archive.made > 0) (archive.failed.length > 0 ? more : notes).push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${tallied(archive)}.`);
     if (skipped > 0) notes.push(`${checks(skipped)} could not be made (${names(checked.filter((_, i) => counts[i].skipped.length > 0))}): the reason is in its result below.`);
     const unread = checked.filter((r) => r.why);
-    for (const r of unread) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
+    const again = unread.filter((r) => r.again);
+    if (again.length > 0) more.push(`Reading ${again.length === 1 ? again[0].name : demonstrations(again.length)} from the testnet again now.`);
+    const missed = unread.filter((r) => !r.again);
+    if (missed.length > 0) {
+      const n2 = missed.reduce((t, r) => t + countOf(r.report).archive.made, 0);
+      more.push(`${demonstrations(missed.length)} could not be read from the testnet just now${missed.length > 3 ? "" : ` (${names(missed)})`}; the ${checks(n2)} on ${missed.length === 1 ? "its" : "their"} recorded state ${n2 === 1 ? "stands" : "stand"} in, counted with the archive. Press Check again to try once more.`);
+      notes.push(...missed.map((r) => `${r.name}: ${r.why}.`));
+    }
     const left = results.filter((r) => !r.report);
     for (const why of new Set(left.map((r) => r.why ?? "no reason given"))) {
       const those = left.filter((r) => (r.why ?? "no reason given") === why);
@@ -6927,7 +6983,10 @@
     if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced by ${/superseded \(by ([^)]+)\)/.exec(builds[0].text)[1]}; what each lacks is in its case file.`);
     const risk = warned.filter(keyAtRisk).length;
     if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
-    const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made` : ""].filter(Boolean).join(", ");
+    const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
+    const refusals2 = skippedItems.filter(notAsked).length;
+    const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the RPC keeps" : `${old} transfers are older than the RPC keeps`, refusals2 ? "newer refusals need npm run verify" : "", skipped > old + refusals2 ? "another reason is inside" : ""].filter(Boolean).join("; ");
+    const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
     const bad = live.failed.length + archive.failed.length > 0;
     return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
   }
@@ -7001,6 +7060,120 @@
     ]
   };
 
+  // packages/tools/src/holder.ts
+  function seats(s2, w) {
+    const generation = s2.generations?.find((g) => g.generation === (w.warrant.generation ?? 1));
+    const list4 = s2.generations ? generation?.guardians ?? [] : s2.guardians;
+    const labels = /* @__PURE__ */ new Map();
+    for (const g of [...s2.guardians, ...list4]) if (g.label) labels.set(g.address, g.label);
+    return (index) => {
+      const g = list4.find((x) => x.index === index);
+      return { index, address: g?.address ?? null, label: g ? labels.get(g.address) ?? null : null };
+    };
+  }
+  function sealedWhy(s2, w) {
+    if (w.status.state === "Rejected") return "refused";
+    if (w.status.state === "Expired") return "expired";
+    return s2.ledgerTime < w.warrant.noticeAt ? "before-notice" : "after-notice";
+  }
+  function holderLookup(s2, account2) {
+    const a = { account: account2, contract: s2.contract, token: s2.token, ledger: s2.ledger, ledgerTime: s2.ledgerTime, takenAt: s2.takenAt, warrants: s2.warrants.length, revealed: 0, named: [], sealed: [], unread: [], notNamed: [] };
+    const transfers = new Map(s2.transfers.map((t) => [eventKey(t.event), t]));
+    const authorityLabel = (address) => s2.authorities.find((x) => x.address === address)?.label ?? s2.labels?.[address] ?? null;
+    for (const w of s2.warrants) {
+      if (!w.scope) {
+        a.sealed.push({ id: w.id, state: w.status.state, why: sealedWhy(s2, w), authority: w.warrant.authority, openedAt: w.warrant.openedAt, noticeAt: w.warrant.noticeAt, delivered: [...w.warrant.delivered] });
+        continue;
+      }
+      a.revealed += 1;
+      const mine = [];
+      const missing = [];
+      for (const item of w.scope.items) {
+        const t = transfers.get(eventKey(item.event));
+        if (!t) {
+          missing.push(eventKey(item.event));
+          continue;
+        }
+        const { from, to } = t.transfer;
+        if (from !== account2 && to !== account2) continue;
+        const role = from === account2 && to === account2 ? "sender and receiver" : from === account2 ? "sender" : "receiver";
+        mine.push({ txHash: item.event.txHash, eventIndex: item.event.eventIndex, ledger: t.ledger, role, from, to, counterpartLabel: s2.labels?.[from === account2 ? to : from] ?? null, rEMatches: t.transfer.rE === item.rE });
+      }
+      if (mine.length === 0) {
+        if (missing.length > 0) a.unread.push({ id: w.id, state: w.status.state, items: w.scope.items.length, missing });
+        else a.notNamed.push(w.id);
+        continue;
+      }
+      const seat = seats(s2, w);
+      a.named.push({
+        id: w.id,
+        state: w.status.state,
+        authority: w.warrant.authority,
+        authorityLabel: authorityLabel(w.warrant.authority),
+        openedAt: w.warrant.openedAt,
+        noticeAt: w.warrant.noticeAt,
+        originalNoticeAt: w.warrant.originalNoticeAt,
+        revealedAt: w.scope.revealedAt,
+        scopeItems: w.scope.items.length,
+        unreadItems: missing.length,
+        transfers: mine,
+        approvals: w.warrant.approvals.map(seat),
+        rejections: w.warrant.rejections.map(seat),
+        delivered: w.warrant.delivered.map(seat),
+        published: w.warrant.published.map(seat),
+        partial: partialOf(w).map(seat),
+        partsPublic: w.checked?.parts.some((d2) => d2.parts.length > 0) ?? false,
+        lateFlaggedAt: w.warrant.lateFlaggedAt,
+        late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
+        violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
+        refusedParts: s2.refused?.read ? refusedPartsOf(s2, w).filter((r) => !(r.right && r.again)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right, takenLater: r.right && r.taken !== null })) : null,
+        refusedNone: w.checked ? noneText(s2, w) : null,
+        refusedGaps: w.checked ? refusedGaps(s2, w.id) : [],
+        authorityFaults: authorityFaults(w)
+      });
+    }
+    return a;
+  }
+  var utc = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  var shortAccount = (a) => a.length > 16 ? `${a.slice(0, 8)}...${a.slice(-6)}` : a;
+  var and = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var plural = (n2, one, many) => n2 === 1 ? one : many;
+  var seatText = (g) => `${g.index}${g.label ? ` (${g.label})` : g.address ? ` (${shortAccount(g.address)})` : ""}`;
+  var guardiansText = (gs) => gs.length === 0 ? "no guardian" : `${plural(gs.length, "guardian", "guardians")} ${and(gs.map(seatText))}`;
+  function transferSentence(t) {
+    const other = (address) => `${address}${t.counterpartLabel ? ` (${t.counterpartLabel})` : ""}`;
+    if (t.role === "sender and receiver") return "this account is the sender and the receiver";
+    return t.role === "sender" ? `this account is the sender; the receiver is ${other(t.to)}` : `this account is the receiver; the sender is ${other(t.from)}`;
+  }
+  var R_E_CAUTION = "the R_e in the scope is not this transfer's: npm run verify reports it";
+  function lateText(w) {
+    if (!w.late) return "no LATE recorded";
+    const what = `the scope was not revealed by the notice date plus its grace${w.partsPublic ? "; the guardians' parts had been public since they were posted" : ""}`;
+    return w.lateFlaggedAt !== null ? `LATE recorded on ${utc(w.lateFlaggedAt)}: ${what}` : `LATE: ${what}`;
+  }
+  function deliveredText(w) {
+    const some = w.partial.length > 0 ? `${guardiansText(w.partial)} gave only some parts, public since they were posted: with another guardian's parts they may be enough to open a transfer` : "";
+    if (w.delivered.length === 0) return some || "no guardian: nothing can be opened";
+    const enough = w.delivered.length >= 2 ? "two deliveries are enough for the authority to open the amount of each transfer the warrant names" : "one delivery alone opens nothing";
+    return `${guardiansText(w.delivered)}; ${enough}; published by ${guardiansText(w.published)}${some ? `; ${some}` : ""}`;
+  }
+  function authorityFaultText(f) {
+    const given = f.guardians.length === 0 ? "no guardian gave a part for it" : `${plural(f.guardians.length, "guardian", "guardians")} ${and(f.guardians)} had given a part for it`;
+    return `by the authority: blinded point ${f.slot} stands for something its revealed scope does not name; ${f.recordedAt === null ? "the contract has not been asked to record it yet (challenge_point)" : `recorded by the contract on ${utc(f.recordedAt)}, ${given}`}`;
+  }
+  function refusedPartText(r) {
+    const who = r.guardian === null ? "a former or later guardian" : `guardian ${r.guardian}`;
+    return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.takenLater ? " before it took one for that slot, or at a time not known here; no" : `${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no`} violation was recorded, and the authority can read it in the failed transaction`;
+  }
+  var NOT_RECORDED = "not recorded: this reading did not look for parts the contract refused, so it does not say whether there were any";
+  function noneText(s2, w) {
+    if (!s2.refused) return NOT_RECORDED;
+    if (refusedGaps(s2, w.id).length > 0) return null;
+    const found = refusedPartsOf(s2, w);
+    if (found.length === 0) return NONE_LISTED;
+    return found.every((r) => r.right && r.again) ? "Horizon lists refused parts for this warrant, each a repetition of one the contract had already" : null;
+  }
+
   // site/src/model.ts
   var data = (e) => e.data !== null && typeof e.data === "object" && !Array.isArray(e.data) ? e.data : {};
   var n = (v) => typeof v === "number" ? v : typeof v === "string" && /^\d+$/.test(v) ? Number(v) : null;
@@ -7008,9 +7181,9 @@
   var enumName2 = (v) => Array.isArray(v) && typeof v[0] === "string" ? v[0] : typeof v === "string" ? v : null;
   var topicId = (e) => n(e.topics[0]);
   var shortHash = (h2) => h2.length > 16 ? `${h2.slice(0, 8)}...${h2.slice(-6)}` : h2;
-  var utc = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
-  var and = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var guardians = (xs) => xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${and(xs)}`;
+  var utc2 = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
+  var and2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  var guardians = (xs) => xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${and2(xs)}`;
   var VIOLATION_TEXT = {
     WrongPoint: "an item labelled as a transfer of the scope but computed on another transfer's point: a partial of a transfer the warrant does not name",
     OutOfScope: "an item for a transfer outside the warrant's scope",
@@ -7062,7 +7235,7 @@
       case "authority_active":
         return { text: `${names2.authority(String(e.topics[0]))} is active: endorsed by ${guardians(list2(d2.approvers))}`, tone: "neutral" };
       case "warrant_opened":
-        return { text: `${typeof d2.authority === "string" ? names2.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc(n(d2.notice_at)) : "?"}`, tone: "neutral" };
+        return { text: `${typeof d2.authority === "string" ? names2.authority(d2.authority) : "An authority"} opens warrant ${id ?? "?"}: the scope is sealed under its hash; notice date ${n(d2.notice_at) !== null ? utc2(n(d2.notice_at)) : "?"}`, tone: "neutral" };
       case "warrant_vote":
         return d2.approve === false ? { text: `Guardian ${g ?? "?"} votes to reject`, tone: "neutral" } : { text: `Guardian ${g ?? "?"} votes to approve`, tone: "neutral" };
       case "warrant_approved":
@@ -7088,11 +7261,11 @@
       case "delivery_committed":
         return { text: `Guardian ${g ?? "?"} delivers its encrypted partial and commits to it (commitment ${typeof d2.bundle_hash === "string" ? shortHash(d2.bundle_hash) : "?"})`, tone: "neutral" };
       case "extension_requested":
-        return { text: `The authority asks to move the notice date to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"} under a new order (its hash is on chain)`, tone: "neutral" };
+        return { text: `The authority asks to move the notice date to ${n(d2.new_notice_at) !== null ? utc2(n(d2.new_notice_at)) : "?"} under a new order (its hash is on chain)`, tone: "neutral" };
       case "extension_vote":
         return { text: `Guardian ${g ?? "?"} votes to move the notice date`, tone: "neutral" };
       case "notice_extended":
-        return { text: `Notice date moved from ${n(d2.previous_notice_at) !== null ? utc(n(d2.previous_notice_at)) : "?"} to ${n(d2.new_notice_at) !== null ? utc(n(d2.new_notice_at)) : "?"}, approved by ${guardians(list2(d2.approvers))}`, tone: "neutral" };
+        return { text: `Notice date moved from ${n(d2.previous_notice_at) !== null ? utc2(n(d2.previous_notice_at)) : "?"} to ${n(d2.new_notice_at) !== null ? utc2(n(d2.new_notice_at)) : "?"}, approved by ${guardians(list2(d2.approvers))}`, tone: "neutral" };
       case "warrant_late": {
         const un = list2(d2.unpublished);
         const nd = list2(d2.undelivered);
@@ -7289,7 +7462,13 @@
         ...w?.partial?.includes(i) ? { partial: true } : {},
         violations: violations.filter((v) => v.guardian === i).map((v) => v.kind)
       }));
-      const tone = violations.length > 0 ? "bad" : TONE_OF_STATE[state] ?? "neutral";
+      const raw = r.snapshot?.warrants.find((x) => x.id === id);
+      const authorityFaults2 = (raw?.checked?.faults ?? []).map((f) => ({
+        slot: f.slot,
+        text: authorityFaultText(f).replace(/^b/, "B"),
+        txHash: evs.find((e) => e.name === "point_checked" && data(e).valid === false && n(data(e).slot) === f.slot)?.txHash ?? null
+      }));
+      const tone = violations.length + authorityFaults2.length > 0 ? "bad" : TONE_OF_STATE[state] ?? "neutral";
       return {
         id,
         state,
@@ -7298,6 +7477,8 @@
         authorityLabel: authority ? labels[authority] ?? null : null,
         legalBasisHash,
         ...legalOf(w, legalBasisHash, w?.noticeAt ?? n(od.notice_at), r.readAt.ledgerTime, o, state === "Rejected" || state === "Expired", r.snapshot?.sealedOrders === true),
+        checked: Boolean(raw?.checked),
+        authorityFaults: authorityFaults2,
         scopeHash: w?.scopeHash ?? (typeof od.scope_hash === "string" ? od.scope_hash : null),
         openedAt: w?.openedAt ?? (opened ? Math.floor(Date.parse(opened.closedAt) / 1e3) : null),
         expiresAt: w?.expiresAt ?? n(od.expires_at),
@@ -7362,6 +7543,7 @@
   var REPO_URL = "https://github.com/otavioturatti/countersign";
   var doc2 = (path, anchor = "") => `${REPO_URL}/blob/main/${path}${anchor ? `#${anchor}` : ""}`;
   var ONE_COMPUTER = "Three guardian accounts on one computer";
+  var NO_ADMIN = "CCNLPV7J3GDZUZWFIP6KRTJU6SZQGM4WMKUMN65IMQQJ7PMMUW2AUJK6";
   var RUNS = [
     {
       contract: "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
@@ -7701,6 +7883,59 @@
       recordedTxs: [
         { hash: "c55bc8ae723514e91b2d3908650e921a6e83f215756b5e51eaef6e7cdb157206", what: "The Countersign contract is deployed" },
         { hash: "ebb223de9224c40e2f684b0eeb33fbd2f08406547b8bd646fbe292a9c624d3ef", what: "The issuer makes it a manager of the auditor registry" }
+      ],
+      refused: [
+        { hash: "527718cc966a0d1675bbc8c6cd78d56e70331481a224ea0aacda802301fdbe7e", what: "Before the notice date, someone asks the contract to compare a blinded point with the scope, which is still sealed.", error: "ScopeNotRevealed" },
+        { hash: "115f046e914d9870166a0a24884051a756bf448822a917cb808963637162ce97", what: "Guardian 2 posts its part with one bit of the proof changed.", error: "BadProof" },
+        { hash: "3aad4443666cd6dc9eed81a535eb037c9b463669b1a76d50a3d3bfb54f4a36b8", what: "Guardian 2 posts the part guardian 1 already posted for the same slot, proof included, as its own.", error: "BadProof" },
+        { hash: "67c865da64ae83414e071fc64cfd6a2999ef52685acd3c66fdf54b67ab8acbcb", what: "Guardian 2 posts, for one slot, the right part of another slot.", error: "BadProof" },
+        { hash: "1782475063df1fab84e04b999b9571cec910e27b81fee31fa6f9abab2dfa1459", what: "Guardian 2 posts a part made with a number of its choice instead of its share, with a proof that is right for that number.", error: "BadProof" },
+        { hash: "2e55c66c644c10ea94ee78603c3351f4e0de85e5b73a9de7b05af2026177a2d5", what: "Guardian 2 posts a second part for a slot the contract already accepted from it.", error: "AlreadyDelivered" },
+        { hash: "973611aa085bb5be73401ae356b0bde7a89d51d3959b4a17b4c5d8696a582734", what: "Guardian 3, which did not approve the warrant, posts a right part.", error: "NotApprover" },
+        { hash: "6278438aa1051feda7fb029ad20a04fc8d7f40be2b5f39d69a372741da0eaaaf", what: "Guardian 2 commits to a sealed bundle, which nobody could check, instead of posting its parts.", error: "CheckedWarrant" }
+      ]
+    },
+    {
+      contract: "CCNLPV7J3GDZUZWFIP6KRTJU6SZQGM4WMKUMN65IMQQJ7PMMUW2AUJK6",
+      token: "CCZROFBUKENAPMPLVTMBZZ5U4GL523QOWTYBPQNMKAVKLO75OLWZK3OY",
+      name: "Registry without an admin",
+      title: "The operator gives up the registry after the key ceremony, on the build warrant-dec27",
+      summary: "The three guardians make their key and the contract writes it to the registry. Then the operator gives up its two roles there, manager and admin, with npm run operator -- renounce, before the first account registers. One checked warrant over two transfers follows: guardians 1 and 2 approve, each posts its parts, the authority opens both amounts, and the scope is revealed at the notice date. What is given up is recovery: with two shares lost, no new key can take this one's place.",
+      date: "2026-12-28",
+      guardians: `${ONE_COMPUTER}, their commands started by one script`,
+      evidence: [
+        { label: "docs/EVIDENCE.md, section 28", href: doc2("docs/EVIDENCE.md", "28-dec-28-a-registry-with-no-admin-and-no-manager-but-the-contract") },
+        { label: "testnet-no-admin-dec28.json", href: doc2("contracts/warrant/evidence/testnet-no-admin-dec28.json") }
+      ],
+      labels: { "GDBSWHOIPKDX4N4RA75TEUXJ4CE5TCKJDNZX3AQBKCHA24WZWDABRRRJ": "Example Court (testnet fiction)" },
+      transferLabels: {
+        "0162cbd07ac8ebf37bbd1dce1c9e0e5000e8b09d70b0cdd65b1d80891daa4ed6#0": "transfer 1 (Alice to Bob, 18 XLM)",
+        "a568d528ec332380a6dd8d6ecac0b2e595820139a07209290b01134b8cf00190#0": "transfer 2 (Alice to Bob, 6.4 XLM)"
+      },
+      sealedDocuments: {
+        "81b16a3b39e8be78b25894ca0f54a998dbec88452365a2d4af89f9f659bf5908": {
+          "kind": "legal-basis",
+          "authority": "GDBSWHOIPKDX4N4RA75TEUXJ4CE5TCKJDNZX3AQBKCHA24WZWDABRRRJ",
+          "boxes": {
+            "0": "06bc0dcaaabfc9ce985e80d4b4ecf648ae9002c3f0f0a17428642760bb287d4e9aeb58b080fda80da3e548b9b0cf5b791f32058f137b22a3751354aedce1ba217fc6a2a6b9419c283d901a6d7a3a8850437cadb1747a3caebfb3c49c42fd492f105b17c1deeb169709ffbde6d543c346ac8cd593dfa5534c92e658d41882b9dd82a5670b534cbb1e878aaa72def7ae61ff50e29848e791dba673bf1734ea115ff09ec91eb8216da7e4650892a18cdbe4faf5fb320e65b6ac0f9b199f8c925ac8f11dc5230231fe8795b94d9100bbbd6d381dea287c3300d34b21abbce50e9e1dfb8e32920d8be78d083cae6fe26311340f319760088b0795c26cbd9fcb671eed1133782312e8a6f208761f26f3610b948392dac0cda7cfe8a16825315d567b4fdd430af1e76039c255f5da7fc1747eca683c0bec67b6a84d83ce1a4bc9c88f449ce54184045470f5086051f6bc303a1cef1894793c7e1db20b1edf6c0a0eec768f725445fcfc863fd8c86c1bc18eb57cf60f0b291a75515a068e9f9ff5391793dcf1a426025bf262cff11112a346d234498b6cfb59354f103130d114a5c95e8cb8ac04f17ab3e18293ef9ed46e19af0988a02e1907e6e83deed361e6241ff3f02d939de5b7919e854c2812a5ea17e4d777b346b1cccb4350b0cf6b28f0c7170bb64a195aefa2a3b23a2219fe6efcd83667b465c5ad11c9474cf494273cd154e018959193793703aeedc3dc962474f41a1525c3aa878cc9a8cc0b85c283fb03cbcee72ef51cabcc368cdb00b5547381087961f6a7f6c73bbb08e3df7b07396a08d2a4e95210528fd07385d261901d2d0d957788834590f89b0d430597abd77b0b3ea2c3d98a3129b030d84c9a5ba777df82da4845f720eff49efde24a75dfc173375ce4e93894953a464f52987fd8483d9b53c1e4ebd60e43e1e9b6f995ba095a920e3365c5556e773310a8d731a1b786cf0754b042e5c89c8286b559cb9c9017c7f357621f02d342939e06a16b9996bf2388ef5be24038efa58f069cfd143de50582551a67f9e50c9fcd69b4e2c4e68b5a493adb8316793694066b2fc6cd5217a1ce46ba4ff4b103630ff6b158d8e43771f4449497f04cc3267696b2bc82fd258a3b2a717c3ec0abf3af218f57fe8a7d91c6ae43c0c30a1e4d9ef6e9385f1bfe3b4f89951fe8ef77cd17ceb422ba8999d537fc2df144e2ff8476bfe53c4ca2a5f859205e6f84bc476d57fa80069583d0c4154c67c674006ae3be177ccd4dd5f6343ba0999f43a6fbe46bcd738cc500fa575d6d1e0880e7de61cfdd5734e908979d5f2601bcb43744850f3d33ed0713cf40be37c492ab3217b2469f18a1d3c724e0b249fa0b669aaea684f11e2b3ff89e80d68c77cea1e20b1f542f55accb78adb626cb27cf85f7616a009f24c94afa2949fad1ba65d907a1746afcd5772a51fe345a83e2a1f333ff7a15f624cd3f6a1caeac44225309748a544c7eb2e275dad103dc9857ed91293ed351e3967a26b5b3d91cd5850b98611d016ebdd8c7cceaaa9cf7b86b2945ac81a68ab6e8bcc30ae0d90f5f77d09d369f0c38fe1caa715f9d116e1e73af54690cc0274d073a0ad0c70bc10cd13699d577c01ef1801298e7bb4dffa7b53896209364d248269afda3432aa7b624e280f97304c8dcb7d8199334c33a09ede4c1196ebb8549a13f6e1b9e3203e6c44cb2f2c0fdf8ab2544bff3db9247b9ad8e7a0274b9ead42512a5fb2112a253c0af352ed563381a85b6eda6e80f80912fb16224693b3b8c47dbff667a2f2b3b07a2c06cb6c434cfe3b5a8a850f133f3b10c1ce031aaa92f63143a1f571c827df709e755b937e6609571ebd10a6d40cd4fee14738e8a7b769874a69dd6fc7292701f9b2d169b09bc4a547c3febe55e4e98cd802171cbd07453358666e71cc1477f7d0b86985ce8d27a668da957469a267ef4bf0799143e1c814339ed01c3a03b7925f15c3e4cb362f7b8220edc3a67c93f33810e590dd4853bf23399786acb85f79f1ef6c62f84ab85fbb89cb03cfe7192c7724083a46ac3d5fba2c5fc6f9b3aba2af23b3b634c3b19d101ec307a90dc1b2009d975eafcb8fe1cb740215381b65791b781751db98186c93fe6e9ef1b89ba3c2dfaf4e81c16f3ce2ec22f0818b4c738ac1bfd5612c73397a9b79df181fc332c9d9e6a954a74560d12de70a9ef4f7c1dd590050ef6c5daa6a62f17ae2c62c4f092f8d247c164bfc08d2264f71bb552a7d7cd8e42ffbb985008944ff0d4e66681faa4b308f2d301fc4d74468b8c03818a15e7633e48616ec3469488a999278beaf9cb3e800d890fb3c4a258253cd820bb15e0c6f1b27f1a768532ab577bfa1e9190e2ad3b7b0e8cc7b52fa798680f708748b5e8ba4fc1f0cd72ab7feaf2c5bdfdcfd218625a31adcae231307fcc9d2083e188903f09f57fd478ff38cc6bc6848fcf0d2ef200d9d8e5b2b96e1e62d605a322fe15a2ac854a4a901fc48ba1c4910706a46422b40cfad31c69033ac0b6cbaa38bb1e7ca83b2e724200f292a768685fe64f21ba56aff023521f28104889e500d9237a29fb4d7681b18481b74fa740b53156fa97290b247a06d4e16cb3ec5ccd20e0aaa9437fd3c19b136d7bc5d0d910687198b2b056c3ed54b8253ab496937e961ea701f1a7e102f8c0a5a4e78900a53fe3ce40a30d9f79e8222ee7a8eff0c9f2774668c491d6a8b7eb3782f5664236bb723abdd28d23e1bee0f47f433f9edad79e04291f0faefb0bdea208d24dbf866739dbbde1b7abf2c874a028766ca154c24a1eea885a4aa42ec130ad76e0fbc5e2eeead7c2e92c72eccfdbe919e901583d66b583a350ffa9c2840cff0c862c5f8c567572c2dca6434aa91645a350d5db7d49385ef09f261b3c3f5f82a77c4e20a32327a4a02f46cdd2773c82d51a4516de5644dcbe30c3291e5ccd0a00e667433fc3e7fc47c0b417136f53802d774905ba6693e159e07f2d58ad67249edff1cfa462970a1d408f9b8945d03b6ecd8e2aa9cfc37e1bde0cebeb72bc5516559a4847f515fa64404e6a1f7fec0512397b83674e3c3f03f18bb4acf10c0b3a4154f11fca67509d99110c772d61010e27189e21ed590bb6713db734dbc8c180e6396576394f281ba5ae7b0ab24f1dec31504b71f56d61b0b4209c424d30e82aaccb9e1be43e08dfc30964f3787f5e7d9a109d3c9ce49dea326a9611000a4ebdb2df8734003c18f1ee1d263ae64cc91590180603eaaf023d4b3b716edd522d1fb71b3d1cb6998fb55edb78cd4b823f63dcabd49778cf503e8335d1238130252a43f4e64dc13b3902086bfc65e97a8eb1ab3aa2ea064a5bd7d80311bb97848ba31ef0b30b4dc9cf95f91fecba1e274f5dff5bb98fb93e4e3dcad403cdbdc2418c0e16e1951a8401426eaf77360b83e762592ca6be3923b533376e303bcc2b6357cbd91bef4329cba6562855cf0e81e24beb6457a8fc95a7db5373622b926e3b4abc65e662bef27871d70756d7caa4644f89140e7c7f33f4bbaef60854909df633b0e8dd702876ecaab555b263020b19d1b1118e6a7915562b7c21898896c11f82821a053e9990e62bb028b8971aac93f64445ba056d8568bdb6db5bea3f79a4480952253a1bc0caf4697701b8136d2e259a654bd7a1cd9182f4909348b3fc6b7977ba8150a9877e76040aacd3868611d3e27204690ccaabc61f648f0a067b0574c8838a4589e4162914d671ad72ec3539183a509c599e04d453f306ef8c4ef790aca1612936b90458de1a51deb859b9e94bdee003ebdba84708b59f658dd2d1eec43195d8e848e4d0237ff91deda9dc339862545b6769bc0d15169d37339c10c5180565681eac4a29a7c2e613301bebe6b470c9f9b30445d6b7913483098abaf913fcc845bf5cec6b5a01947ba4c609aa16893fb77930a7245d035159d235caf884999de66720106af28a549794ce90732ebe7ec81fcdcbdc06a467c3c3237ba49cd1ad25383f2737c2c1417fbe3a5cad243d97b04a1c7445bef3422dc7cf6f27f7d640000528daf8642c0ab32eedc9214b77dbda26749ceda030a4e238d186b67eb4997e19396b9aa59094f8b3d5309dc63bcee76369cc1e7998b12cc43a7d4e62a501474829c2d82003db00858730e029f941e0c7f0e3172666daf47305d674c4cad855274d15a00b5344cf1367ce123ba5134e6c1de9731ac9bc33232f3a7468be7f776f0f2dc8b3b82e4afda594ac62c622f2e2676c8aec25f40844a03c96db821023edb9cb00e5bcd3115875420fd7aa0b7d350f2e0a6ed245f121ced571247a82c01ae0b9e8c8789e62a236dd23bf5d6cd0837920f777091aabb32ece8657ccd3e86317d21191f63e9ce047f48e615d750e88a670d7f27cd2e672a204b29effa7b3c603b1e2c3d20b37565053643ddcf4768fceebeabb1a192ed4746ffbb967272486a986061eaad2069b9502305c9510d5807662836b944df09902d5c046d2935ad62b1038b6cc0c7550af853f754e3f197b158d73abf222927ece2adc997533be6b218d3793b06ac0b924162f07de2b6f5379840729cb1a1b789094ce6f58c8e383f72c8cf9c2218cd2b59a8a239982f9d80e05df6b1548d564ba1b53ca6d73133e87b64d779cacd11de15a42e761c34cc7181278e1d1e9ef2828ea7331c4ea53c973c6a3115eb0132dd1d346c06c5f9051e059721d3773c2212ab9f5beee8f83b1b3374ce7cfa01a8a38c7c5e19f3cbee775124e1498911d9bd076579940787f3681a8492acbe797131a09e9975966d71d505ccfde4ed1c212f4395fe32f5cd22e7c8ffb5c025eaca95328a109b15e55dda5f1763d65db660d49a3a5d5ede40346ce9e757520c0bda1bb252ce7801fd72eab9d961f400b153620fece92956fe75c060cc95b524447d74336650f03fd683878bfa270bc2fcf1a942b58afe4009a1218867f243ac77800944bc4b19ed02390bb6b455cbde4b36a29de07f424ee4f82b52b3cab0f903a7ea2a4c4c026ef3d4fa8cab19d6a829ebf420c46a70877a18e4e11936a39b950b9760794bc5fc74ec2b6ffe286c0fe5c53fb2b08ed11f1e7047379b5d485329affa65fc9454fc7e43ea8f59b01401560373a5ac18986f5391a0468da23ae63bbf44c816d48b4f1e751a9a18bfe2931cfa887db8cf745f7b0521a964019e68c9d1b8f67b6c7a894865b4cb816e52c54135fcdecec941b72d0c760e13e6b2cfb0df40be2c6e2c3dc61974fc0adde9264ac54580e6d8de3f876d52fe6e2e96aa09004e8abdf43fcfa74f2b21224bfe96bfaf868c73a53fb0ed100829c0798850f0b146179c4bf1d9903cfc16610258349a502eb745c38cf5d63c89f70d8f6c85f32fb9a4517345b1e48a8c96a728b360816133e920d94faf4e1c808ec29f16c993b47632ce028b0f430ca72705214fb1990020763b7946008177ef1be9f6d07b57a9ea684460b377c837d23963d0885219e87d2eb539c464d4bb217d58b737ed2ab47ddf2a699714069b9a2a459a47a37f1f4978311b980bfef9d5cbed33c86201e89f2b73b3a96362e79925068605bc7c79148fd9a1624d06d93a1f48f09fcd8d06eeed46b502e0bb0be1f033fdfabadfb16598510bfdbb23a1ddaa4dc06a4690bdede6fcb274d3c9b23ac436d5c09fe904540d7384ad7e0d07135f6e921e2a9daee827703d9b64dcc8643a064563343ea44c577767daded458ae9ec1039d8df19ab207d2d338eb4fe7dcdbe819410ceaee1d02140da58b6419454eee72f4eb6abe382497cd4983d5f7b32edf111c5493ec893b7f6dceaaff20d3ca790cc8904761eea6712cdc688f4971997f42fe4b0b68e8cc385d9166504128fb037f13bed585d87d0b5487e70fdc848f8ab11758bcdf254d29168ec02c21a382862e5e120cc91abbe77bb8bdd863d37aca2c9959ac3dfff69ffd21104c27f8a66461a46ff12ec19624fa294beca8c459593688353e3c172951e7e1e9dec80efd9f2d9fee718065d158db44f4b88cd76a21e19af4d24828e5dd6b31764dfff3629d5d88a095baab3e9aa03bb78d0e7e681219a7e194adb034f12600285fa4fe6cf7431230f7b7077752ec8f9d56cc0978c77961c4f01fdcd36cf32faf60163af42adde4979b3396ea5a5ff5628d276b1c3d0d1cd20e8eb4bffa08581f0e6403668bd92cdd2df7e90c3e4a667d904e00db678c3d613b0bb74c7ba70c7077d1fdf99ec98b8ca8750ce6ecd82ca4f1ce9ea68a30386",
+            "1": "473698a8adc6168b7bca11c9894b182cc75831e0abe9db58bcf23bfb46c1742974e51307700efd3c83fc487978f0095914d06ccf0899f2cf5a600a65bd068b075d2f5154c2595f50a10ff50a29fc0dcf307ee2a595f59809538dd7c913ed7b695dea59bdb5df41111d3a0aa8eb1ea77db8e80402c39ac91bebf70a4a959dcb990cc7989e651ce1d7f788c1132e720298b47243108edd05fdbda1f3c868e36f8658e9cbbe6194ad1ed371795c649a821022c2ae6ed025a848f514c17f60d375227a14ccfa07aec673d8279fc80bce580ee9ccc04a70d706ba8f4765540c2cd324d0620fe3214f989a5ef303199228830a1c4a5afa714cf47b7e58362be7f2c9995c5ef8ea70e71f14c5b21e6fd36f556b8941f913dc0ebd4b9ded40ad557e403ad082f09300f089b388efedee8742ae2114053a0d04244d6e49a90a7898e8d80a3eca4ea4b2995079b62616cdb570f81a88d9cec47167d2dc6af5cb43a22f5e1573da751dd717bcdc80927390e2d6bbb5fd3cef6e0ec96693039ab9ba4d2163bcb578dcd24eee5e85af521ee887b661795d0755a3060213263b68a7bf7d48ee620bd9eeac0ec9e812f1d4f62e2d59edaaa31ef281dffa5f7375e2225c6dc1bad58d1fefe720139bbda1b6b3b6354997ffb647d5b6a744873f02e6f3504012c2796747d634b28c2525793ccf0315dcd8f5d4f49496f99e32c0308f4ee31e5b0c3d53268801a78db8c806de022462e2bae17e70b4173f32944bec1f75d0cd878931d06c7cc4484f3092a849b38385a9fd944df2a259113644842516903df643e8365436351fb7cd80e4154a20dff5dd10ea6ac241759209de6f9451f8438f4374d448a55b48530e2fd06684a05d2029186f1fe9ba16a3a24019efd5c3d9c93645c95f43fdd6580335960103907b2e6dedb837a0c9f26003d3e840fb0a933494b13696ebbf9c947c56abb9a7348286784ebdc2ad9bff2a522aab97ba5b2b34801f41d391883cdb0dabd66ea22fe6c5c8eab6005e1e510f7184deee7a969d2e5830a61d88e8a8f883ce45b0cb43efbc1eac2104bc38f5a78f91e8b6f738c13db57c0ffd454a7124bafb2e590f9e842689f17349a636769fd48d0e5518b0b2b45d6d18bd960e8a39f0ccb2807c827ff014bbb5dc74b41baba4c1b6d68416a78a9f1757b2722c2a5740736909a47acb44389ef84c6d1f90cae11e1f468d596cc3694bdbf39d2ad07e5f52870b3c1d33f7185f2d790bef9d0fa8350948349e17c56349bdc62cb85f4ae9d55e562bcfaf9ed36d7fc094e11229b8021f1b06b08aaeebbe1c280516947b81c97a2bca843d8306249a0ebadc98f0cb65ad6b4fb1ab07da139c0fb3a4c840f390c697f960c0799a807e00b10fe7ab45f7c5724e236ff9480d68a6c812bd4e4207106312faab03c80f05c1e420db8eec865d100116e81629bea98ddf2d95ba24d808350f2b64e688da690df1cbdc621f3d85487d0c9a931ba61bce73b4d22172b96f915c4d0bfabdb07dcb8357b85e697904e9f943989bf5bdf5461d34f3833e65ffa201d30d351a502b55fc8080330ba0fcf5d733001c2df44c8572a3d4bb3f07b7eeaa3aee88453451176c3c21ceab7e7191aafe247fd81a7ebc169f3ef0a23cfbb2edeeacbf17d25583172a9d8bc206631f006ced911f3779b9a061975082f8e93acadf1e5bb2cc4d171bca2058b90b8d3a393ecf4b433b3d93a3607fc68dd4917d0f39ffdf2206675fb020e2820f44af865aa60a92b9341b5d8270c7666379c7e923d7f6382829108de679e24ed0f029fe96e28fe36cd176c3322f2f6e514cd4a3d3b97852803a5d513a228f7b81029edf4010eb4bece74f290e3432fc7c4b6b94638e81bb83b022ab1212d165562825d62567ee605c393338ec49f5322a3b1e7a7737b07dc7ef65ee8f315fd08b2553ec6279e44256f26a08d4cb8d70f6bc91c8aa9243ff7769a92224e0a48b732d17f168c051863cd622a16ce682d4aab112dea2ed0181a1ccd9129a507d07cdfde9daa38ea7141a89c8ab6b84933176c04d0865a90f895824e8796b1462cb47d7ebe599e18021cba0cddf3284c625e0ae80ce198d8d5b3e2721936affa477d9fa913c42e25b615ee0b60af7c6e6c8cc6719dee52d97d9d0d6fb286d5fe627650fc02ba88986abb940102b5833471a9e8c0b1dda46f07fd290397b4621caa84e211cab462d46a8d9ac337c47a2f0cd0b3d4ffce798a0bd24ef265e2021fb57e334114c16fc667f70b03021be8be77de7b97ae397444b2c8a277bfec17cb3de23ffea03620f0c773aae1820556d99a5aeb0b5adde27c652093fd2e16d37fa617d2db08555bf3723d94c1f3ffc083b5515c7060cf1db60660d17d436b534274fe3ca606869e95ea8b7869fd5bd9b9f58289e872e0c59e9d0ab688e61aedf2b03f26cb763fb0f3d43d65b98bb4a52e8913b7dc760e690d04476d63973253fc6f893f2e8e2ee8fe64fc866affb583e3a04f9fbbaa232b5de7c7f38e1492c2ffed92ce5d58ff7380abc26c1388911ef8ec490dcdf20e883218519ca697bfe8163aa3305e8cc432c63ad2d0effd6d155aae181b1f2178ce55fa261ce2afa213280ce8ae0001800c6213d6cef1f3b157df82f2745f8cd17f889768c371625b06addb057dac9a3fb774ee9bbdf1c00fd3d9c35d15c73872d885459b4cd858634f7ad7418e7616c040a0711eca6de9fe435b0873ccc41cca981c93b1a2e0d9de13fcb95e2c3daa9dab984b79bb89b175ea9b03bd590275ed8a85fceb661c375e138a25cc2ddde4a64f3e464e7b4ecb4ae456fd91cbbda2321865f0ab9088e8fce4a0304de8df879d6700c4124de1ee41261bf4ee986ebe9380838f6953f8dc639878b1dbad706d23dfb9fd03c72b47490ba180043faa04a6b6a27a345cf80482c99f2ece7bdc2ddecc03872b03a272b41113e394dac97a7fc801c84cf4b886516fc913d4b35677a05c2a61a0f5e9896c17583b7ffca2fe79e23269c12efc8f06950ad71e140992b68884983bbed3b31d5dc0c21fc2e2f9aaa7075dbfeaf87362bf45d7f9f145acbee75a30df798cffb160000326b814458419264ad35209213f697f0aff833e58a19678e02047638ee65a331768c56db1e3de40c6506fe972da5587851a4b286dd441cec12daca170e9dbc9de1afa81ded8df111c5999f4706c7f99c8cb375b9b6853f96a0fa9b7c15c3ecea968e8b3d2ecbbc7e442dc5b18ce3a0b1619568b131fec7e2e9e5b7d6bd1ddf95a02149e061a6a043a37cd863b65492785231a4a2605835bc27511b20b26591d9873ebff7ff0267970ed4960c687cb176510e09ef59f2b052d0d066adf021fed4d24d1ce096fb78b7d9304b9b4cb811c2dbc10c09ec5d924dc39846a51642ecfe258bbfe405edafb18d09599217b5875dac2f1b2a51a20fc250b92ea9ed423f331c6f15f8a2f5a2150be88eccb345c1328167293947c0c7ec0a247eeb0a1e96f88c13a532edecc24645ca5fa8d693f403bf68e35e197344121ccf14b26acf7ac3c1a1358d173549d55e695a4be8ad23b1df918f0d69ab7fec76a1b661e08abd576bdb9afbb75b4561678fabcc8064a50e2144a3cfeaf028d8279c1cc7973d5219c642a1f8c1474dbcc0c1d8ddaf21a9e35477256cae3ce70f17f0ceffbc572f3404673538603c4fe214636cd093134ae41de6bcb53e2f05537c5231742f4aeec4205034fb4be6774f589297fac5676c1af4eb5e366e115e3e58c1cfa1cdca2adde34de3d1995cfa6ba73782711fdece314e93481bc4af78c642e2379340cb228b43ae7a12278b502c2a8fb122a750869a8f18b0ec3c5c17bc15459dda9d0b837dc9f0fcc8bd488be460ce5feb3c7deb16084848a76c0d2c40831a1f1ae80329576125ae8927a4fdead5ea21c99e0582b02cd59839df52995ec13a0fbdb7329d9357eff303c3397e2bc84456241b8338d21d985f5f4cf5c8d7104a02b236298ba9e10f86aecddab9b88798e8ca46342aec17121c6cc83340074f7b17c59d215228124a433b976928a76eec62a17fbe7e6db3653544238245268c72a44f31ed3fbe20ea0a9d940dfcc43ab5e59f7d5efc04149488688503dd4830d8e7c57c118c183190151d2a24638d9a3431c06b9306f4b8d8918e6ec28c95423a71de7a37cf5c753ebe24d49e4f9611c7445661c47d9fecbe038581bb777dbab979a5b46e4d22d0fb35be20893b4fc51c413d24f62d337f2b75b32a2fbed565fc758cced1775ec1a4ee023ed5171d2ef3a45b82c248dbe89aedb735b21569c25057ff394c1cb5cdf5c83153620089c350ba562702280d7569744699b33d028f18840285cf9906321800578151fa02e42a2ffa11e53f41fd6465383b6ba02fd25bd5495a9def96d5f24dd01c36e064c20ea8e823463d016113127f1c5ce51e0c8f1a8272a1c1e944024d3e8144d77137df4c29f02dbe3d557b353ea80785a8a331fed857de7812c8827d9b6a0e9797c0c9abe2e582464189a4126b94b3ab874741174af42c40b49a78328336e8759a3900d8a4db974bbcbb4c7988f55c14677145d45cd125c8b6816a5fbc9eb3f457c38c4c4e3223fa191f3040aa81af44de5460ee1efdb3326e531d9b35ffbfa9b25c92c1f95681a9dfb34074c1096b8a64e7cd3f135c17fa08c8c8df180c63baef52ca05538641a1202daf37e7a1bf4c2dad59029acfe4d21db5fa2caae51a2eda576d6ba36fbff070797e2b126ad92ab284c83f7f27a2722d2d2c51e82e0db02e3dbeb84dcbd384c6818b090f0bc275ba68553aac793848e1623cde234bc319ac5ccabfced7cd53801ff279f8fb9286b2fb955a17be5c453ae1fa9be84bab9befa3450caa4eeff38d45c6c084000a08c7e60e0774646c46ce9fe3eb68a0f844a4f8a03307b0cb0a84f3015c4db040ceeb3d1e998f98b9c0d3a6320b28939247f1e33b665433e04a6c00e047df6092ade4c0d8896fda11de3e29c1e7c2aabcbb914d95868dc3c82d56675d74555ec4ce472a6000a1d6215a83f27eef64f4a169ad4d5df5593fd920e862afb3c749c4f66618124c97506d076f49197568288a0b7403e9ee789066ef81f9ee0acebc0aaf140e9f16e52ce4abd60aa7cac8a3bdbab2b8c27c9f295b8623d116f86f8026ed4f6329acc1cf60a6a9e799a4f53dde612ccf5de27d54d876c8b4ecf274dfa8723685c64251cabf84f432ff873a5acab33e05321a9e3ba38358db7bbef28573ca4b61d6d6b1cd212204c8047885fdb0b0d2425fa89a7bbabace7853ed905e72003a3ba36821c6e854f7a02c7550afeca645f16766b78190185277968532b0b26ce5f46a4634fe3904e74ed77dcbae23d6305b63ca6f3a907e943f3360d99dde9bb22d45ddfc3a3c2afdb1582402571ef7653017e49633ba2f3e45aa57b666f1f95e0016bccaf15541d603b792af21974b0535b2aaa0ef55ee0c52051ad408cfba5a0f025f884007558779780e9f55178698ceff4af68cf0d09250fcd81e764441010ec29cf6362af32207f293b7d3ce8e60740d07648d537d6501477c8a2eaa4783506b22aebcfda47f68edb3c62e6451909ea838535683a6f3b36c460e292dbab68014a16c85c56586fdf9ee052fb176dc0bd9f168d0a27f3b70fb91d9f5f36fe72ef182bebd2f27fbe26e6192cd9fd18ea39d0aa83175a0db0137d11cd5dae3bd1495ed055f3e55bce322f24631b829e4cb3d3b36e8af202b0b3815f8c20f4f21fe9fcac0e1b40e55889329a208fc1157b0570c978ad95eb005a99081b48c217f913d40a136ec530dc3bfec89860ba7aa75516ae80a10c421239af2fda918d05524bfcc2d96888624fef9ddd769b20cb871fa9306e9a462ae9f969166a8d4a1f432dd5c5cdc4e9403f8f13d2344e0b8b7e60bf583eb10a5db4333dd5c9cdb151722ddcbbb9b46f9aaa5f621c153736a0071e8d820c182f2cd31336ca9206cafe1661d576948c3493cd7c00bb76c1529019212e9cf9d9f0d2dcb722cc8bae13f0bcb83ce5199248f3935808e2e514831de212c10e8f0f4504be60c641f7e034bdb0ea36b3fcc289f79188edbeefaa9bde36fba023afa98ad9fe7389dd958c00b643b64aac1ae6e6966c1346630d0b6dc55381f0e9b9acab8de176fe604842fc521335f1810b5e7c74eed042185e75be1c42a5eb4e46415b3e1f66263ce0d028d42c7cb60b0b1406656eb0ac6fe45fbcd11646288fb6a8d23c88e876b6f4c4e31bd",
+            "2": "1fa4de33d72d1bb39bc78573a444e5ce3bd149a58235854a4e37767db2813759880caa4e297850e0461023cf178e165db7eb389d2ada41a45b7ea039e44a43f2846b6cd2d5dbd163261e17d325a1e343efbae3de32ea3ce565dda8030085d9b310c949953131a904cdbb1f936c881143d302f2af9f076e306b56347b144ca5a71e35d0d4d4c6f7edecb2136f7615b0064dc4d52ba1ead039b45c124167d3a3f16dc59ad79d7d13c7a74adb3975bdf69bd64cbe2e9cc805bd74ffd0a828be5e477d54ec305d010f27926adb9f879c72ddc1aa91dd31f71474dbde33aacbd3669e9f212d0cf271d7933fc80937c5b5509a0cc801a70715e8489d0dc2461d04b95644628bcb5781ccaa6f36cc31a5b1df9264c512b89a5bf071ec8279e689788cb39253ab53738a5914d133fc982bb94388f2bbd65c6d82a173be00780c6068d8bfdbca215229553be16a8ec400495ceb30f15cecc1093a98545afb4e1499733e8e567ea038e8ee2098e42b946d24dd943c20dc4afdb847a76242f195e31adfc164bfcbe16757c4e5e3638984c8b31961c96c04694b20d7cb17fe9f3357fc288a0633d216b9d05120d9f7eaeefb03743fa318f3f8c3e1ece24a3252a89924f8926e177c7cf49159215b76f6c565e02db7b8f5e98fcb7e284e35ef9ab5f86b0f546d339b7d78c3aac4a8b15982626f1b57a55869e4ab5a52ed49b53affeff997e892c9a513e19f2a37a123b391438dac2df2699dee39f8583f086ebf7bb6522263c9fa81a819ff05779eb5dc88803ee78c982a21e623dbdf8b15242ed394f4f4f6d1a94d5ebe56bf0d65d793d98d6304644089e3817b889b17e4a42d494bc8d87a48521c9b639a1ff92d76eb7354a05aca35cf6beedd18aeb02ad95de0f71ac74a0ecc4aed6e6f4abaee57fcd074251dd1ad415b3ec34ee37b91a1188f61fe4057cf88f3d45a2fd3a07de3f2051790102a5588352d9e7e29423788738c5ac238f827bca987fb4d403bb7fd970a6548cb766871f436b6e711b617ce7080fa820019c0e5c89d164f17aec67c90c3ef9fee83634a2d81d760fcb7bbc27115cf049c09a45a6bd58cabd6bc4aa4da2ba83f4c9e5a6641b6c6f955787fa55c7842ee9d821bb8f3c36d815c12a733e869046efd7bfd173a151d9d894749721690749f1b48f2658d1096f003ba2327d2ce6b85f26fa2d880b7a5d3a4bd674c8d2844f46a14a0a31b72fbc27a969bd06725e1c183dee3db31f322783a02dac6962d384d0644b4926eff1d8d07706fb636125c814573667971e61f00752cd40775ffe931eb8a158b5d8ac52dc00ecd858456be6b9d81142f263673a0a74ad153f253b0b8e0880637d19bf3debbfa65f500decd9e511201c1ba369b738b8f85ba410fe96863e5925d53644f60dc0620c0137302cff24f7d2f16c17e55f129fe3ec4b1a9d6bb6fa6cf41ae6e498aeeca3bd9f8f761dd26effe24d332390b10223d9c64200bdd6291586cd089b25bb11c17a40d4d9c9bb4ddc076990f7a6bb76010ff8e73519a87563e885ff22091e3de853e823556a9c8f1e8bbbdb7ebe1d3e181aee31f0b04ec640f5778cc052d6a787a575df8b2b09d806db59714161c4cc6ea79b49dcdbdbc708b9ad83febd1198391e9df0c24f014af420afc01130ee9dcb011c62a072b5d57e0c02732f7db33abb2df04682be6bf706244bc3471d3eac6dccbeacc2026104650e29ff2e4b38199efbe50ee803d108328da32b9297917e4e3cecbf668df54563b112f6dfde1575c777b9ee76a5f0196e71e437814c01b7f04ed66af99a885b1d4ee1a4a17985d36fd3e650997d9696a1bd07de74f9194754a1610fe4ad7731f5c158f67fc02c6db92e05ff8a612c9a9502c5cdd719770191945558a92d56eee89fa800ffe8f8bb82ec769c9d5fbf30610e19db5e2332a752fbf612405f7e1d28a8267e5271ca18a387666425218176991a11911c7a8af6e58e995d809f17c0dd2f45277d8ac53fd2946af8e23691dee5fbb8dfd18987aea993f6bdd56774e5897716676926c0d8309f11c177e45ed2b7dab1df54700790b8543326e74af47f3bc0580df7c5ef0fe74d6a9c3bf1c0f43de84a03745f51142644115a412f39a06f2071d71f6bb001e9c88413abfa0926490f05a99bff4ff2d4b0ad30271468595c25a1a9dfb310d33fb6a405d6a7c9be2bbc80e3ef5f064821c7da98f304c4c63b16a6c3a695863ae505a15997f2ce4a6878a01aab380f892f21764a8828c05491741219ab6d3ffc3041202dd359b5fb8f9820bf23375854d7f30ef03f03b063abc849f753a4f7ae5ef4d660733e1525fa8cb474b7193884d40f6044e606c1b752d69157f3f729517352991bc9cea5d4ea3f3ffc17e784cafb4128b83ed5fca874efecf83dc7c60ea2ec94b5eb11829e5ebf77bd31544bd22305cf4bc71359eac2a784c0556e341b70c97d47113c8e8c59f0d13a9d91dd8c51dbb0fcc55b4674c7491c64b55594cbd0288e1be223dd2ee99c4006b5a0bb5aff99b62b9e8a648a0ca27fd1fcd04c4c081d2c28e21462ed20e5d0c5fc603858f4692b9f3dfdb33838a0d0ef686431c7b55abb94ec65848e0d11c3a915e0a4ac780b071caa88ae68230565e7665e78b19db83ab1da6a3db47594b501a36b322f2109b28c628a31d2113268c55c17f5d4a69c3cbed8b4962b4068fdec9f3ad5316a0df6d30a923a1fbc1076844ba68828f81a605e33fe265d58cb51c344fd673b20e9340e18d0690e81d0fa35a5658b5aebf7187a8f864e766ce8e8425e913ee92886133c39d9b385e65395c5d09aecaea95be2bb0c65f14b20e9d080ec234bd48331caa052e2ad9d04ece19cf30eebf928037c47f62047109ed52e705b45430bf6f99e7dd9aaf2a8a273979c8bf3d04d24d0ba41f62dc3e1ab41849caa47722a853146992a9137c475aab94d8f4f3b20a0430d0ba46078b0c1ff8efdda5bf15e4c64c5f4107c1e2af2121a91e5ae586232bda1aedd02689a758c523a959166844abd8580efb305362d8fa4dcae1caa78ac076c1052f4cf995b189d4b6638e095d24f2029f0955e31e794ec079500ea52be8709ecfcfb139107a82d3d1532da0caa5926414294a88b85d563fabf074fb48dd6a6014ce6d2a315c2dca574e238438115b690a775735c42fc396215759e310f6b48d66237a67fa2cd6bb649291b9832eee9f4cdaa729eca5400338dce03e6881eddeabd0f30257d47c1cecf417ed2bcecad262dee33e541075a37af8f1c3723b96af39146c15798f5acf0d8c9f501bdc4dab32b5dc30e8c45f6c56499f1e212fd57967e5f5bc6711d37c521df6c24bfee282742ab3efc4818794508ec99d49245908a10d358ee81993326a3480d0e92df9fac794b58ecbced9f3b40631c4a2609f3b633a45cf6082e003844fdb49cc54869a43b35a4df683da675c700518601556e06435805d6d9b97896663ba8b2346ca97e43b0fed9a1011ea4ae56fba2a286730df9d1b3b948e0e30293f664907f526378b5d14e2a0f0211d11cbf3d648e01df10a5add535ea380e892aa27d0f47d4f16e1520decd32d1af037efd4863be2fe9ce996bdce758e6d764e67285c28af6ed22e32ea6799c7304bb0ac136886f7df25931c78e38e64ed3df57ba12c456eb86fb5b25b559e1b76607fc27b9f603c572a638ec63586481da4aaf6ea806e3ae7ecbdf3f2756315bd3ba6fbb2011b4b2d31f45a5a7e5c52db5abe57eed287660cdd81a1f0321776ad80f3b01d2b08252e3bfa30ecc1f7b78c8e6012c6134cad27b241cee835c2c2aea9b89a1f936c23bd90fcf195a0f4535a993f6c0034448d6662327977c909202e0548eee0dd9eacc5501f2f4be90a3c48dda1e9903acccac84369a1d44846b238ca57960602129c6f541e4a144ce2701cb01e2077f1f0cf7e57f6ba1e660109e6caddb8aabe986af68241ddbaaa182defcc50e79a1e5e289b82fc6260834144bef3bd821e3ff30a68039a8b23829410a3785fbefdd13d0656fb3631dff094830be79ac42c794808c7ad842bbf99c41182b92273036114d003a77f96ce85ded563d4dd42bbf403ace664ad4dc8a7dfd6368b65c7ded2db74feedb5c57190c3547c9e034c25d015e9ab9bf2fee88ada9b343b5b880f02327425839640c3736f06c1fac03fd83a9b792517b4670d580e8c6849a68f5dfdf43306477d192c3e88423083ff0ad58ea43f13ae4065a107c9940fe91bad50c74f43f46a78c28ad85ed99a2bce381732327c3b8094ddc3fa25668150e38cb21fd784eb4e739a19305d755d4262f84e2676dc5655f519128b3596c4626b5660a87c8344730dd473a4271dbaf1e469d934b2dd21ccd063b38ff2994f2f4f52f927ff5ce9e9c0689dc4ef4ecdf71a4c75c7a44ca6e33fd201ffe8f3357ecea53d7ca35325945f73a94ced4ede228de3c91339a0f78427268e7a65ad358dc0401c028441865dd36b84d7683f9a39235ba396a224dcc36e56a23303a4bd5a5030f28ae46e98b63ebd0aecbee1a968ac7f70fe837d728eaeac95296523f83aa805a957ce1b72638d3ccf567bdda42153a7d3677f9e7edb99a65239c6ac559fb5a41880398a3c0745fe0169be5ccee060c7b444d118e66a7af8d8e94f8cf884df1036e1799ce8d9d00b113ccd91681dbdb0964b888fa119b5a84535d3baa45cd054646dab062ec38f1256295eadd997a1ae2258283893de60041c8bfeb44de71d85958b191f87c74a7afb9aeeebdbaa515d5b3871f50f043e7aead0c119ef12c2ac7c2dbd3646046100491a67a1b4f57c9ca127378434b24a958c756d18c695f7c3e263dee43ca7538386e96dd35528eb5d06af3c959d85adba1986c0a30fba7670217b2a604a58002090eb38a9c49e7782ca844f268fbd793c348e4012d8561ba149edddc8a9dc7098c49da8b0370e9d650be716c9b70489edf806c28bff6fcaa2e2d3f52d42d3d2f29241424e7fc60671036158a49c2f7f5e0f56bf6e22d6f5ce53468cf24c0d253cabc8d0f6921e634197c5635bbe8c2e45a514afc86135af550825e365acb01b792a92606d66c9422adfda8b70fe1c606bbc866638d7d1eebf09687d9fd44c74b8ce4b1b39b2085c24d5e77ea2139f4664671d77b9dab4a33e635671b3f72e0823f877c9038cab40423963fc4df62b9bf56a1eb38861fc755914a46449555e3ee035496c3eb2f0f3c9c9b50a0010c500b2f84b077f49f0f2a7e0c201186194a49af40702f88d614cda4fa96be73e97ce17152d560d772ed7f5ae46780a9f2718361041574597a65c6af1699d803e56f17d6c628aec5eb255ee27d10559ed512423bc35540e170ad83eb66193b228b0f2ecb02f6259a60e80f56ef77725e3dabd5697ef5218762a791ca3285dbdd06eefc2cf7ed8da6fbef356a0bb7824de53f86fa00cc60b92e8b5cf733e29abef08be26b9142ef7a2684e525c6d05d6754f2d2c678db47bd040f960f742a62d5a53ad576d8766055755c5cb1a2fb735fddb08be5616260f7956078b0f82e40b077f7025476d9a3e34aeae9bb2718ff2818d8f1c3608fdec2313a4f4dbad71ea10d3253f94244178da94bdad7a706fec4c2b01bc32e8712fca134f8d9b6d833ff0656acf1b7f531743e72edaecf32ea6bba54e51880d4ce9e915627caf9f31d68f80421c79164657ce1fabb807c60a64f1ee5d3cc4166c6e5d60a19c35ac7fa26ca1d8ff9f1a4202843536eb91b1b40527b5943a0846d0d7cff524e057c2d9b88e71af4bfb23f1838c97f47ea7be52661ecc226919e82ac5654b4554ee3607edaa7add322ec50d86f9d39e967067b58d81ff775367357913166fd7cdbbe5503a609db67ca512057b01c5e6aac6161d37fda2b4ea1150fbeec9387e2ac63b290e294f2be14d5865f5d0b65bfae1dabeb5ffcbe0819df71c927f14aa7436898d33537d713bfee88514033663b54bd808983c4c8f36ecca67e0a739cfa3618b2056c0ff843e9f79608d5c1664e3580b9e471af35139781ff2c668b84394beccc92e1b1ce46de18767a2d6d5ddab0e238cf367de6ba27e3edd3d7381cb38954fdbd91860f6b255fc1719ce429f120380c9a09b369a078ac8d175fbde85fcd45654854b7d3a6a71db3b97ebf0c3f4100a301f5145fe9806223521850e08dfb58e3f9cbc8e0ea8521499b6eebeebb0fc699056c90e579a2338c7523545d65e027a55de17ab58c4fb56530a40b4bad85086329eb36bae",
+            "3": "7604b1f6310c977a9761e8b1fb6beea2dd453ed3451b3513cecdad9a27f1e16c68b0205b0adb1411552888b91e25eaf40c0ccf74e85d1c11aacbbf7feecc82b8f7190e538e6164290df52c752470e8f79352bd2d9f75dc6097abd2963fd71ab55d84426f08b637c10c5a379aee02f91a764a06afc603fb95cdf066753a3894e39fc8b4da84e7ab4aee729d7e4e1d6c9e99bbca9d00690caadbb29b36d60daa8fa3ccdc500722551a0477cebc0e6eeeacadc12243d3fba692fbd36f7d4f35199d3fc5a2f1aada71e264d54123f7e4f50c47e436c2b4d53a71ab48af9a4776aebc9a68c52604c763c4086e6fa4d439aaccff93a31ad52df14bed76cd97e316b4b1c40b6ea1d274b5f72c0c1d265b89da10689b3d70e776b75fd0dad6e15689b224dae507f5a7b6a1b80594cea1fd7eefee8cc6ec85ff317dee530cc54427b4ea4e5ee9a43907e0dd9e82b6c2509886f0b83817e713ac7de702f70ed86adffe97107101be80daff7dd7df1076303960fb2a96d47866cf8ca3e14abdbf8915c76c5af05f6e0fb6d5a7ffd2db0db26c39a40fd61046859c893085d38308f288da895f2508a80d60adafc9b41caaa59790419945f3152e18fa0a58e3e7ccfe642716957976fe1bda22c21d058f8f322fd7322231dc0d7b99327f4ad5e0e089f4bf9cc8934e6e133f06057af123d6e78468c987149d598d74f7934fce63a9407d4c70eab3d812f7f1ba44bf3fe98a6aa004ba0d47b5bd9e1c5b6949fb4474e15991ca5322d5f14105363c34891197b0a8ad16a86f51fed51825b90237ac7567fbe0dc2a6356b029324ec76644addf57e658b64a8827f4262595d86fb45b68bd9010abfa0d2d41cb2811a3f2030a166771d4485b0c0b3082aaa0d410534a83af49ba33842a4f54483f65a7e087793ab28a243155c653f0e4ee52b084ea5b926b410635567fb1b4763df8f2f9e180617b25114d8c06009a3c74f60c5be5aa9dcac09d57016c74aa2968cecf646a94d70775046c9cbc9d848dbd5d9a9d3dc3da6e073f371bc0a82f0fd9f73740f98da6fd8706fd577520ac2f74e9d6d2ec22e59042feabe07667dcc2781b0be91b0092d8cd20eef234d15a5a5f4ddac7f7c91b87b39a53139c48d3a16bba37d6ea3b1a9f7e04d80987a50e59f0f8a89d41c7e22147a9de4226c9a08e4b5445ad23db95c556a5db912e84df7aad79afcd6d5f3878d3b7a89b6664173657d508d6420cbf302422216eff8ad37879c03b6e2640019631b503a84d0096f0e0f157a3bb11af8b3552d45cb9f2de5197dfa2dfca636f2eb9afec3aee45dcdf106c6be2a1c5be0654a11e68fb94ec9f51cfdcbc4a4ae212ee24d5ffc2c70c783719d5c3a6168d27cbb89208eec6fd17f120d7e79f66e0803b16e4a7fe6607f46ada5b38c352a226965479e8c88065c908d80c7289f0f711d2c87a27926a19db624ea78c487eafb6bc0f52fa1f08b996d9eb1d8e9d4ee4ed2576fb0f13b020f4ef71d29768eb0f7ef79db00bd895b0f9b936aec155387a187d0450772dff8f216420ef826459be8539bfdd1ff1e4fafbd415e8a9994e04adec26589aa8f8d851343fbb5f6c8cbee2af9f86f4e716ad093ad0cea3e3eb8752515de3f16cc6e7bdf7b19fe1811fca186c10bfeaa9699374fbb4fcb4cfde98da3a899de4a652834d6368f2a69c60ea41cf95f135e23f7b60fc5e1e34c5e760a13e5d41560ec89458f3e71e83ed094de2709553c84877f72cfeddfefa1fc0c2e8306b9a1f649649aca5609a6d6467e6b08ce6903f9c51c313a865fa85f15a9cde48adf1b3541b4204bcc1ab97968ff0d1c1a92ae2cd35b66e1192d333edad65b24b290b1732f347edd27b8624aadbad62c3c957c4b810859025685543e92fb6801540481f1874338f59ffca978e04a5a5585d4129c48cceb64fea9f4e083ebbf9990b7f6d9db50921db330f8b6cb6127f5aed5a8ea5730e1db17d3f97a11d4d81745a27f8d8792d2e3990e66d9cdac3981a68d1b13e3ea11167b1a5861580e3c3b5bee2110c3012b5a8bbfea967edbd8fbe848f09f88428431a9172bccde4b60e0979beac51f8230e7b0a245c6810cc9bf5fb138b80cd3d2e2bf4e6e915828c680d377db37b6d27648847c93fae5f4540f11e2d9b9cde5a4d4a7a69f7d61dcc52ba6e74e271743f0f616c8dfd9cd1271b07d30b584f56e99277f4a755583e558bc2a09877064d2997fbf93b536410b6fdc5c2641a62a7327dfd6449760106667eb4549c334a447f13c71efb618f593fcc4cff71a3bcc4958f19723711bae85530dc01564c5429dd19f1b333d19d741b774e732c049f91b07b63e4abddbebfbe999c5d24b83f07ab635656071553b904a7019e268d1e7748d91281a08fdcebe5e1f185484d842ea8884ec6e8e93bbe56580d3daac6ec7bc64c384dcf89f9ee0ae21f77ff10aea90866bba15722071b06a778203135a6905ea5daa5d9ae5951ac6d0674551bb1ec96023f4668252ddc8fd9cab98b1b0961da61d7af19ab64577c33488d418d8634dd35798751feeabfce8eae509e40c861eeaf6e3aecd0e39158d91d69b0cf68e427dbeb4a89771b330abe1956f7b3406af9c0e7542a41492de3b1b0e426960916bad1b788153288cd3980a49ac4c0076b6753eb454756f61ca023e787f7d543b3ae7824526c7e309b4d359dae0b24fe341ad541fd0f6bfd81f0a9488e755f460cb52f28901a90869b3ebd4a956f47e69408aa489e275eaa750a64c9ed969e57cce1582ba28d7ce248c28f6e0c07b539316cb6a3c90b7e8b3d467eb56873ce9c97b55f0c12bb6562d1c38ef3b0ab5d3cac28bc10f3130b3e311eb5a4cc815d20dd54c0f0600aaccb5777997e0767e948781f8939cbf37eb9e28dfced1f6b2b157dea954d8fee16eefd2445222330f0614c037b3f281b5b690b36b54d413d9afe25fe1f963e2e8a06fc90fc972d5c4c1aa8c3d932b5a1bdd864dc955334e8bd565eb5bf78a781f8966f0105c0264ba3db2102583ae7930b591173fd8c622fde5e090b959cd808d67653cc112a816c55f43e60554d8dd7e3e9bbdaf9845349d3cc8aba1dd5f7447b35bbc4727857dfd5ed659bdda78d681503d84d89567444f1031b40483889d28c61fdc33ec3d9566169456a0d821241dd42afee0470f9aba4f2210e25a108afe922fc203ac85ff692ef0c57bd537453c8c7173ccd52703217cb8639b638cd6c3a1ba606fd120c81ab51220371fa7bad86a9ac0f5df78958a39a11a01a14efc32c0455fc60d35b388daac3ebeee8b665f0935d89f7bd773fb52b70568334377654d8ebcf91fed11be0b75498e32a90e1a5ee6e28aed4246db0889a6263852acf4df00e81ef1dac678ac0831c9c9cfa7762e67307c9bd635ae845f42c32fcf7e5024f2117548d8882f410445563948bf9470515666b13ccbab012b4773432c4d53ebade208aa8559caf3aa0e98be214a5ae3c0e49842dcb477a04d226a4eb815e87ab4f878d3988a9d858e67a7b84a093329a5721de1a9c4bbbebbc0cc1a7f1d6a33b9a3028acdd0e2f6d41b12c47aa6d89b6cfedf7937cb3a68f388904ca2c7687bceb49bb9aa7109a1b9236e7835cacf5dae84b0f0a6e36fdc13b5d1648d9c819ebb54448c69c4abfa96faf3ceae60417f3c6cd47f91c02d91dbb6583d02d39fa0a4eb2b87dcdd751b85b673c36069002404406b2b66a0e2db0bd0e34c0798b682d92477cbba5512f64a17bcf842efe82794925e67efda957ce66b55004016c37ed16135e0dcb3fe8eb940efe829ae5e3f3ed11fb19592c8dad031c5d7dde8c89fd302e85f54b9175617fc743133e6ebd1e88e7e24fa9306fd8a9dfd7214771bb93790fabce419c2894c0304ba195afef83230786f664db29789ba23135996a70810202f0cc437aafaabdb568a2155d100b58e4ca9b697361505b30677a7691fa88c610ba44b5676a10421fae814e3ddabb8d529fbe198e5fecaf4ab697b42845c0c6d06feb07b7326f42b15c6d4e8f9b59d95defe7c615495b1ecaae20448065650256f9576e857c8f81b2b2202f0aaf81a6d8591baef62480e55ff6a93ad2b904731a591e5e5414541f2ff8003420ebbcde9fd834d4740f7a99531532f65215a4a9fd2f1f7cee6dde7e2a99b01cc5957cf670451ac83cf780161c50f31dd01fc0ce636dc44d9f436bb2ac69f8b100f6efd11df87674871b2a01d7dd216ba27eb444cb3ecd28be7a1f42792a3c1b08fd596795f1568447ebecb537a1c9e046f5fd6febb5c9beb0d168559baf1b624203a44ecce19b81188fdb7ad1d271ea1b0b47fdec4610be5d3d8af228cafb0792503f5efd0430a3746ad75059f2607f20aaeb7703a07c2bf211bb142cb30283779caefeb9cdec3e0e92a668f5484d2345649089e014fd5ffbdd1d69ad509fe60733ff36df550f4e97871f1b15ea4f7ddaf0fc6ae4f92605eee255353335a4ac433c81677f056a140e803f3b927258460d69f416aa8181a02922aa7718a86806b6adcaf42699bf26c7871ad3ff5bc279cd821f3e91ae34fd5ae1c987ca8c4b6a3139d63fb750e5cb852a1b040adb2aaecadfc124e3bceee5e85aadca8d371f8056ccdde298136ce237442cee760c8e26ebddd8a763000987436a0adddf7d43ccdd919ca2a8ae84d73caee967be18f37f331de80d83718bb51a004d065fb28debae869a96bf6de92f3baf82f1d9d150cc35263b47120b57e56439d63caabae90dd0786ba9718f4dedc058e4f0ecb5c19d8765d9b70567f44cf0813e8d43b3ecbb868afa8e5399a4d63bab18fbe0add0d9ffd9f1b94e036f7bba2f96d24271ab7f500810e2ee59644d620af70fb55728fa643263bf8717de4d788d32cd9c171a1d81036b4904f89ebd5120ceb32fc96f053731552aa8a5be52f8c43bfb143abdd1abeaf90437e6acb77fc8aca4d7f2dc5be404b7230ff36a9747706dacaa629475c4caebf3ba8d30cef04e17051fda348e27e7ac236abcc2c9ff0c8178b4bf2e994491762b0471cc8e405d4d963505d3c14d44aa3b85e176adecd35dc83871fb14fa3bc89bd32af6f3e2b7d2d0cb2772f4756efc839a6ec3ac185e3482ced4a86d5d14a68fc9018208268c4bfc5def5965dcc9d3b81c9792da382a48634a65ccb2cbcf3de73881ce30c89ece1979f35c8e5e4ab51e1ca3ba780393bc2521fc6242f18511d810562a734b629fbfe9d452a5226f7ba447d0693831fd6038473d94a4ded7ed4eb04e1d8c800619d1ab567172b7301383cdb206f8ce1f52e88e49e6355e01647bc06f255607d61b858d1e451996b365ce6696e220609f160d828cdf0bd000778972b97bf05b4cbb091cbd2ed9d234c07ab293e32292616f5372d3e5b3cd38cf1594a38d4cce472d0e3f93dced673ccac9f06cc43244f4373577eb070d03569e80557a213f57b4e2dac8a81886e3882306516b29a311faec6bd9ffafcaa0fdf321b95d5d4a5d931130f39ce6d5d6a0c2c2b3808eeda4f892e8113152c19ac1ad2287fe18fed743547a428576f59ae29a08676a3c06b2fee2ad33e5d72411abf2c8ccb8a2e024a97c34060199ebebba65a451794d0cef0506c3808449075cfa02b23f8fd7d60250aaf25f59ab540280bdf067d30197eb0a1827ccd22a23e152c608579191e3fe65d962f841b199db19fe2ef5757f2a014a12d55fbebb0a35d1dae6232ab63f2060eb5f64d1fad122f13faa6fe75674e8c2887ddb347dfdaad1e2d1a3a74201b4e2e56cbef2a9ef564acc062e9e7d05373561062827660ea70e318e5ab63cd3712bc4d0d6b55c6e80531a6c73a0c3a0124478acd5f8fc43c14fe82a4e84d4a733fbb263b2249afea04e200fb936d240d9649bb6b1adee1f80781e58bfecfe13b3a109fd91c6c05c6fc00b44fca26f4663ce21b26f8ab048d039cf3fe00714d9f98f2f1210625f989cdee2aadea00c849fd11f23fc41ec2f1d6f9b623660c3ac2ec20726a0009eaacba6f596b069df65967229f79a7a768a2678c7cfc5d87f15738e13d0e56004c0b01f7146d7daa58ec88d0b8bb684adde465f93e715eec0aa7851d27cb110d9a33360a4a8525be3e22be5ecbf5ae0c83a26c636cbfdfe66388bd7503071d3b496c19e2cf384ccd0ee7214616f844dee91f91debf872629d41bd550c0a51a0514d38436300c8b20606d033f1a07e11f86b1fa6655a4185327d173adaa485a05bb83f95f2f5f524f5079fee48aceb3d896c2c1e57f1bfa2"
+          }
+        }
+      },
+      publishedDocuments: {
+        "81b16a3b39e8be78b25894ca0f54a998dbec88452365a2d4af89f9f659bf5908": {
+          "text": "Example Court (testnet fiction), order 0301/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order.",
+          "salt": "26d0666c9948f0043002c6e09a7d3df24a3dc1a01a9e81dfa895534c7ec73d50"
+        }
+      },
+      recordedTxs: [
+        { hash: "7e67ae833e88ef33d11f894fe058a1c3873d806ca07b77b28667084d6e174cf9", what: "The operator deploys the auditor registry, as its admin and its only manager" },
+        { hash: "c9f6d9aa27ac98571507516d39ee4b5441a34cafd27c7a60d5faea09eb195162", what: "The operator deploys the Countersign contract" },
+        { hash: "7e1f1d8fc3abb8a6be59e35f1bbd13d8eb300359b4f87190221528b21f64c7ef", what: "The operator makes the contract a manager of the registry" },
+        { hash: "f33633f7a6a70978a2301018d2ff2c96eb8e606d30b38553255a2fd3db6da30e", what: "The operator gives up its manager role" },
+        { hash: "03a8db0eb0c5f9d0539f05a57aadaee7726dbb5f91b9180fdef1c928de394892", what: "The operator gives up the admin role: the registry has no admin" }
       ]
     }
   ];
@@ -7718,10 +7953,10 @@
   var account = (address, label) => h("a", { class: "addr", href: explorerAccount2(address), rel: "noopener", target: "_blank", title: address }, label ? `${label} ` : "", h("span", { class: "mono" }, shortHash(address)));
   var contractLink = (id) => h("a", { class: "addr", href: explorerContract2(id), rel: "noopener", target: "_blank", title: id }, h("span", { class: "mono" }, id));
   var hash = (value, title) => value ? h("span", { class: "mono hash", title: `${title}: ${value}` }, shortHash(value)) : h("span", { class: "muted" }, "not read");
-  var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc(t));
+  var when = (t) => t === null ? h("span", { class: "muted" }, "not read") : h("time", { class: "mono", datetime: new Date(t * 1e3).toISOString() }, utc2(t));
   var requester = (label, role) => label === null ? null : role === "reference" ? label : label.replace(/^(.+), testnet fiction$/, "$1 (testnet fiction)");
   var andList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var guardiansText = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
+  var guardiansText2 = (xs) => xs.length === 0 ? "none yet" : xs.length === 1 ? `guardian ${xs[0]}` : `guardians ${andList(xs)}`;
   var Guardians = (xs) => xs.length === 1 ? `Guardian ${xs[0]}` : `Guardians ${andList(xs)}`;
   var STAMP_TEXT = {
     Open: "Open",
@@ -7745,11 +7980,12 @@
   var stateTone = (state) => state === "Late" || state === "Revealed" ? "warn" : state === "Published" ? "ok" : "neutral";
   function pending(w) {
     const g = w.state === "Revealed" ? w.guardians.filter((x) => x.delivered && !x.published).map((x) => x.index) : [];
-    return g.length === 0 ? "" : `, ${guardiansText(g)} ${g.length === 1 ? "has" : "have"} not published`;
+    return g.length === 0 ? "" : `, ${guardiansText2(g)} ${g.length === 1 ? "has" : "have"} not published`;
   }
   function outcomeParts(w) {
     const out = [{ text: `${STAMP_TEXT[w.state] ?? w.state}${pending(w)}`, tone: stateTone(w.state) }];
     if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
+    if (w.authorityFaults.length) out.push({ text: `The authority caught: published ${w.authorityFaults.length === 1 ? "a false point" : `${w.authorityFaults.length} false points`}`, tone: "bad", title: w.authorityFaults.map((f) => f.text).join(". ") });
     const byGuardian = /* @__PURE__ */ new Map();
     for (const v of w.violations) byGuardian.set(v.guardian, [...byGuardian.get(v.guardian) ?? [], v.kind]);
     for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0]))
@@ -7806,14 +8042,15 @@
     const of = (role) => entries.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
     const [ref, demo] = [of("reference"), of("demo")];
     const n2 = (x, one, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
-    const violations = (ws) => ws.reduce((a, w) => a + w.violations.length, 0);
+    const violations = (ws) => ws.reduce((a, w) => a + w.violations.length + w.authorityFaults.length, 0);
+    const byAuthority = demo.reduce((a, w) => a + w.authorityFaults.length, 0);
     const late = (ws) => ws.filter((w) => w.late).length;
     if (ref.length + demo.length === 0) return "No warrant could be loaded yet.";
     const own2 = `${violations(ref) ? n2(violations(ref), "violation") : "no violation"}, ${late(ref) || "none"} late`;
     return [
       `${n2(ref.length + demo.length, "warrant")}.`,
       ref.length ? `The reference instance's ${ref.length}: ${own2}.` : "",
-      demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n2(violations(demo), "violation")} caught, ${n2(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : ""
+      demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n2(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n2(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : ""
     ].filter(Boolean).join(" ");
   }
   function caseLine(entries, reference) {
@@ -7946,14 +8183,14 @@
     const none = pick((g) => g.vote === null);
     const out = [];
     if (w.openable) {
-      out.push(`opened by ${guardiansText(delivered)}.`);
+      out.push(`opened by ${guardiansText2(delivered)}.`);
       if (onlyApproved.length) out.push(`${Guardians(onlyApproved)} approved but did not deliver.`);
       if (refused.length) out.push(`${Guardians(refused)} refused.`);
     } else if (w.state === "Rejected") {
-      out.push(`refused by ${guardiansText(refused)}, so nothing can be opened.`);
+      out.push(`refused by ${guardiansText2(refused)}, so nothing can be opened.`);
       if (approved.length) out.push(`${Guardians(approved)} approved.`);
     } else {
-      out.push(approved.length ? `approved by ${guardiansText(approved)}${delivered.length ? `, delivered by ${guardiansText(delivered)}` : partly.length ? "" : ", with no part delivered"}${partly.length ? `; ${guardiansText(partly)} gave only some of the parts, which with another guardian's may open a transfer.` : "; not opened."}` : "no guardian has approved it; not opened.");
+      out.push(approved.length ? `approved by ${guardiansText2(approved)}${delivered.length ? `, delivered by ${guardiansText2(delivered)}` : partly.length ? "" : ", with no part delivered"}${partly.length ? `; ${guardiansText2(partly)} gave only some of the parts, which with another guardian's may open a transfer.` : "; not opened."}` : "no guardian has approved it; not opened.");
       if (refused.length) out.push(`${Guardians(refused)} refused.`);
     }
     if (none.length) out.push(`${Guardians(none)} ${w.state === "Open" ? `${none.length === 1 ? "has" : "have"} not voted yet` : "did not take part"}.`);
@@ -7974,7 +8211,7 @@
     }
     if (v.keyEpoch !== null) {
       const made = [...v.ceremony].reverse().find((x) => x.event === "key_set" || x.event === "key_pending") ?? [...v.ceremony].reverse().find((x) => x.event === "dkg_confirmed");
-      return `On the reference instance the group key was made${made ? ` on ${made.at.slice(0, 10)}` : ""}${v.confirmedBy.length ? `, confirmed by ${guardiansText(v.confirmedBy)}` : ""}.`;
+      return `On the reference instance the group key was made${made ? ` on ${made.at.slice(0, 10)}` : ""}${v.confirmedBy.length ? `, confirmed by ${guardiansText2(v.confirmedBy)}` : ""}.`;
     }
     return "The reference instance has no group key yet.";
   }
@@ -7982,7 +8219,7 @@
     const list4 = numbered(entries);
     const pick = list4.filter((x) => x.e.role === "reference").pop() ?? list4.pop();
     if (!pick) return "The latest warrant";
-    return `${pick.e.role === "reference" ? "The reference instance's latest warrant" : "A demonstration's warrant"}${pick.w.openedAt !== null ? `, opened ${utc(pick.w.openedAt).slice(0, 10)}` : ""}`;
+    return `${pick.e.role === "reference" ? "The reference instance's latest warrant" : "A demonstration's warrant"}${pick.w.openedAt !== null ? `, opened ${utc2(pick.w.openedAt).slice(0, 10)}` : ""}`;
   }
   function renderHero(entries, archive, reference) {
     const ref = entries.find((e2) => e2.role === "reference") ?? null;
@@ -7991,6 +8228,8 @@
     const pickRef = newest(list4.filter((x) => x.e.role === "reference"));
     const pick = pickRef ?? newest(list4);
     const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
+    const checked = entries.find((x) => x.role === "demo" && x.run?.refused && x.view.warrants.some((w2) => w2.checked && w2.openable));
+    const checkedLine = checked ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. The refused part stays readable in the guardian's failed transaction. ", h("a", { href: `#refused-${checked.contract}` }, "See the refusals")) : null;
     const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : reference === "not deployed" ? h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.") : h("p", { class: "seal-key-line" }, REFERENCE_NOT_LOADED);
     if (!pick) {
       return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
@@ -8003,6 +8242,7 @@
       h("p", { class: "seal-caption" }, h("a", { href: `#w-${e.contract}-${w.id}` }, `Warrant ${w.id} of ${e.role === "reference" ? "the reference instance" : e.run?.name ?? "a demonstration"}`), `: ${warrantCaption(w)}`),
       e.role === "demo" ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`) : null,
       rule,
+      checkedLine,
       refLine
     );
   }
@@ -8041,7 +8281,7 @@
           h("span", { class: "reg-who" }, "Requested by ", requester(w.authorityLabel, e.role) ?? (w.authority ? h("span", { class: "mono" }, shortHash(w.authority)) : "not read"))
         ),
         h("div", { class: "reg-votes" }, dots(w), h("span", { class: "reg-count" }, voteCount(w)), h("span", { class: "visually-hidden" }, `. ${w.guardians.map(guardianWords).join(". ")}.`)),
-        w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
+        w.openedAt !== null ? h("time", { class: "reg-date", datetime: new Date(w.openedAt * 1e3).toISOString() }, `${utc2(w.openedAt).slice(0, 16)} UTC`) : h("span", { class: "reg-date muted" }, "not read"),
         h("p", { class: "reg-outcome" }, stamps(w))
       )
     ).reverse();
@@ -8092,8 +8332,10 @@
   function recheckBlock(e, r) {
     const fails = r.lines.filter((l) => l.verdict === "fail");
     const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
-    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
-    const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(r.unchecked ? "Not fully checked" : "Rechecked here", r.unchecked ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
+    const byDesign = r.lines.filter(notAsked).length;
+    const unread = r.unchecked - byDesign;
+    const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${unread ? `, ${unread} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.${byDesign ? ` ${byDesign} ${byDesign === 1 ? "check" : "checks"} this page does not make: parts refused after this record; npm run verify asks Horizon for them.` : ""}`;
+    const head = waiting ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`] : r.fail ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`] : [stamp(unread ? "Not fully checked" : "Rechecked here", unread ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
     return h(
       "details",
       { class: "recheck" },
@@ -8187,14 +8429,15 @@
   }
   function warrantSection(e, w) {
     const notice = [when(w.noticeAt)];
-    if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
+    if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc2(w.originalNoticeAt)})`));
     const outcome = [];
     if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
-    if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
-    else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
-    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, void 0, "notice date moved")));
-    if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash, void 0, "late recorded")));
-    if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+    if (w.openable) outcome.push(h("li", null, `Two guardians delivered their encrypted parts${w.checked ? ", and the contract verified each part as it was posted" : ""}: enough for the authority to open the named transfer${(w.scopeItems ?? 1) > 1 ? "s" : ""}. The opening itself happens off chain; the chain records the deliveries.`));
+    else if (w.state !== "Rejected") outcome.push(h("li", null, w.guardians.filter((g) => g.delivered || g.partial).length >= 2 ? "Fewer than two complete deliveries, but the parts already given may be enough to open a transfer." : "Fewer than two deliveries: the transfer cannot be opened."));
+    for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc2(x.from)} to ${utc2(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, void 0, "notice date moved")));
+    if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc2(w.late.flaggedAt)}` : ""}: the scope was not revealed by the notice date plus its grace. `, tx(w.late.txHash, void 0, "late recorded")));
+    if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc2(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+    for (const f of w.authorityFaults) outcome.push(h("li", { class: "o-bad" }, `${f.text}. `, tx(f.txHash, void 0, "the authority's false point recorded")));
     for (const v of w.violations)
       outcome.push(h("li", { class: "o-bad" }, `Guardian ${v.guardian} caught (${v.kind}), item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash, void 0, `guardian ${v.guardian} caught, ${v.kind}`)));
     for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash, void 0, `proof of guardian ${c.guardian} checked`)));
@@ -8210,8 +8453,9 @@
         field(
           "Scope",
           hash(w.scopeHash, "Scope hash committed at opening"),
-          h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)")
+          h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc2(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)")
         ),
+        w.checked ? field("Delivery check", "When a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one. A refused part stays readable in the guardian's failed transaction. Until the notice date the chain shows neither which transfer it opens nor how many there are.") : null,
         field("Opened", when(w.openedAt)),
         field("Votes and deliveries close", when(w.expiresAt)),
         field("Notice date", ...notice),
@@ -8240,7 +8484,27 @@
       ),
       h("ul", { class: "votes-lines", "aria-hidden": "true" }, w.guardians.map((g) => h("li", { class: g.violations.length ? "o-bad" : null }, guardianWords(g)))),
       h("ul", { class: "outcome-list" }, outcome),
-      h("details", { class: "custody-box", open: w.violations.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked2(e)))
+      h("details", { class: "custody-box", open: w.violations.length + w.authorityFaults.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked2(e)))
+    );
+  }
+  function registryClosed(e) {
+    const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find((x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace")) : void 0;
+    return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0].toUpperCase()}${l.text.slice(1)}.`) : null;
+  }
+  function refusals(e, refused) {
+    const { contract } = e;
+    const s2 = e.archived?.snapshot;
+    const parts = s2?.refused?.read?.parts.filter((p) => refused.some((r) => r.hash === p.tx)) ?? [];
+    const held = parts.filter((p) => refused.some((r) => r.hash === p.tx && r.error === "AlreadyDelivered")).length;
+    const wrong = (r) => r.error === "BadProof";
+    const listed = [...refused.filter(wrong), ...refused.filter((r) => !wrong(r))];
+    return h(
+      "section",
+      { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
+      h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
+      h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
+      h("p", null, parts.length ? `${parts.length} of the ${refused.length} carried a part, and the checks in this case file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
+      h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, void 0, `refused with ${r.error}`))))
     );
   }
   function renderCase(e, archive, no = null) {
@@ -8261,8 +8525,10 @@
         e.role === "demo" ? h("p", { class: "demo-banner" }, h("strong", null, "Demonstration. "), `${run?.guardians ?? "Three guardian accounts on one computer"}. It shows the protocol at work, not three independent operators.`) : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
         run ? h("p", { class: "case-summary" }, run.summary) : null
       ),
+      run?.refused ? refusals(e, run.refused) : null,
       guardianCopies(v, guardianLabels),
       provenance(e),
+      registryClosed(e),
       h(
         "details",
         { class: "case-more" },
@@ -8337,9 +8603,10 @@
     const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned].filter(only);
     return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(short2 ? shortLine(x) : x, x.verdict, null))) : null;
   }
+  var plain = (why) => why.replace(/^[a-z][A-Za-z]+: /, "").replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/\.$/, "");
   function mountCheck(body, o) {
     let running = null;
-    const button = h("button", { type: "button", class: "btn", onclick: () => void start() }, "Check it now");
+    const button = h("button", { type: "button", class: "btn", onclick: () => (void start(), o.pressed?.()) }, "Check it now");
     const status = h("div", { class: "check-status", role: "status", "aria-live": "polite" }, h("p", null, "Your browser reads the key and every warrant of the reference instance from the Stellar testnet, and checks them here: no install, no account."));
     const progress = h("p", { class: "check-progress", "aria-hidden": "true" });
     const rest = h("div", { class: "check-rest" });
@@ -8366,19 +8633,26 @@
         replace(button, "Check again");
       }
     };
+    const answerResult = h("span", null);
+    const answer = h("p", { class: "check-why" }, "On ", h("a", { href: `#case-${NO_ADMIN}` }, "an instance recorded on Dec 28"), " the operator gave up that role after the key ceremony", answerResult, " (scripted guardians on one computer).");
+    const answered = (results) => {
+      const r = results.find((x) => x.contract === NO_ADMIN)?.report;
+      const c = r?.live ? countOf(r) : null;
+      replace(answerResult, c && c.live.made > 0 && c.live.warned.length + c.archive.warned.length + c.live.failed.length + c.archive.failed.length === 0 ? "; its check has no warning" : null);
+    };
     const show = (r) => {
       const v = verdictOf(r);
       const c = countOf(r);
       const where = `ledger ${r.ledger}, ${utcOf(r.at)}`;
       const sources = c.archive.made === 0 && c.skipped.length === 0 ? `All ${c.live.made} read live from the testnet at ${where}, in ${(r.ms / 1e3).toFixed(1)} s.` : `Read at ${where}, in ${(r.ms / 1e3).toFixed(1)} s.`;
-      replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), h("p", { class: "check-when" }, sources));
+      replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), c.live.warned.some(keyAtRisk) ? answer : null, h("p", { class: "check-when" }, sources));
       replace(rest, named(r, (x) => !keyAtRisk(x)), list3(r));
     };
     const offline = (why, r) => {
       replace(
         status,
         h("p", { class: "check-head tag-warn" }, "The testnet could not be read just now."),
-        h("p", null, `${why.replace(/\.$/, "")}. Nothing was checked against the network.`),
+        h("p", null, `${plain(why)}. Nothing was checked against the network.${o.pressed ? " Press Check again to try once more." : ""}`),
         r ? h("p", null, `${verdictOf(r).head} That state was recorded on ${r.at.slice(0, 10)} at ledger ${r.ledger} and is kept in the repository. ${verdictOf(r).more.join(" ")}`) : h("p", null, "There is no recorded result to show either: the archive did not load.")
       );
       replace(rest, r ? [named(r), list3(r)] : null);
@@ -8391,6 +8665,7 @@
     const demoBox = h("div", { class: "check-demos" });
     const demos = (results, total, done) => {
       const v = demosVerdict(results, total, done);
+      answered(results);
       const open = results.map((r) => {
         const lines = r.report && named(r.report, (x) => x.verdict === "fail");
         return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;
@@ -8406,120 +8681,6 @@
     };
     replace(body, h("p", { class: "check-ask" }, button), status, progress, rest, demoBox);
     return { start, settled: () => running ?? Promise.resolve(), demos };
-  }
-
-  // packages/tools/src/holder.ts
-  function seats(s2, w) {
-    const generation = s2.generations?.find((g) => g.generation === (w.warrant.generation ?? 1));
-    const list4 = s2.generations ? generation?.guardians ?? [] : s2.guardians;
-    const labels = /* @__PURE__ */ new Map();
-    for (const g of [...s2.guardians, ...list4]) if (g.label) labels.set(g.address, g.label);
-    return (index) => {
-      const g = list4.find((x) => x.index === index);
-      return { index, address: g?.address ?? null, label: g ? labels.get(g.address) ?? null : null };
-    };
-  }
-  function sealedWhy(s2, w) {
-    if (w.status.state === "Rejected") return "refused";
-    if (w.status.state === "Expired") return "expired";
-    return s2.ledgerTime < w.warrant.noticeAt ? "before-notice" : "after-notice";
-  }
-  function holderLookup(s2, account2) {
-    const a = { account: account2, contract: s2.contract, token: s2.token, ledger: s2.ledger, ledgerTime: s2.ledgerTime, takenAt: s2.takenAt, warrants: s2.warrants.length, revealed: 0, named: [], sealed: [], unread: [], notNamed: [] };
-    const transfers = new Map(s2.transfers.map((t) => [eventKey(t.event), t]));
-    const authorityLabel = (address) => s2.authorities.find((x) => x.address === address)?.label ?? s2.labels?.[address] ?? null;
-    for (const w of s2.warrants) {
-      if (!w.scope) {
-        a.sealed.push({ id: w.id, state: w.status.state, why: sealedWhy(s2, w), authority: w.warrant.authority, openedAt: w.warrant.openedAt, noticeAt: w.warrant.noticeAt, delivered: [...w.warrant.delivered] });
-        continue;
-      }
-      a.revealed += 1;
-      const mine = [];
-      const missing = [];
-      for (const item of w.scope.items) {
-        const t = transfers.get(eventKey(item.event));
-        if (!t) {
-          missing.push(eventKey(item.event));
-          continue;
-        }
-        const { from, to } = t.transfer;
-        if (from !== account2 && to !== account2) continue;
-        const role = from === account2 && to === account2 ? "sender and receiver" : from === account2 ? "sender" : "receiver";
-        mine.push({ txHash: item.event.txHash, eventIndex: item.event.eventIndex, ledger: t.ledger, role, from, to, counterpartLabel: s2.labels?.[from === account2 ? to : from] ?? null, rEMatches: t.transfer.rE === item.rE });
-      }
-      if (mine.length === 0) {
-        if (missing.length > 0) a.unread.push({ id: w.id, state: w.status.state, items: w.scope.items.length, missing });
-        else a.notNamed.push(w.id);
-        continue;
-      }
-      const seat = seats(s2, w);
-      a.named.push({
-        id: w.id,
-        state: w.status.state,
-        authority: w.warrant.authority,
-        authorityLabel: authorityLabel(w.warrant.authority),
-        openedAt: w.warrant.openedAt,
-        noticeAt: w.warrant.noticeAt,
-        originalNoticeAt: w.warrant.originalNoticeAt,
-        revealedAt: w.scope.revealedAt,
-        scopeItems: w.scope.items.length,
-        unreadItems: missing.length,
-        transfers: mine,
-        approvals: w.warrant.approvals.map(seat),
-        rejections: w.warrant.rejections.map(seat),
-        delivered: w.warrant.delivered.map(seat),
-        published: w.warrant.published.map(seat),
-        partial: partialOf(w).map(seat),
-        partsPublic: w.checked?.parts.some((d2) => d2.parts.length > 0) ?? false,
-        lateFlaggedAt: w.warrant.lateFlaggedAt,
-        late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
-        violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
-        refusedParts: s2.refused?.read ? refusedPartsOf(s2, w).filter((r) => !(r.right && r.again)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right, takenLater: r.right && r.taken !== null })) : null,
-        refusedNone: w.checked ? noneText(s2, w) : null,
-        refusedGaps: w.checked ? refusedGaps(s2, w.id) : [],
-        authorityFaults: authorityFaults(w)
-      });
-    }
-    return a;
-  }
-  var utc2 = (t) => new Date(t * 1e3).toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
-  var shortAccount = (a) => a.length > 16 ? `${a.slice(0, 8)}...${a.slice(-6)}` : a;
-  var and2 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  var plural = (n2, one, many) => n2 === 1 ? one : many;
-  var seatText = (g) => `${g.index}${g.label ? ` (${g.label})` : g.address ? ` (${shortAccount(g.address)})` : ""}`;
-  var guardiansText2 = (gs) => gs.length === 0 ? "no guardian" : `${plural(gs.length, "guardian", "guardians")} ${and2(gs.map(seatText))}`;
-  function transferSentence(t) {
-    const other = (address) => `${address}${t.counterpartLabel ? ` (${t.counterpartLabel})` : ""}`;
-    if (t.role === "sender and receiver") return "this account is the sender and the receiver";
-    return t.role === "sender" ? `this account is the sender; the receiver is ${other(t.to)}` : `this account is the receiver; the sender is ${other(t.from)}`;
-  }
-  var R_E_CAUTION = "the R_e in the scope is not this transfer's: npm run verify reports it";
-  function lateText(w) {
-    if (!w.late) return "no LATE recorded";
-    const what = `the scope was not revealed by the notice date plus its grace${w.partsPublic ? "; the guardians' parts had been public since they were posted" : ""}`;
-    return w.lateFlaggedAt !== null ? `LATE recorded on ${utc2(w.lateFlaggedAt)}: ${what}` : `LATE: ${what}`;
-  }
-  function deliveredText(w) {
-    const some = w.partial.length > 0 ? `${guardiansText2(w.partial)} gave only some parts, public since they were posted: with another guardian's parts they may be enough to open a transfer` : "";
-    if (w.delivered.length === 0) return some || "no guardian: nothing can be opened";
-    const enough = w.delivered.length >= 2 ? "two deliveries are enough for the authority to open the amount of each transfer the warrant names" : "one delivery alone opens nothing";
-    return `${guardiansText2(w.delivered)}; ${enough}; published by ${guardiansText2(w.published)}${some ? `; ${some}` : ""}`;
-  }
-  function authorityFaultText(f) {
-    const given = f.guardians.length === 0 ? "no guardian gave a part for it" : `${plural(f.guardians.length, "guardian", "guardians")} ${and2(f.guardians)} had given a part for it`;
-    return `by the authority: blinded point ${f.slot} stands for something its revealed scope does not name; ${f.recordedAt === null ? "the contract has not been asked to record it yet (challenge_point)" : `recorded by the contract on ${utc2(f.recordedAt)}, ${given}`}`;
-  }
-  function refusedPartText(r) {
-    const who = r.guardian === null ? "a former or later guardian" : `guardian ${r.guardian}`;
-    return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.takenLater ? " before it took one for that slot, or at a time not known here; no" : `${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no`} violation was recorded, and the authority can read it in the failed transaction`;
-  }
-  var NOT_RECORDED = "not recorded: this reading did not look for parts the contract refused, so it does not say whether there were any";
-  function noneText(s2, w) {
-    if (!s2.refused) return NOT_RECORDED;
-    if (refusedGaps(s2, w.id).length > 0) return null;
-    const found = refusedPartsOf(s2, w);
-    if (found.length === 0) return NONE_LISTED;
-    return found.every((r) => r.right && r.again) ? "Horizon lists refused parts for this warrant, each a repetition of one the contract had already" : null;
   }
 
   // site/src/holder-view.ts
@@ -8581,15 +8742,15 @@
         }),
         row("Requested by", account(w.authority, requester(w.authorityLabel, e.role))),
         row("Opened", when(w.openedAt)),
-        row("Notice date", when(w.noticeAt), w.originalNoticeAt !== w.noticeAt ? ` (first set to ${utc(w.originalNoticeAt)})` : null),
+        row("Notice date", when(w.noticeAt), w.originalNoticeAt !== w.noticeAt ? ` (first set to ${utc2(w.originalNoticeAt)})` : null),
         row("Scope revealed", when(w.revealedAt), ` (${count(w.scopeItems, "transfer", "transfers")} in the scope${w.unreadItems ? `, ${w.unreadItems} of them not read` : ""})`),
-        row("Approved", guardiansText2(w.approvals)),
-        w.rejections.length ? row("Refused", guardiansText2(w.rejections)) : null,
+        row("Approved", guardiansText(w.approvals)),
+        w.rejections.length ? row("Refused", guardiansText(w.rejections)) : null,
         row("Delivered", deliveredText(w)),
         row("Late", h("span", { class: w.late ? "o-warn" : null }, lateText(w))),
         row("Violations", w.violations.length + w.authorityFaults.length === 0 ? "none recorded" : [
           ...w.authorityFaults.map((f) => h("span", { class: "o-bad holder-violation" }, authorityFaultText(f).replace(/^b/, "B"))),
-          ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc(v.recordedAt)}`))
+          ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc2(v.recordedAt)}`))
         ]),
         w.refusedParts?.length ? row("Not kept", w.refusedParts.map((r) => h("span", { class: "o-warn holder-violation" }, `${refusedPartText(r).replace(/^[ag]/, (c) => c.toUpperCase())} `, tx(r.tx, void 0, "the failed transaction with the refused part")))) : null,
         w.refusedNone !== null ? row("Not kept", `${w.refusedNone[0].toUpperCase()}${w.refusedNone.slice(1)}.`) : null,
@@ -8601,7 +8762,7 @@
     return [
       a.named.length ? h("ol", { class: "holder-list", "aria-label": "Warrants that name a transfer of this account, the newest first" }, a.named.map(({ e, w }) => warrantCard(e, w))) : null,
       unknownCount(a.unknown) ? h("p", { class: "holder-unknown" }, unknownLine(a.unknown)) : null,
-      a.oldest !== null ? h("p", { class: "holder-asof" }, `The oldest reading used is of ${utc(a.oldest)}. A warrant opened, or a scope revealed, after an instance was read is not in this answer.`) : null
+      a.oldest !== null ? h("p", { class: "holder-asof" }, `The oldest reading used is of ${utc2(a.oldest)}. A warrant opened, or a scope revealed, after an instance was read is not in this answer.`) : null
     ];
   }
   function exampleAccount(src) {
@@ -8718,7 +8879,7 @@
   var joint_testnet_default = { recordedAt: "2026-12-27T16:00:23.524Z", contract: "CCCHTUASTELEJZ57LYSBAZFKOGPQCVA7CYC5DHLGEAANCTUPGRSBOSMO", authority: { account: "GCZ6FSG6C4RDGSZINWS4CCCPD5SNQ5GZPOL4QCEPYBSIZF7CL72PLVPV", masterWeight: 1, thresholds: { medium: 2 }, signers: [{ key: "GCVE4CY5GS4X647QLYFVQHRSNI2FIP3BQL6R3VB6YFLYDSVF5NL5ZTWC", weight: 1 }], names: { GCZ6FSG6C4RDGSZINWS4CCCPD5SNQ5GZPOL4QCEPYBSIZF7CL72PLVPV: "requester (the account's own key)", GCVE4CY5GS4X647QLYFVQHRSNI2FIP3BQL6R3VB6YFLYDSVF5NL5ZTWC: "court" }, setupTx: "8697d4840be03a259511dbc31164f6e09e90312dfcf8df20b5292c0274b05861" }, organisation: { account: "GDB3VBRIHWS3MOKX4THW7A3G636UNQARNJUCSS5USHZ6YLFEJASJ672A", masterWeight: 0, thresholds: { medium: 2 }, signers: [{ key: "GAWRZNQAI6BMKAXIFSVG4T4RFCWQNTAYQYX7NZTPAQ377V3ESOU5NB2U", weight: 1 }, { key: "GCSKCFNREBPYQKG2TH3TVPMPG44CL5MFHQRBZ3L4FROM55PLR5WL44HD", weight: 1 }, { key: "GDQPRA5HNZXGPCEUESSZZK73LZT4TLBHCCOVFCQI44V3VACED7SSFSKY", weight: 1 }], names: { GDB3VBRIHWS3MOKX4THW7A3G636UNQARNJUCSS5USHZ6YLFEJASJ672A: "the account's own key", GDQPRA5HNZXGPCEUESSZZK73LZT4TLBHCCOVFCQI44V3VACED7SSFSKY: "officer 1", GAWRZNQAI6BMKAXIFSVG4T4RFCWQNTAYQYX7NZTPAQ377V3ESOU5NB2U: "officer 2", GCSKCFNREBPYQKG2TH3TVPMPG44CL5MFHQRBZ3L4FROM55PLR5WL44HD: "officer 3" }, setupTx: "b9d016e6cf4e1843a13073308c68b8f48d391f81d4ae2f4496098cdb78391847", seat: 3 }, refused: [{ what: "open_warrant by the requester alone", account: "authority", code: "txBadAuth" }, { what: "approve by one officer alone", account: "organisation", code: "txBadAuth" }], warrant: { id: 1, openTx: "deb784b3a2f0be36f4c5b9237beac08de59dce0687b6cddaebf0b6182f56e8ed", organisationApproveTx: "00045bafbcbb879c88f2043ca33b47b36198caf515f6ecac593551fa746d56da" }, separate: { recordedAt: "2026-12-27T23:32:18.807Z", contract: "CDMBVEJWLMI4U4CDWL5VUREZVIU2X42JTLNHKCIKPTJANAHROZTYNK5B", warrant: { openTx: "aa88293fe1ebdee0c763b2bcd438c638a2a43b8a78a9e416d78e6125b58b0974" } } };
 
   // reference/machines-testnet.json
-  var machines_testnet_default = { contract: "CCFOOMWAZMOJJWK3ITT7EL6LVHENKURO7EBPOFEZIXSU5E6NAU2UYDTC", machines: { run: { url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/attempts/1", jobs: [{ name: "guardian 1", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342690" }, { name: "guardian 2", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342654" }, { name: "guardian 3", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342565" }, { name: "coordinator and authority", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342405" }, { name: "verify", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161422531519" }] }, finishedAt: "2026-12-28T01:16:16.723Z", systems: [{ index: 1, address: "GDMU6BQMIFE53O7VGRRSY3TRWOMJ7N6KDHTLHLQO7KIAHCJETVA6G77K", os: "Linux X64 image ubuntu26 20261214.36.1" }, { index: 2, address: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", os: "macOS ARM64 image macos15 20261215.0602.1" }, { index: 3, address: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", os: "Windows X64 image win25-vs2026 20261213.340.1" }], warrant: 1, opened: { transfer: "57b4ee3999fc18d83b536022ac28900b0ac7fc9f78465100c5c761adc35ae797", amount: "175000000", walletAmount: "175000000" }, transactions: [{ hash: "97179f7fad08865d7cf08b7ef2b09794ab058ec23ede6e51de821d8b6a334d3b", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "5df12fe2fa7473f66cb56ade34055b93c7abd005d06c96e08bdbc92b051a24e4", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }] } };
+  var machines_testnet_default = { contract: "CCFOOMWAZMOJJWK3ITT7EL6LVHENKURO7EBPOFEZIXSU5E6NAU2UYDTC", machines: { run: { url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/attempts/1", jobs: [{ name: "guardian 1", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342690" }, { name: "guardian 2", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342654" }, { name: "guardian 3", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342565" }, { name: "coordinator and authority", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161414342405" }, { name: "verify", url: "https://github.com/otavioturatti/countersign/actions/runs/52198428315/job/161422531519" }] }, finishedAt: "2026-12-28T01:16:16.723Z", systems: [{ index: 1, address: "GDMU6BQMIFE53O7VGRRSY3TRWOMJ7N6KDHTLHLQO7KIAHCJETVA6G77K", os: "Linux X64 image ubuntu26 20261214.36.1" }, { index: 2, address: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", os: "macOS ARM64 image macos15 20261215.0602.1" }, { index: 3, address: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", os: "Windows X64 image win25-vs2026 20261213.340.1" }], warrant: 1, opened: { transfer: "57b4ee3999fc18d83b536022ac28900b0ac7fc9f78465100c5c761adc35ae797", amount: "175000000", walletAmount: "175000000" }, transactions: [{ hash: "121d5abba9d05e3b7f7c7d60af48bf3054ba7be1bacd3673873757b32b8428c4", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "46c3850be59b6474e80efb4df661ed04704149086df392d63c933c01e3382181", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "7412585284c027066fbc6bbc549fc3463e98aab994568701f267c3d6c6fe66ba", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "655ff8390eb57c31bff06b6a3bcdf0be41f54533423fca05bbfc3c4fb312b0a2", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "3b7843cba585962c6028a413b38b6be1110d7dd857b0a922a8156dd3fa10524a", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "e695b69c3e92f3d4cc526836b5ea623b9fa867939cc9e197791173c50fdd1583", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "53285adf58e7ff3eba69c43f9aad497e49abc98d4bb3124f6715d5e599ff7b4c", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "97179f7fad08865d7cf08b7ef2b09794ab058ec23ede6e51de821d8b6a334d3b", source: "GAOX3J6VDMSSFK5XQMIIQ44NEJFNRDWRFORAN22OMY6ALSEWZCUG6QJ2", fn: "deliver_item" }, { hash: "6e89dedad9d3c50d08e09c527b25cd96f1ce49172cae580d76aae64ac43be364", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "1ba5b76e18b9eca68bcc56fc7f4fe9c0642196a7e8c58daffa67a157b08ecb4b", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "d3ca5610e44114355dad5f5f8c6306757703e4c54a0bcbbc5a2467dd46bf216c", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "61743eeac35ce854522a686c1a9479a5b7ae85acd5c289ffc83f8bce68b70b73", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "02bee881c14e193dcd71066734970434622c2f66f0bdba855308097354226470", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "611700217ffdb756cc2afb6aa7da80fabb4e8b51df3e9dcaf842e77e176c3cca", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "a2b34664acf800ac11cc53d87668eb020168cc58bd1cc4f9fa41040806ecbe82", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }, { hash: "5df12fe2fa7473f66cb56ade34055b93c7abd005d06c96e08bdbc92b051a24e4", source: "GDEPCULIOVCCVX2HDHSBRJAAWRUUDFU6L7UV32AUILTGDOVETLRK222N", fn: "deliver_item" }] } };
 
   // site/src/recorded-view.ts
   var attacks = testnet_attacks_default;
@@ -8865,7 +9026,8 @@
   function renderMachines() {
     const { contract, machines: m } = publicRun;
     const job = (name) => m.run.jobs.find((j) => j.name === name).url;
-    const delivery = (address) => m.transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === address).at(-1);
+    const deliveries = (address) => m.transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === address);
+    const delivery = (address) => deliveries(address).at(-1);
     const answered = m.systems.filter((s2) => delivery(s2.address)).map((s2) => s2.index);
     return h(
       "div",
@@ -8882,7 +9044,7 @@
             { class: "machine" },
             h("div", null, h("h3", null, system), h("p", { class: "machine-image" }, `Guardian ${s2.index}${image ? `, image ${image}` : ""}`)),
             h("p", { class: "machine-account" }, account(s2.address)),
-            h("p", { class: "machine-answer" }, sent ? [h("span", { class: "tag tag-ok" }, "Approved and delivered"), " ", tx(sent.hash, void 0, `guardian ${s2.index} delivers its part`)] : "Did not answer: two of three are enough"),
+            h("p", { class: "machine-answer" }, sent ? [h("span", { class: "tag tag-ok" }, "Approved and delivered"), " ", tx(sent.hash, void 0, `guardian ${s2.index} completes its delivery`), sent.fn === "deliver_item" ? h("span", { class: "machine-image" }, ` last of its ${deliveries(s2.address).length} parts, each verified by the contract when posted`) : null] : "Did not answer: two of three are enough"),
             h("p", { class: "machine-log" }, pageLink(job(`guardian ${s2.index}`), "Job log", `guardian ${s2.index}, ${system}`))
           );
         })
@@ -9163,6 +9325,7 @@
   }
 
   // site/src/main.ts
+  var LIMITS = { request: 1e4, first: 3e4, instance: 45e3, all: 12e4 };
   function sourcesOf(archived, live) {
     const a = new Set(archived ? eventsOf(archived).map(eventIdentity) : []);
     const l = new Set(live ? eventsOf(live).map(eventIdentity) : []);
@@ -9207,6 +9370,7 @@
   }
   function boot(o) {
     useDocument(o.document);
+    const limits = { ...LIMITS, ...o.limits };
     const defer = o.defer ?? ((f) => setTimeout(f, 0));
     let archive = null;
     let archiveError = null;
@@ -9306,11 +9470,14 @@
           e.report = null;
           e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;
         }
-        e.recheck = e.report ? recheckOf(e.report) : null;
-        e.recheckTransfersFromArchive = Boolean(e.report?.live && countOf(e.report).archive.made > 0);
-        e.recheckRunning = false;
-        renderCaseOf(e);
-        resolve();
+        try {
+          e.recheck = e.report ? recheckOf(e.report) : null;
+          e.recheckTransfersFromArchive = Boolean(e.report?.live && countOf(e.report).archive.made > 0);
+          e.recheckRunning = false;
+          renderCaseOf(e);
+        } finally {
+          resolve();
+        }
       });
     });
     const recordedChecks = async () => {
@@ -9321,10 +9488,11 @@
     };
     const displayedRecords = /* @__PURE__ */ new Map();
     const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
+    const rereading = /* @__PURE__ */ new Set();
     const demoResult = (contract) => {
       const e = entries.find((x) => x.contract === contract);
       const name = RUNS.find((r) => r.contract === contract)?.name ?? contract;
-      if (e?.report) return { name, contract, report: e.report, ...e.liveError ? { why: `could not be read just now (${e.liveError})` } : {} };
+      if (e?.report) return { name, contract, report: e.report, ...e.liveError ? { why: `could not be read just now (${e.liveError})`, ...rereading.has(contract) ? { again: true } : {} } : {} };
       const format = e ? displayed(e)?.format : void 0;
       const why = format === "older" ? "an older build, whose state has other shapes than these checks read; the case file shows its trail" : e?.liveError ?? (e ? "its state could not be read" : "the archive did not load and the testnet was not read");
       return { name, contract, report: null, why };
@@ -9345,34 +9513,42 @@
       if (o.offline || !o.fetch || !/^https?:/.test(o.href)) return;
       try {
         const inRepository = /\/site\/[^/]*$/.test(new URL(o.href).pathname);
-        const res = await o.fetch(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
-        if (res.ok) referenceFile = await res.json();
+        const get = async (f) => {
+          const res = await f(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
+          return res.ok ? await res.json() : null;
+        };
+        referenceFile = await within(get(o.fetch), limits.request, () => new Error("reference/testnet.json did not arrive")) ?? referenceFile;
       } catch {
       }
     })();
     let check = null;
+    let answered = false;
     const checkBody = el("check-body");
     if (checkBody) {
       const recorded = () => archive?.reference.record && archive.reference.record.contract === referenceFile?.contract ? archive.reference.record : null;
       check = mountCheck(checkBody, {
         run: async (onAnswer) => {
+          answered = false;
           if (o.offline) throw new Error("The page was opened with ?offline");
           if (!o.fetch) throw new Error("This browser offers no fetch");
           await referenceReady;
           if (!referenceFile || typeof referenceFile.contract !== "string") throw new Error("The reference instance's file, reference/testnet.json, did not load");
-          const rpc = makeRpc({ fetch: o.fetch, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
-          return liveCheck({ rpc, contract: referenceFile.contract, options: referenceOptions(referenceFile), archived: recorded(), pins, onAnswer });
+          const rpc = withDeadline(makeRpc({ fetch: o.fetch, attempts: 3, timeoutMs: limits.request, ...o.sleep ? { sleep: o.sleep } : {} }), limits.first);
+          return liveCheck({ rpc, contract: referenceFile.contract, options: referenceOptions(referenceFile), archived: recorded(), pins, onAnswer: (n2) => (answered = true, onAnswer(n2)) });
         },
-        recorded: () => recordedCheck(recorded(), pins)
+        recorded: () => recordedCheck(recorded(), pins),
+        ...o.fetch && !o.offline ? { pressed: () => void (page.done = page.done.then(tryAgain)) } : {}
       });
       if (live.state === "reading") check.demos([], RUNS.length, false);
     }
     const page = { entries, live, archive, done: Promise.resolve(), checked: () => check?.settled() ?? Promise.resolve(), reveal };
     const goLive = async (fetchImpl) => {
-      const rpc = onceEach(makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} }));
+      const silent = !answered;
+      const retry = rereading.size > 0;
+      const rpc = onceEach(withDeadline(makeRpc({ fetch: fetchImpl, attempts: 3, timeoutMs: limits.request, ...o.sleep ? { sleep: o.sleep } : {} }), limits.all));
       const refContract = typeof referenceFile?.contract === "string" ? referenceFile.contract : null;
-      const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...RUNS.map((r) => ({ role: "demo", contract: r.contract }))];
-      const firstLedgers = entries.map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
+      const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...RUNS.map((r) => ({ role: "demo", contract: r.contract }))].filter((i) => !retry || rereading.has(i.contract));
+      const firstLedgers = entries.filter((e) => items.some((i) => i.contract === e.contract)).map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
       live = { state: "reading", detail: `${items.length} instance(s)` };
       renderAll();
       const used = new Map(items.map((i) => [i.contract, /* @__PURE__ */ new Set()]));
@@ -9390,6 +9566,7 @@
             else entries.push(e);
           }
           e.live = got;
+          e.liveError = null;
           const shown = e.archived ? mergeRecord(e.archived, got).record : got;
           displayedRecords.set(e.contract, shown);
           e.comparison = e.archived ? compareRecords(e.archived, got) : null;
@@ -9397,11 +9574,13 @@
           e.sources = sourcesOf(e.archived, got);
         }
         const entry = e;
-        const access = !(got instanceof Error) && got.snapshot ? accessLines(rpc, item.contract, pins) : Promise.resolve([]);
+        const access = !(got instanceof Error) && got.snapshot ? accessLines(withDeadline(rpc, limits.instance), item.contract, pins) : Promise.resolve([]);
         checking = checking.then(async () => {
           const roles = await access;
           if (entry && !(got instanceof Error)) await checkEntry(entry, () => readCheck(displayed(entry), got, used.get(item.contract), pins, roles));
+          rereading.delete(item.contract);
           if (item.role !== "demo") return;
+          if (retry) return allDemos();
           settled.push(demoResult(item.contract));
           if (settled.length < RUNS.length) check?.demos(settled, RUNS.length, false);
         });
@@ -9417,16 +9596,47 @@
         items.map((i) => {
           const opts = readOptionsFor(i.role, i.contract, referenceFile);
           const kept = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
-          return { contract: i.contract, options: { ...opts, ...opts.token ? { transfers: transferSource(rpc, opts.token, kept?.token === opts.token ? kept.transfers : [], (k) => used.get(i.contract).add(k)) } : {} } };
+          const start = () => {
+            const own2 = withDeadline(rpc, limits.instance);
+            return { rpc: own2, options: { ...opts, ...opts.token ? { transfers: transferSource(own2, opts.token, kept?.token === opts.token ? kept.transfers : [], (k) => used.get(i.contract).add(k)) } : {} } };
+          };
+          return { contract: i.contract, start };
         }),
         firstLedgers.length ? Math.min(...firstLedgers) : null,
         3,
-        (contract, got) => arrived(items.find((i) => i.contract === contract), got)
-      );
+        (contract, got) => arrived(items.find((i) => i.contract === contract), got),
+        // The scan comes before every instance: a testnet that gave the first line no answer gets one more request's time, not the full wait again.
+        withDeadline(rpc, silent ? limits.request : limits.first)
+      ).catch(async (err) => {
+        await checking;
+        for (const i of items) {
+          const e = entries.find((x) => x.contract === i.contract);
+          if (e) e.liveError ??= err instanceof Error ? err.message : String(err);
+        }
+        throw err;
+      });
       await checking;
       live = { state: "done", ledger: scan.to, at: records[0]?.readAt.iso ?? (/* @__PURE__ */ new Date()).toISOString() };
       page.live = live;
       renderAll();
+      allDemos();
+    };
+    const failed = (err) => {
+      live = { state: "failed", error: err instanceof Error ? err.message : String(err) };
+      page.live = live;
+      renderAll();
+    };
+    const tryAgain = async () => {
+      await check?.settled();
+      for (const e of entries) if (e.liveError) rereading.add(e.contract);
+      if (rereading.size === 0 || !o.fetch) return;
+      allDemos();
+      try {
+        await goLive(o.fetch);
+      } catch (err) {
+        failed(err);
+      }
+      rereading.clear();
       allDemos();
     };
     const first = check?.start();
@@ -9438,9 +9648,7 @@
           await goLive(o.fetch);
           return;
         } catch (err) {
-          live = { state: "failed", error: err instanceof Error ? err.message : String(err) };
-          page.live = live;
-          renderAll();
+          failed(err);
         }
       }
       allDemos();
@@ -9455,6 +9663,12 @@
       href: window.location.href,
       fetch: typeof window.fetch === "function" ? window.fetch.bind(window) : void 0,
       offline,
+      // A message, not a timer: browsers hold back the timers of a tab that is not in front.
+      defer: (f) => {
+        const c = new MessageChannel();
+        c.port1.onmessage = () => (c.port1.close(), f());
+        c.port2.postMessage(null);
+      },
       hash: () => window.location.hash
     });
     window.warrantPage = page;

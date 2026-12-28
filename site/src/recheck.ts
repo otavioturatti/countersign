@@ -42,11 +42,17 @@ export interface Recheck {
   ok: number;
   warn: number;
   fail: number;
-  /** Facts that could not be checked (data the page could not read): the page then never says "Rechecked here". */
+  /** Facts not checked: those the page could not read, for which it never says "Rechecked here", and those it never asks for (notAsked). */
   unchecked: number;
   info: number;
   ms: number;
 }
+
+/**
+ * A check this page does not make by design: parts refused after the archive's record are in Horizon's list, and the page
+ * asks the RPC alone. Everything else that is not checked is something it tried to read and could not.
+ */
+export const notAsked = (l: Pick<CheckLine, "verdict" | "text">): boolean => l.verdict === "unchecked" && /^refused parts after ledger \d+ were NOT looked for/.test(l.text);
 
 /** The lines under the setup, then under each warrant, in the order npm run verify prints them. */
 export function checkGroups(s: Snapshot, pinned?: readonly Pinned[]): { title: string; lines: CheckLine[] }[] {

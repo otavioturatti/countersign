@@ -182,7 +182,8 @@ const pageLink = (href: string, label: string, context?: string): Child => h("a"
 export function renderMachines(): HTMLElement {
   const { contract, machines: m } = publicRun;
   const job = (name: string) => m.run.jobs.find((j) => j.name === name)!.url;
-  const delivery = (address: string) => m.transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === address).at(-1);
+  const deliveries = (address: string) => m.transactions.filter((t) => /^deliver(_item)?$/.test(t.fn) && t.source === address);
+  const delivery = (address: string) => deliveries(address).at(-1);
   const answered = m.systems.filter((s) => delivery(s.address)).map((s) => s.index);
   return h(
     "div",
@@ -199,7 +200,7 @@ export function renderMachines(): HTMLElement {
           { class: "machine" },
           h("div", null, h("h3", null, system), h("p", { class: "machine-image" }, `Guardian ${s.index}${image ? `, image ${image}` : ""}`)),
           h("p", { class: "machine-account" }, account(s.address)),
-          h("p", { class: "machine-answer" }, sent ? [h("span", { class: "tag tag-ok" }, "Approved and delivered"), " ", tx(sent.hash, undefined, `guardian ${s.index} delivers its part`)] : "Did not answer: two of three are enough"),
+          h("p", { class: "machine-answer" }, sent ? [h("span", { class: "tag tag-ok" }, "Approved and delivered"), " ", tx(sent.hash, undefined, `guardian ${s.index} completes its delivery`), sent.fn === "deliver_item" ? h("span", { class: "machine-image" }, ` last of its ${deliveries(s.address).length} parts, each verified by the contract when posted`) : null] : "Did not answer: two of three are enough"),
           h("p", { class: "machine-log" }, pageLink(job(`guardian ${s.index}`), "Job log", `guardian ${s.index}, ${system}`)),
         );
       }),

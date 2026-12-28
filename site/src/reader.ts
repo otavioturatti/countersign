@@ -708,14 +708,15 @@ export async function readInstance(rpc: Rpc, contract: string, o: ReadOptions = 
   return { ...base, format: "older", mode, older, events, gaps };
 }
 
-/** Reads several instances with one shared event scan. */
-export async function readInstances(rpc: Rpc, items: { contract: string; options?: ReadOptions }[], fromLedger: number | null, concurrency = 2, arrived?: (contract: string, got: InstanceRecord | Error) => void): Promise<{ records: InstanceRecord[]; scan: EventScan }> {
-  const scan = await scanEvents(rpc, items.map((i) => i.contract), fromLedger);
+/** Reads several instances with one shared event scan. An item may bring its own `start`: the rpc and options it is read with, made when its turn comes. */
+export async function readInstances(rpc: Rpc, items: { contract: string; options?: ReadOptions; start?: () => { rpc: Rpc; options: ReadOptions } }[], fromLedger: number | null, concurrency = 2, arrived?: (contract: string, got: InstanceRecord | Error) => void, scanRpc: Rpc = rpc): Promise<{ records: InstanceRecord[]; scan: EventScan }> {
+  const scan = await scanEvents(scanRpc, items.map((i) => i.contract), fromLedger);
   let failure: Error | null = null;
   const read = await pool(
     items.map((i) => async () => {
       try {
-        const r = await readInstance(rpc, i.contract, { ...i.options, scan });
+        const own = i.start?.() ?? { rpc, options: i.options };
+        const r = await readInstance(own.rpc, i.contract, { ...own.options, scan });
         arrived?.(i.contract, r);
         return r;
       } catch (err) {

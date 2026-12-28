@@ -19,7 +19,7 @@ import { warrantChecks, type CheckLine, type Pinned } from "../../packages/tools
 
 import type { InstanceRecord } from "./archive.js";
 import { instanceEntry, lastWrittenAt, readInstance, readTokenWiring, readTransfer, simulateRead, type ReadOptions, type TransferSource } from "./reader.js";
-import { checkGroups, type Recheck } from "./recheck.js";
+import { checkGroups, notAsked, type Recheck } from "./recheck.js";
 import { accessLines, askRegistryAhead } from "./registry.js";
 import { pool, type Rpc } from "./rpc.js";
 import { addr, u32, type ScVal } from "./xdr.js";
@@ -70,11 +70,17 @@ export function transferSource(rpc: Rpc, token: string, archived: readonly Trans
   return read;
 }
 
-/** The lines about a court order's text, by warrant: those that change when the texts the repository publishes are taken away (without the deliveries, whose proofs take the time). */
+/** The lines about a court order's text, by warrant: those that change when the texts the repository publishes are taken away (without the deliveries, the checked parts and the refused ones, whose proofs take the time). */
 function textLines(s: Snapshot): Map<string, Set<string>> {
   const bare = withoutTexts(s);
-  const lean = (x: Snapshot, id: number) => warrantChecks({ ...x, warrants: x.warrants.map((w) => ({ ...w, deliveries: [], published: [] })) }, id).map((l) => l.text);
-  return new Map(s.warrants.map((w) => [`Warrant ${w.id}`, new Set(lean(s, w.id).filter((t) => !lean(bare, w.id).includes(t)))]));
+  const lean = ({ refused: _r, ...x }: Snapshot): Snapshot => ({ ...x, warrants: x.warrants.map(({ checked: _c, ...w }) => ({ ...w, deliveries: [], published: [] })) });
+  const [full, without] = [lean(s), lean(bare)];
+  return new Map(
+    s.warrants.map((w) => {
+      const same = new Set(warrantChecks(without, w.id).map((l) => l.text));
+      return [`Warrant ${w.id}`, new Set(warrantChecks(full, w.id).map((l) => l.text).filter((t) => !same.has(t)))];
+    }),
+  );
 }
 
 const withoutTexts = (s: Snapshot): Snapshot => ({
@@ -246,6 +252,8 @@ export interface DemoResult {
   report: CheckReport | null;
   /** Why there is no report, or why the report is only the recorded one. */
   why?: string;
+  /** It is being read once more now. */
+  again?: boolean;
 }
 
 /** Some names hold a comma. */
@@ -260,7 +268,7 @@ function warningsSentence(warned: CheckItem[]): string {
   const risk = warned.filter(keyAtRisk).length;
   const refused = warned.filter(isRefusedPart).length;
   const other = warned.length - recorded - older - risk - refused;
-  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", refused ? "a part the contract refused" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded" : "", refused ? "a refused part" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
   return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
 }
 
@@ -282,11 +290,12 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   const counts = checked.map((r) => countOf(r.report!));
   const sum = (of: (c: Count) => Tally): Tally => ({ made: counts.reduce((n, c) => n + of(c).made, 0), passed: counts.reduce((n, c) => n + of(c).passed, 0), warned: counts.flatMap((c) => of(c).warned), failed: counts.flatMap((c) => of(c).failed) });
   const [live, archive] = [sum((c) => c.live), sum((c) => c.archive)];
-  const skipped = counts.reduce((n, c) => n + c.skipped.length, 0);
+  const skippedItems = counts.flatMap((c) => c.skipped);
+  const skipped = skippedItems.length;
   const read = checked.filter((r) => r.report!.live).length;
   const demonstrations = (n: number) => `${n} ${n === 1 ? "demonstration" : "demonstrations"}`;
   const recordedOnly = done && read === 0;
-  const head = recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
+  const head = !done && read === 0 ? `And ${total} demonstrations: reading them now.` : recordedOnly ? `The recorded state of ${demonstrations(checked.length)}: ${checks(archive.made)}, ${tallied(archive)}.` : `And ${checks(live.made)} on ${demonstrations(read)}${done ? "" : " so far"}: ${tallied(live)}.`;
   const more: string[] = [];
   const notes: string[] = [];
   const warned = [...live.warned, ...archive.warned];
@@ -295,7 +304,14 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   if (!recordedOnly && archive.made > 0) (archive.failed.length > 0 ? more : notes).push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${tallied(archive)}.`);
   if (skipped > 0) notes.push(`${checks(skipped)} could not be made (${names(checked.filter((_, i) => counts[i]!.skipped.length > 0))}): the reason is in its result below.`);
   const unread = checked.filter((r) => r.why);
-  for (const r of unread) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
+  const again = unread.filter((r) => r.again);
+  if (again.length > 0) more.push(`Reading ${again.length === 1 ? again[0]!.name : demonstrations(again.length)} from the testnet again now.`);
+  const missed = unread.filter((r) => !r.again);
+  if (missed.length > 0) {
+    const n = missed.reduce((t, r) => t + countOf(r.report!).archive.made, 0);
+    more.push(`${demonstrations(missed.length)} could not be read from the testnet just now${missed.length > 3 ? "" : ` (${names(missed)})`}; the ${checks(n)} on ${missed.length === 1 ? "its" : "their"} recorded state ${n === 1 ? "stands" : "stand"} in, counted with the archive. Press Check again to try once more.`);
+    notes.push(...missed.map((r) => `${r.name}: ${r.why}.`));
+  }
   const left = results.filter((r) => !r.report);
   for (const why of new Set(left.map((r) => r.why ?? "no reason given"))) {
     const those = left.filter((r) => (r.why ?? "no reason given") === why);
@@ -305,7 +321,10 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   if (builds.length > 0) notes.push(`${isAre(builds.length)} on a build since replaced by ${/superseded \(by ([^)]+)\)/.exec(builds[0]!.text)![1]}; what each lacks is in its case file.`);
   const risk = warned.filter(keyAtRisk).length;
   if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
-  const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made` : ""].filter(Boolean).join(", ");
+  const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
+  const refusals = skippedItems.filter(notAsked).length;
+  const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the RPC keeps" : `${old} transfers are older than the RPC keeps`, refusals ? "newer refusals need npm run verify" : "", skipped > old + refusals ? "another reason is inside" : ""].filter(Boolean).join("; ");
+  const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
   const bad = live.failed.length + archive.failed.length > 0;
   return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
 }

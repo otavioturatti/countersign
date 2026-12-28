@@ -15,7 +15,7 @@ import type { Comparison } from "./compare.js";
 import { h, s, type Child } from "./dom.js";
 import { VIOLATION_TEXT, shortHash, utc, type InstanceView, type Step, type Tone, type WarrantView } from "./model.js";
 import type { CheckReport } from "./live-check.js";
-import type { Recheck } from "./recheck.js";
+import { notAsked, type Recheck } from "./recheck.js";
 import { REPO_URL, docLink, explorerAccount, explorerContract, explorerTx, type Run } from "./runs.js";
 
 export type Source = "archive" | "live" | "both";
@@ -107,10 +107,11 @@ function pending(w: WarrantView): string {
   return g.length === 0 ? "" : `, ${guardiansText(g)} ${g.length === 1 ? "has" : "have"} not published`;
 }
 
-/** Every fact of a warrant's outcome, in order: its state, late, then each guardian the contract caught. */
+/** Every fact of a warrant's outcome, in order: its state, late, the authority's false points, then each guardian the contract caught. */
 export function outcomeParts(w: WarrantView): { text: string; tone: Tone; title?: string }[] {
   const out: { text: string; tone: Tone; title?: string }[] = [{ text: `${STAMP_TEXT[w.state] ?? w.state}${pending(w)}`, tone: stateTone(w.state) }];
   if (w.late && w.state !== "Late") out.push({ text: "Was late", tone: "warn" });
+  if (w.authorityFaults.length) out.push({ text: `The authority caught: published ${w.authorityFaults.length === 1 ? "a false point" : `${w.authorityFaults.length} false points`}`, tone: "bad", title: w.authorityFaults.map((f) => f.text).join(". ") });
   const byGuardian = new Map<number, string[]>();
   for (const v of w.violations) byGuardian.set(v.guardian, [...(byGuardian.get(v.guardian) ?? []), v.kind]);
   for (const [g, kinds] of [...byGuardian].sort((a, b) => a[0] - b[0]))
@@ -194,14 +195,15 @@ export function registerLine(entries: Entry[]): string {
   const of = (role: Entry["role"]) => entries.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
   const [ref, demo] = [of("reference"), of("demo")];
   const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
-  const violations = (ws: WarrantView[]) => ws.reduce((a, w) => a + w.violations.length, 0);
+  const violations = (ws: WarrantView[]) => ws.reduce((a, w) => a + w.violations.length + w.authorityFaults.length, 0);
+  const byAuthority = demo.reduce((a, w) => a + w.authorityFaults.length, 0);
   const late = (ws: WarrantView[]) => ws.filter((w) => w.late).length;
   if (ref.length + demo.length === 0) return "No warrant could be loaded yet.";
   const own = `${violations(ref) ? n(violations(ref), "violation") : "no violation"}, ${late(ref) || "none"} late`;
   return [
     `${n(ref.length + demo.length, "warrant")}.`,
     ref.length ? `The reference instance's ${ref.length}: ${own}.` : "",
-    demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n(violations(demo), "violation")} caught, ${n(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : "",
+    demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : "",
   ].filter(Boolean).join(" ");
 }
 
@@ -451,6 +453,10 @@ export function renderHero(entries: Entry[], archive: Archive | null, reference:
   const pickRef = newest(list.filter((x) => x.e.role === "reference"));
   const pick = pickRef ?? newest(list);
   const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
+  const checked = entries.find((x) => x.role === "demo" && x.run?.refused && x.view.warrants.some((w) => w.checked && w.openable));
+  const checkedLine = checked
+    ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. The refused part stays readable in the guardian's failed transaction. ", h("a", { href: `#refused-${checked.contract}` }, "See the refusals"))
+    : null;
   const refLine = ref
     ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file"))
     : reference === "not deployed"
@@ -469,6 +475,7 @@ export function renderHero(entries: Entry[], archive: Archive | null, reference:
       ? h("p", { class: "seal-note" }, `This is a demonstration warrant on a test instance (${e.run?.name ?? "demonstration"}, three guardian accounts on one computer). ${ref ? "The reference instance has no warrant yet." : reference === "not deployed" ? "The reference instance is not deployed yet." : "The reference instance could not be loaded."}`)
       : null,
     rule,
+    checkedLine,
     refLine,
   );
 }
@@ -586,12 +593,14 @@ export function checkRow(l: CheckLine, shown: CheckLine["verdict"] | "wait", aft
 function recheckBlock(e: Entry, r: Recheck): HTMLElement {
   const fails = r.lines.filter((l) => l.verdict === "fail");
   const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
-  const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${r.unchecked ? `, ${r.unchecked} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.`;
+  const byDesign = r.lines.filter(notAsked).length;
+  const unread = r.unchecked - byDesign;
+  const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${unread ? `, ${unread} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.${byDesign ? ` ${byDesign} ${byDesign === 1 ? "check" : "checks"} this page does not make: parts refused after this record; npm run verify asks Horizon for them.` : ""}`;
   const head = waiting
     ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`]
     : r.fail
       ? [stamp("Check failed", "bad"), ` Failed: ${fails.map((l) => l.text).join("; ")}. In your browser, the checks of npm run verify: ${counts}`]
-      : [stamp(r.unchecked ? "Not fully checked" : "Rechecked here", r.unchecked ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
+      : [stamp(unread ? "Not fully checked" : "Rechecked here", unread ? "warn" : "ok"), ` In your browser, the checks of npm run verify: ${counts}`];
   return h(
     "details",
     { class: "recheck" },
@@ -695,11 +704,12 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
   if (w.originalNoticeAt !== null && w.noticeAt !== null && w.originalNoticeAt !== w.noticeAt) notice.push(h("span", { class: "muted" }, ` (first set to ${utc(w.originalNoticeAt)})`));
   const outcome: Child[] = [];
   if (w.state === "Rejected") outcome.push(h("li", null, "Two guardians refused it: nothing was delivered, nothing can be opened."));
-  if (w.openable) outcome.push(h("li", null, "Two guardians delivered their encrypted partials: enough for the authority to open the named transfer. The opening itself happens off chain; the chain records the deliveries."));
-  else if (w.state !== "Rejected") outcome.push(h("li", null, "Fewer than two deliveries: the transfer cannot be opened."));
+  if (w.openable) outcome.push(h("li", null, `Two guardians delivered their encrypted parts${w.checked ? ", and the contract verified each part as it was posted" : ""}: enough for the authority to open the named transfer${(w.scopeItems ?? 1) > 1 ? "s" : ""}. The opening itself happens off chain; the chain records the deliveries.`));
+  else if (w.state !== "Rejected") outcome.push(h("li", null, w.guardians.filter((g) => g.delivered || g.partial).length >= 2 ? "Fewer than two complete deliveries, but the parts already given may be enough to open a transfer." : "Fewer than two deliveries: the transfer cannot be opened."));
   for (const x of w.extensions) outcome.push(h("li", null, `Notice date moved from ${utc(x.from)} to ${utc(x.to)} under a new order, approved by guardians ${x.approvers.join(" and ")}. `, tx(x.txHash, undefined, "notice date moved")));
-  if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the trail was not published by the notice date plus its grace. `, tx(w.late.txHash, undefined, "late recorded")));
+  if (w.late) outcome.push(h("li", { class: "o-warn" }, `Late${w.late.flaggedAt !== null ? `, recorded on ${utc(w.late.flaggedAt)}` : ""}: the scope was not revealed by the notice date plus its grace. `, tx(w.late.txHash, undefined, "late recorded")));
   if (w.revealedAt !== null) outcome.push(h("li", null, `Scope revealed on ${utc(w.revealedAt)}${w.scopeItems !== null ? `: ${w.scopeItems} transfer(s)` : ""}, checked by the contract against the hash committed at opening.`));
+  for (const f of w.authorityFaults) outcome.push(h("li", { class: "o-bad" }, `${f.text}. `, tx(f.txHash, undefined, "the authority's false point recorded")));
   for (const v of w.violations)
     outcome.push(h("li", { class: "o-bad" }, `Guardian ${v.guardian} caught (${v.kind}), item ${v.slot}: ${v.explanation}. The guardian was suspended. `, tx(v.txHash, undefined, `guardian ${v.guardian} caught, ${v.kind}`)));
   for (const c of w.checks) outcome.push(h("li", { class: c.valid ? "" : "o-bad" }, `Anyone may ask the contract to check a published delivery proof: guardian ${c.guardian}'s item ${c.slot} was ${c.valid ? "valid" : "invalid (BadProof)"}. `, tx(c.txHash, undefined, `proof of guardian ${c.guardian} checked`)));
@@ -718,6 +728,7 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
         hash(w.scopeHash, "Scope hash committed at opening"),
         h("span", { class: "muted" }, w.revealedAt !== null ? ` (hash committed at opening; the scope was revealed on ${utc(w.revealedAt)})` : " (hash committed at opening; the transfers stay sealed until the notice date)"),
       ),
+      w.checked ? field("Delivery check", "When a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one. A refused part stays readable in the guardian's failed transaction. Until the notice date the chain shows neither which transfer it opens nor how many there are.") : null,
       field("Opened", when(w.openedAt)),
       field("Votes and deliveries close", when(w.expiresAt)),
       field("Notice date", ...notice),
@@ -746,7 +757,33 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
     ),
     h("ul", { class: "votes-lines", "aria-hidden": "true" }, w.guardians.map((g) => h("li", { class: g.violations.length ? "o-bad" : null }, guardianWords(g)))),
     h("ul", { class: "outcome-list" }, outcome),
-    h("details", { class: "custody-box", open: w.violations.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e))),
+    h("details", { class: "custody-box", open: w.violations.length + w.authorityFaults.length > 0 }, h("summary", null, `Chain of custody: ${w.steps.length} step(s), each with its transaction`), custody(w.steps, marked(e))),
+  );
+}
+
+/** Who can write the registry's key, in the words of verify, when the live read says nobody but the contract. It is not in the archive, so without that read nothing is said. */
+function registryClosed(e: Entry): HTMLElement | null {
+  const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find((x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace")) : undefined;
+  return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0]!.toUpperCase()}${l.text.slice(1)}.`) : null;
+}
+
+/** The calls a run sent on purpose and the contract refused, and what a refusal does and does not do. */
+function refusals(e: Entry, refused: NonNullable<Run["refused"]>): HTMLElement {
+  const { contract } = e;
+  // The checks list the refused calls that carried a part (packages/tools/src/checked-checks.ts), as the archive found them.
+  const s = e.archived?.snapshot;
+  const parts = s?.refused?.read?.parts.filter((p) => refused.some((r) => r.hash === p.tx)) ?? [];
+  const held = parts.filter((p) => refused.some((r) => r.hash === p.tx && r.error === "AlreadyDelivered")).length;
+  // The wrong parts lead: they are what the links to this list promise.
+  const wrong = (r: { error: string }) => r.error === "BadProof";
+  const listed = [...refused.filter(wrong), ...refused.filter((r) => !wrong(r))];
+  return h(
+    "section",
+    { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
+    h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
+    h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
+    h("p", null, parts.length ? `${parts.length} of the ${refused.length} carried a part, and the checks in this case file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
+    h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, undefined, `refused with ${r.error}`)))),
   );
 }
 
@@ -770,8 +807,10 @@ export function renderCase(e: Entry, archive: Archive | null, no: number | null 
         : h("p", { class: "ref-banner" }, h("strong", null, "Reference instance. "), "Named in reference/testnet.json; meant for guardians who are different people, each on their own computer."),
       run ? h("p", { class: "case-summary" }, run.summary) : null,
     ),
+    run?.refused ? refusals(e, run.refused) : null,
     guardianCopies(v, guardianLabels),
     provenance(e),
+    registryClosed(e),
     h(
       "details",
       { class: "case-more" },

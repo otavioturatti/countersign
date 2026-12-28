@@ -4,7 +4,7 @@
  * (site/data/archive.js, written by npm run site:snapshot) because the
  * public RPC keeps events for about 7 days only.
  *
- * An instance of the current build is kept as a verifier snapshot
+ * An instance of a build the checks can read is kept as a verifier snapshot
  * (packages/tools/src/snapshot.ts), so the checks of npm run verify run on it
  * unchanged. An instance of an older build, whose read functions return
  * older shapes, is kept as its event trail plus what its reads say, picked

@@ -149,7 +149,8 @@ function assertMachines(doc: FakeDocument): void {
     assert.ok(row.textContent.startsWith(s.os.split(" image ")[0]!), row.textContent);
     assert.ok(row.textContent.includes(s.os.split(" image ")[1]!));
     assert.deepEqual(hrefs(row), [accountUrl(s.address), ...(deliver ? [txUrl(deliver.hash)] : []), m.run.jobs![i]!.url]);
-    assert.match(row.textContent, deliver ? /Approved and delivered/ : /Did not answer/);
+    assert.match(row.textContent, deliver ? /Approved and delivered.*last of its 8 parts, each verified by the contract when posted/ : /Did not answer/);
+    assert.equal(m.transactions.filter((t) => t.fn === "deliver_item" && t.source === s.address).length, deliver ? 8 : 0);
   }
   assert.equal(rows.filter((r) => /Approved and delivered/.test(r.textContent)).length, 2);
   assert.match(body.textContent, /parts of guardians 2 and 3 the authority opened 17\.5 XLM\. The sender's own wallet says it sent 17\.5 XLM/);
@@ -206,6 +207,12 @@ test("the build embeds only what the page shows, and refuses a record that does 
 test("the attacks' introduction gives the record's count and says what the ledger does not keep", () => {
   const t = text(section("attacks"));
   assert.ok(t.includes(`${attacks.attacks.length} attacks`), t);
+  // Nine of them are against a checked warrant; eight are the calls of the recorded checked run, sent again elsewhere.
+  const checkedRun = JSON.parse(readFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-checked-dec27.json"), "utf8")) as { contract: string; attacks: { id: string; hash: string }[] };
+  const again = attacks.attacks.filter((a) => checkedRun.attacks.some((c) => c.id === a.id));
+  assert.deepEqual([checkedRun.attacks.length, again.length], [8, 8]);
+  assert.ok(checkedRun.contract !== attacks.contract && again.every((a) => !checkedRun.attacks.some((c) => c.hash === a.hash)));
+  assert.match(t, /Nine are against a checked warrant\. Eight of those repeat, on another instance, the calls refused in the recorded checked run; the ninth, a part sent after the warrant expired, is only here\./);
   assert.match(t, /real transactions/);
   assert.match(t, /about a week/);
   assert.match(t, /the ledger itself keeps only that the call failed/);

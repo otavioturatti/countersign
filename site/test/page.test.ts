@@ -58,7 +58,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.doesNotMatch(text, /Not yet in service/);
   assert.match(text, /The reference instance, named in reference\/testnet\.json, is listed first/);
   const docket = doc.getElementById("docket-body")!;
-  assert.equal(docket.byClass("docket-row").length, 24); // 20 warrants before Dec 23, 2026, plus warrants 1 and 2 of the reference instance and the two of the checked run
+  assert.equal(docket.byClass("docket-row").length, 25); // 20 warrants before Dec 23, 2026, plus warrants 1 and 2 of the reference instance, the two of the checked run and the one of the registry without an admin
   const cases = doc.getElementById("cases")!.childNodes as FakeElement[];
   assert.equal(cases.length, RUNS.length + 1);
   assert.match(cases[0]!.textContent, /Reference instance\. Named in reference\/testnet\.json/);
@@ -101,7 +101,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.equal(doc.getElementById("reference-title")!.textContent, "The reference instance's latest warrant, opened 2026-12-23");
   assert.doesNotMatch(html, /newest warrant on chain/);
   // Violations and delays are the demonstrations': the register's line does not leave them looking like faults of the reference.
-  assert.match(doc.getElementById("summary")!.textContent, /^24 warrants\. The reference instance's 2: no violation, none late\. The 22 demonstrations exercise the rules: 5 violations caught, 7 warrants recorded late, 5 refused\.$/);
+  assert.match(doc.getElementById("summary")!.textContent, /^25 warrants\. The reference instance's 2: no violation, none late\. The 23 demonstrations exercise the rules: 6 violations caught, 1 of them by the authority, 7 warrants recorded late, 5 refused\.$/);
   const people = doc.getElementById("people")!;
   assert.match(people.textContent, /^Three people hold the reference key: Sec\.Esp, kristen and Arthur\./);
   const proofs = (JSON.parse(readFileSync(join(REPO_ROOT, "reference", "guardian-proofs.json"), "utf8")) as { proofs: { url: string }[] }).proofs;
@@ -115,7 +115,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.match(text, /hash committed at opening; the transfers stay sealed until the notice date/);
   assert.doesNotMatch(text, /the key ceremony is under way/);
   delete counts[refKey];
-  assert.deepEqual(counts, { CCYSFRUH: [31, 6, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
+  assert.deepEqual(counts, { CCNLPV7J: [26, 0, 0], CCYSFRUH: [31, 6, 0], CAN5N2NQ: [30, 2, 0], CAZGCHWE: [24, 1, 0], CBIVJ4Q4: [27, 3, 0], CAX2FGFY: [23, 1, 0], CDHOTIGS: [28, 1, 0], CBTVBT2P: [35, 1, 0], CBDJIMI5: [23, 2, 0], CBFDC27W: [10, 1, 0], CAUKTL2V: [10, 1, 0] });
   // Verification of Dec 20 (round 2), R3: the card names the build that fixed it, the end of the supersededBy chain.
   assert.match(text, /superseded \(by warrant-dec20\): it lacks/);
   assert.doesNotMatch(text, /superseded by warrant-dec18/);
@@ -140,7 +140,7 @@ test("with ?offline, or no fetch at all, the page asks the network for nothing",
     await page.done;
     assert.equal(asked, 0);
     assert.equal(page.live.state, "off");
-    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 24);
+    assert.equal(doc.getElementById("docket-body")!.byClass("docket-row").length, 25);
   }
 });
 
@@ -346,4 +346,80 @@ test("every transaction a demonstration lists was recorded by its run, and every
       if (path === "docs/EVIDENCE.md") assert.ok(anchor && anchors.has(anchor), `${r.name}: no section #${anchor} in docs/EVIDENCE.md`);
     }
   }
+});
+
+test("a checked warrant says in one line what the contract verified, and an authority's false point shows wherever the warrant does", async () => {
+  const doc = pageDocument();
+  const page = boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+  await page.done;
+  const e = page.entries.find((x) => x.run?.name === "Checked delivery")!;
+  const [one, two] = [1, 2].map((id) => doc.getElementById(`w-${e.contract}-${id}`)!);
+  for (const w of [one!, two!]) assert.match(w.textContent, /Delivery checkWhen a guardian posts a part, the contract verifies it against a point the authority published at opening, and refuses a wrong one\. A refused part stays readable in the guardian's failed transaction\. Until the notice date the chain shows neither which transfer it opens nor how many there are\./);
+  assert.match(one!.textContent, /the contract verified each part as it was posted: enough for the authority to open the named transfers\./);
+  assert.doesNotMatch(one!.textContent, /By the authority/);
+  assert.match(two!.byClass("outcome-list")[0]!.textContent, /By the authority: blinded point 0 stands for something its revealed scope does not name; recorded by the contract on 2026-12-27 22:45:15 UTC, no guardian gave a part for it/);
+  assert.ok(two!.byClass("outcome-list")[0]!.all().some((x) => x.getAttribute("href")?.includes("1378700e")));
+  const row = doc.getElementById("docket-body")!.byClass("docket-row").find((r) => r.all().some((x) => x.getAttribute("href") === `#w-${e.contract}-2`))!;
+  assert.match(row.byClass("reg-outcome")[0]!.textContent, /Refused\. The authority caught: published a false point\./);
+  // An ordinary warrant says nothing of it, and LATE reads the same in every place.
+  const ref = page.entries.find((x) => x.role === "reference")!;
+  assert.doesNotMatch(doc.getElementById(`w-${ref.contract}-1`)!.textContent, /Delivery check/);
+  assert.doesNotMatch(doc.body.textContent, /the trail was not published|nothing was published/);
+  // The first screen says it beside the seal, with the run that shows it one click away.
+  const hero = doc.getElementById("reference-body")!;
+  assert.match(hero.textContent, /On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens\. The refused part stays readable in the guardian's failed transaction\. See the refusals/);
+  assert.ok(hero.all().some((x) => x.getAttribute("href") === `#refused-${e.contract}`));
+});
+
+test("the top says the problem and who it is for before the live check, and leads to the refusals", () => {
+  const top = /<header class="masthead">[\s\S]*?<\/header>/.exec(html)![0];
+  const at = (s: string) => {
+    assert.ok(top.includes(s), s);
+    return top.indexOf(s);
+  };
+  const order = [at("A confidential token on Stellar hides every amount, but one auditor key reads them all."), at("For issuers of tokenized funds and bonds that do not want, or may not have, sight of balances."), at('id="check-body"'), at('href="#refused-CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z"')];
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  assert.doesNotMatch(html, /on the current build/);
+});
+
+test("the refusals of the checked run are those of its record, and the page says where a refused part stays", async () => {
+  const doc = pageDocument();
+  const page = boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+  await page.done;
+  const run = RUNS.find((r) => r.name === "Checked delivery")!;
+  const record = JSON.parse(readFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-checked-dec27.json"), "utf8")) as { attacks: { what: string; hash: string; expected: { name: string; code: number }; onChain: { code: number } }[] };
+  assert.ok(record.attacks.every((a) => a.onChain.code === a.expected.code));
+  assert.deepEqual(run.refused, record.attacks.map((a) => ({ hash: a.hash, what: a.what, error: a.expected.name })));
+  const box = doc.getElementById(`refused-${run.contract}`)!;
+  const links = box.all().map((x) => x.getAttribute("href")).filter(Boolean);
+  const wrong = record.attacks.filter((a) => a.expected.name === "BadProof");
+  assert.equal(wrong.length, 4);
+  assert.equal(links.shift(), "#attacks");
+  assert.deepEqual(links, [...wrong, ...record.attacks.filter((a) => !wrong.includes(a))].map((a) => `https://stellar.expert/explorer/testnet/tx/${a.hash}`));
+  assert.match(box.textContent, /8 calls the contract refused, 4 of them a wrong part/);
+  assert.match(box.textContent, /The contract keeps nothing of a refused call and suspends nobody for it\. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them\. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not\./);
+  // The same refusals are lines of the checks, by another count: the box says how the two agree, from the archive's own list.
+  const parts = page.entries.find((x) => x.contract === run.contract)!.archived!.snapshot!.refused!.read!.parts;
+  assert.ok(parts.every((p) => run.refused!.some((r) => r.hash === p.tx)));
+  const lines = page.entries.find((x) => x.contract === run.contract)!.report!.groups.flatMap((g) => g.items);
+  const warned = lines.filter((l) => l.verdict === "warn" && l.text.startsWith("REFUSED PART")).length;
+  assert.deepEqual([parts.length, warned, lines.filter((l) => l.text.startsWith("refused again")).length], [6, 5, 1]);
+  assert.match(box.textContent, /6 of the 8 carried a part, and the checks in this case file list those again, from the archive: 5 as warnings and 1 as a note, because the contract already held that part\./);
+  assert.match(box.textContent, /It is what this run sent, not everything a guardian could leak\./);
+  assert.match(box.textContent, /The same kinds of call, sent again to another instance, are among the attacks listed above\./);
+  // In sight as soon as the case file is: not inside the closed full record.
+  assert.ok(!doc.getElementById(`case-${run.contract}`)!.byClass("case-more")[0]!.all().includes(box));
+});
+
+test("parts given by two guardians are never described as unable to open a transfer because the deliveries are incomplete", () => {
+  const a = structuredClone(archive);
+  const contract = RUNS.find((r) => r.name === "Checked delivery")!.contract;
+  const w = a.records[contract]!.snapshot!.warrants[0]!;
+  Object.assign(w.warrant, { delivered: [1], published: [1] });
+  w.status.partial = [2];
+  const doc = pageDocument();
+  boot({ document: doc as unknown as Document, archive: a, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync });
+  const text = doc.getElementById(`w-${contract}-1`)!.byClass("outcome-list")[0]!.textContent;
+  assert.match(text, /Fewer than two complete deliveries, but the parts already given may be enough to open a transfer/);
+  assert.doesNotMatch(text, /cannot be opened/);
 });

@@ -6,13 +6,20 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { tokenPins } from "@warrant/chain";
 
 import { factLines, pinnedBuilds } from "../../packages/tools/src/facts.js";
+import { parseSnapshot } from "../../packages/tools/src/snapshot.js";
+import { tally } from "../../packages/tools/src/ui.js";
 import { REPO_ROOT } from "../src/paths.js";
-import { countOf, liveCheck, recordedCheck, verdictOf, type CheckReport } from "../src/live-check.js";
+import { instanceView } from "../src/model.js";
+import { renderCase } from "../src/render.js";
+import { NO_ADMIN, RUNS } from "../src/runs.js";
+import { countOf, demosVerdict, liveCheck, readCheck, recheckOf, recordedCheck, verdictOf, type CheckReport } from "../src/live-check.js";
 import { mountCheck, type CheckViewOptions } from "../src/live-check-view.js";
 import { useDocument } from "../src/dom.js";
 import { referenceOptions } from "../src/main.js";
@@ -59,6 +66,23 @@ test("the checks and their count are those of npm run verify -- --reference, all
   assert.equal(verdictOf(r).head, "50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed.");
   assert.equal(last, r.answers);
   assert.ok(r.live && r.ledger > snapshot.ledger);
+});
+
+test("each part of a checked warrant is verified once for a report, however many lines name a text of the repository", () => {
+  const r = structuredClone(loadArchive()!.records["CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z"]!);
+  // Every verification reads the part's proof. The refused parts are left out: they are compared with these byte by byte, which reads it too.
+  delete r.snapshot!.refused;
+  let read = 0;
+  let parts = 0;
+  for (const w of r.snapshot!.warrants)
+    for (const p of w.checked?.parts.flatMap((d) => d.parts) ?? []) {
+      const { proof } = p;
+      parts += 1;
+      Object.defineProperty(p, "proof", { enumerable: true, get: () => ((read += 1), proof) });
+    }
+  const report = recordedCheck(r, PAGE_PINS)!;
+  assert.deepEqual([parts, read], [16, 16]);
+  assert.ok(items(report).some((x) => x.repositoryText), "the order's published text is still marked as the repository's");
 });
 
 // ---------------------------------------------------------------- who can still replace the registry's key
@@ -261,4 +285,85 @@ test("with no network the control says so and shows the recorded result with its
 
 test("the transfer used here is the one both reference warrants name", () => {
   for (const w of snapshot.warrants) assert.equal(w.scope!.items[0]!.event.txHash, transfer.event.txHash);
+});
+
+// ---------------------------------------------------------------- the instance whose registry has no admin
+
+const noAdmin = loadArchive()!.records[NO_ADMIN]!;
+/** That instance as a live read would give it, with these lines on its registry. */
+const asRead = (access: Parameters<typeof readCheck>[4]) => readCheck(noAdmin, noAdmin, new Set(), PAGE_PINS, access)!;
+const closed = { verdict: "ok" as const, text: "nobody but the quorum's contract can replace the registry's key of auditor id 0: the registry has no admin" };
+
+test("the archive's record of that instance gives the counts of the repository's snapshot, and says who holds the registry is not in it", () => {
+  const theirs = tally(factLines(parseSnapshot(readFileSync(join(REPO_ROOT, "reference/no-admin-snapshot.json"), "utf8")), pinnedBuilds()));
+  const r = recordedCheck(noAdmin, PAGE_PINS)!;
+  const c = countOf(r);
+  assert.deepEqual([c.archive.passed, c.archive.warned.length, c.archive.failed.length, c.skipped.length], [theirs.ok, theirs.warn, theirs.fail, theirs.unchecked]);
+  assert.ok(items(r).every((x) => !/^nobody but the quorum's contract/.test(x.text)));
+  assert.ok(items(r).some((x) => /not in the archive: only a live read says/.test(x.text)));
+});
+
+test("next to the reference instance's warning the page names that instance, and says its check has no warning only once it has made it", async () => {
+  const doc = new FakeDocument();
+  useDocument(doc as unknown as Document);
+  const body = doc.createElement("div");
+  const view = mountCheck(body as unknown as HTMLElement, { run: async () => await run(network), recorded: () => null });
+  await view.start();
+  const said = () => body.byClass("check-why").map((x) => x.textContent);
+  const bare = "On an instance recorded on Dec 28 the operator gave up that role after the key ceremony (scripted guardians on one computer).";
+  assert.match(said()[0]!, /^The warning: the registry's admin, outside the quorum/);
+  assert.equal(said()[1], bare);
+  assert.equal(body.byClass("check-why")[1]!.all().find((x) => x.tagName === "a")!.getAttribute("href"), `#case-${NO_ADMIN}`);
+  const demo = (report: CheckReport | null) => view.demos([{ name: "x", contract: NO_ADMIN, report }], 1, true);
+  demo(recordedCheck(noAdmin, PAGE_PINS));
+  assert.equal(said()[1], bare);
+  demo(asRead([{ verdict: "warn", text: "the account G can still replace the registry's key of auditor id 0 without the quorum: it is a manager" }]));
+  assert.equal(said()[1], bare);
+  demo(asRead([closed]));
+  assert.equal(said()[1], bare.replace(" (scripted", "; its check has no warning (scripted"));
+});
+
+test("its case file shows verify's line on the registry when a live read gave it, and nothing in its place otherwise", () => {
+  useDocument(new FakeDocument() as unknown as Document);
+  const run = RUNS.find((r) => r.contract === NO_ADMIN)!;
+  const draw = (report: CheckReport | null) => (renderCase({ contract: NO_ADMIN, role: "demo", run, archived: noAdmin, live: null, liveError: null, comparison: null, view: instanceView(noAdmin, { pins: [...PAGE_PINS] }), sources: new Map(), report, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false }, null) as unknown as FakeElement).byClass("registry-closed").map((x) => x.textContent);
+  assert.deepEqual(draw(asRead([closed])), [`Registry, read live N${closed.text.slice(1)}.`]);
+  assert.deepEqual(draw(asRead([{ ...closed, verdict: "unchecked" }])), []);
+  assert.deepEqual(draw(recordedCheck(noAdmin, PAGE_PINS)), []);
+});
+
+/** The line and the stamp of the checks in that instance's case file, for a report. */
+function checkedLine(report: CheckReport): { text: string; ok: number; warn: number } {
+  useDocument(new FakeDocument() as unknown as Document);
+  const run = RUNS.find((r) => r.contract === NO_ADMIN)!;
+  const file = renderCase({ contract: NO_ADMIN, role: "demo", run, archived: noAdmin, live: null, liveError: null, comparison: null, view: instanceView(noAdmin, { pins: [...PAGE_PINS] }), sources: new Map(), report, recheck: recheckOf(report), recheckTransfersFromArchive: false, recheckRunning: false }, null) as unknown as FakeElement;
+  const summary = file.byClass("recheck")[0]!.all().find((x) => x.tagName === "summary")!;
+  return { text: summary.textContent, ok: summary.byClass("tag-ok").length, warn: summary.byClass("tag-warn").length };
+}
+/** The live read of `noAdmin`, this many ledgers after its record; the page does not ask Horizon. */
+const readLater = (ledgers: number, access: Parameters<typeof readCheck>[4]) => {
+  const { refused, ...s } = noAdmin.snapshot!;
+  const live = { ...noAdmin, snapshot: { ...s, ledger: s.ledger + ledgers } };
+  return readCheck({ ...live, snapshot: { ...live.snapshot, refused: refused! } }, live, new Set(), PAGE_PINS, access)!;
+};
+
+test("a check the page never makes does not turn the stamp amber: it is counted apart and named", () => {
+  const report = readLater(5_000, [closed]);
+  assert.equal(countOf(report).skipped.length, 1);
+  const { text, ok, warn } = checkedLine(report);
+  assert.deepEqual([ok, warn], [1, 0]);
+  assert.match(text, /^Rechecked here In your browser, the checks of npm run verify: 27 ok, 0 warning\(s\) \(.*\), 0 failed, in \d+ ms\. 1 check this page does not make: parts refused after this record; npm run verify asks Horizon for them\.$/);
+  assert.doesNotMatch(text, /could not read/);
+  // The summary at the top still counts it.
+  assert.equal(demosVerdict([{ name: "x", contract: NO_ADMIN, report }], 1, true).leftOut, "1 check not made: newer refusals need npm run verify");
+});
+
+test("what the page tried to read and could not keeps the amber stamp, also next to a check it never makes", () => {
+  const failed = { verdict: "unchecked" as const, text: "who can replace the registry's key was NOT checked: no answer from the testnet in 10 s" };
+  const alone = checkedLine(readLater(0, [failed]));
+  assert.deepEqual([alone.ok, alone.warn], [0, 1]);
+  assert.match(alone.text, /^Not fully checked .*26 ok, .*, 0 failed, 1 not checked \(data the page could not read: npm run verify checks them\), in \d+ ms\.$/);
+  const both = checkedLine(readLater(5_000, [failed]));
+  assert.deepEqual([both.ok, both.warn], [0, 1]);
+  assert.match(both.text, /^Not fully checked .*1 not checked \(data the page could not read.* 1 check this page does not make: parts refused after this record/);
 });

@@ -91,7 +91,7 @@ test("the register's totals are the archive's", () => {
   const views = RUNS.map((r) => ({ role: "demo" as const, view: instanceView(archive.records[r.contract]!, { pins: archive.pins }) }));
   // With the redistribution of Dec 18 (CBDJIMI5): one more instance and one more warrant, LATE since nobody published its trail.
   // With the runs of Dec 20 on warrant-dec20: the demo (CAN5N2NQ: one warrant, LATE, guardian 2's WrongPoint) and the redistribution (CAZGCHWE: one warrant, LATE).
-  assert.deepEqual(totals(views), { instances: 13, warrants: 22, violations: 5, late: 7, rejected: 5 });
+  assert.deepEqual(totals(views), { instances: 14, warrants: 23, violations: 5, late: 7, rejected: 5 });
 });
 
 test("every event of INTERFACE.md section 7 has its own sentence, and the warrant events are filed under their warrant", () => {
