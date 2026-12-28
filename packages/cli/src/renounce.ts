@@ -64,6 +64,8 @@ export interface Where {
   file: string;
   /** It is the instance of reference/testnet.json, whatever file names it. */
   reference: boolean;
+  /** The instance of reference/testnet.json: other contracts share its registry, and renouncing through one of them renounces that registry. */
+  of: { contract: string; registry: string; auditorId: number } | null;
   /** The option to repeat (" --instance <file>"), or "" when WARRANT_INSTANCE named the file. */
   option: string;
 }
@@ -77,7 +79,7 @@ export function namedInstance(p: Parsed, env: Record<string, string | undefined>
   const inst = loadInstance(file);
   if (!inst.deployed) throw new Error(`${file} names no deployed instance`);
   const reference = loadInstance(join(root, "reference", "testnet.json"));
-  return { inst, where: { file, reference: reference.deployed && reference.contract === inst.contract, option: given === undefined ? "" : ` --instance ${/\s/.test(given) ? `"${given}"` : given}` } };
+  return { inst, where: { file, reference: reference.deployed && reference.contract === inst.contract, of: reference.deployed ? { contract: reference.contract, registry: reference.registry, auditorId: reference.auditorId } : null, option: given === undefined ? "" : ` --instance ${/\s/.test(given) ? `"${given}"` : given}` } };
 }
 
 const instanceLine = (w: Where): string => `instance  ${w.file}${w.reference ? ": this is the REFERENCE instance of the repository (reference/testnet.json)" : ""}`;
@@ -119,21 +121,26 @@ export function planRenounce(t: Target, operator: string, builds: ReadonlySet<st
 }
 
 export function renounceSummary(p: RenouncePlan, where: Where): string[] {
-  const others = p.access.managers.filter((m) => m !== p.contract && m !== p.operator).length;
+  const { registry, auditorId, contracts } = p.access;
+  const rest = p.access.managers.filter((m) => m !== p.contract && m !== p.operator);
+  const others = rest.length;
+  const ids = [...new Set(rest.map((m) => contracts[m]?.auditorId ?? null).filter((x) => x !== null))].sort((x, y) => x - y);
+  const shared = where.of?.registry === registry ? `: this is the registry of the REFERENCE instance of the repository (reference/testnet.json: contract ${where.of.contract}, auditor id ${where.of.auditorId})` : "";
   const does = { manager: "renounce_role(manager): this account can no longer write a key", admin: "renounce_admin: nobody can grant the manager role again" };
   return [
     instanceLine(where),
-    `registry  ${p.access.registry}`,
+    `registry  ${registry}${shared}`,
     `contract  ${p.contract} (the quorum's), auditor id ${p.access.auditorId}: a manager of the registry, and its key ${p.groupKey!.slice(0, 16)}... is the registry's`,
     `operator  ${p.operator}, ${p.steps.map((s) => (s === "manager" ? "a manager" : "the admin")).join(" and ")} of the registry`,
-    others === 0 ? "others    no other contract is a manager of this registry" : `others    ${others} other ${others === 1 ? "contract is a manager" : "contracts are managers"} of this registry, of auditor ids of their own: they stay managers, and none can be added after this`,
+    others === 0 ? "others    no other contract is a manager of this registry" : `others    ${others} other ${others === 1 ? "contract is a manager" : "contracts are managers"} of this registry, of auditor id${ids.length === 1 ? "" : "s"} ${ids.join(", ")}: they stay managers, and none can be added after this`,
     "",
+    `This is for the WHOLE REGISTRY, not for auditor id ${auditorId} alone: every contract and every auditor id in it is left without an admin${others === 0 ? "" : `, those of the ${others === 1 ? "other contract" : `${others} other contracts`} above included`}${shared && !where.reference ? ", and so is the REFERENCE instance" : ""}.`,
     `This sends ${p.steps.length === 1 ? "one transaction" : "two transactions"}, signed by the operator, and CANNOT be undone by anyone:`,
     ...p.steps.map((s, i) => `  ${i + 1}. ${does[s]}`),
     "Afterwards the key of this auditor id never changes: only the contract can write it, and it writes the key its guardians made. It also means:",
     "  - guardians can still be replaced, with the same key (npm run guardian -- reshare);",
     "  - if two of the three shares are lost or stolen, no new key can take the place of this one;",
-    "  - no other auditor id can ever get a key in this registry;",
+    `  - no other auditor id can ever get a key in this registry${others === 0 ? "" : ", except from the contracts above that stay managers, each its own"};`,
     "  - no later build of the contract can take over this id: it needs a new registry and token.",
   ];
 }

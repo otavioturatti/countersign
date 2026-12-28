@@ -366,6 +366,7 @@ export function recordedTransactions(info: InstanceInfo, archive: ArchiveFile | 
     if (info.grantTx) out.push({ hash: info.grantTx, ledger: info.deployedLedger, ledgerIsLowerBound: true, contract: info.registry, fn: "grant_role", label: "registry role" });
   }
   const seen = new Set<string>();
+  const failed = new Set<string>();
   for (const e of archive !== null && archive.token === info.token ? archive.events : []) {
     if (seen.has(e.txHash)) continue;
     seen.add(e.txHash);
@@ -377,13 +378,15 @@ export function recordedTransactions(info: InstanceInfo, archive: ArchiveFile | 
   for (const t of log !== null && log.contract === info.contract ? log.transactions : []) {
     if (seen.has(t.hash)) continue;
     seen.add(t.hash);
+    if (t.outcome === "failed") failed.add(t.hash);
     out.push({ hash: t.hash, ledger: t.ledger, expected: t.outcome, ...(t.contract ? { contract: t.contract } : {}), ...(t.fn ? { fn: t.fn } : {}), label: t.outcome === "failed" ? "recorded as failed" : t.events.join(" and ") });
   }
   for (const p of refused) {
     if (!p.signed) continue; // nothing shows it is of the guardian: verify says it was not checked
-    if (seen.has(p.tx)) continue;
-    seen.add(p.tx);
-    out.push({ hash: p.tx, ledger: p.ledger, expected: "failed", contract: info.contract, fn: "deliver_item", source: p.account, label: "a refused part" });
+    // One recorded as a success is asked about again: Horizon says it failed, and the archives settle which it was.
+    if (failed.has(p.tx)) continue;
+    failed.add(p.tx);
+    out.push({ hash: p.tx, ledger: p.ledger, expected: "failed", contract: info.contract, fn: "deliver_item", source: p.account, label: "a refused part, as Horizon lists it" });
   }
   return out;
 }

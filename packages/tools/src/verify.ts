@@ -45,7 +45,7 @@ import { errorMessage, explorerContract, explorerTx, loadInstance, rawRpc, token
 
 import { ArchiveTransferLookup, archiveFor, loadArchive } from "../../guardian/src/archive.js";
 import { ATTACKS_RECORD, attackHistory, chainChecks, loadAttackRecord, recordChecks } from "./attacks/record.js";
-import { refusedNote } from "./checked-checks.js";
+import { doubtOf, refusedNote } from "./checked-checks.js";
 import { evidenceChecks, setupChecks, warrantChecks, type CheckLine, type Evidence, type Pinned } from "./checks.js";
 import { collect, type CollectOptions, type InstanceInfo, type InstanceReader } from "./collect.js";
 import { readEvidence } from "./evidence.js";
@@ -432,7 +432,7 @@ function changes(prev: Snapshot | null, s: Snapshot): string[] {
     if (w.extensions.length > p.extensions.length) out.push(`warrant ${w.id}: notice date extended`);
   }
   const before = new Set(prev.refused?.read?.parts.map((p) => p.tx));
-  for (const p of prev.refused?.read ? (s.refused?.read?.parts ?? []) : []) if (p.signed && !before.has(p.tx)) out.push(`warrant ${p.warrant ?? "?"}: the contract refused a part guardian ${s.guardians.find((g) => g.address === p.account)?.index ?? p.account} sent for slot ${p.slot ?? "?"}: ${explorerTx(p.tx)}`);
+  for (const p of prev.refused?.read ? (s.refused?.read?.parts ?? []) : []) if (!before.has(p.tx) && doubtOf(s, p) === null) out.push(`warrant ${p.warrant ?? "?"}: the contract refused a part guardian ${s.guardians.find((g) => g.address === p.account)?.index ?? p.account} sent for slot ${p.slot ?? "?"}: ${explorerTx(p.tx)}`);
   for (const g of s.guardians) if (g.suspended && !prev.guardians.find((x) => x.index === g.index)?.suspended) out.push(`guardian ${g.index} suspended (warrant ${g.suspendedIn})`);
   return out;
 }
