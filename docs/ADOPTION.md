@@ -65,7 +65,7 @@ of one transfer then paid 1.02 XLM to 1.11 XLM (Dec 23 to 27).
 | Move a notice date | authority, two guardians | 0.87 | 0.16 to 0.18 |
 | `challenge_item` | anyone | 0.008 | 0.008 |
 | Instance alive 30 more days without calls | issuer (anyone may) | 0.22 to 0.40 | 0.05 |
-| Wasm alive 30 more days, shared by every instance | anyone | 213.21 (computed, current wasm) | about 27.6 |
+| Wasm alive 30 more days, shared by every instance | anyone | 213.21 (computed, `warrant-dec20`) | about 27.6 |
 
 ## Clawback and mixed mode
 

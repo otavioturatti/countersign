@@ -29,7 +29,7 @@ builds measured on other days stay in their evidence files. 1 XLM is
   networks, recomputes each of those 112 testnet transactions from its
   resources and storage changes (the rent of all 112 comes out to the stroop),
   and prices the same changes with the mainnet's settings; it also simulates
-  on the public mainnet RPC, unsigned, the upload of the current pinned wasm
+  on the public mainnet RPC, unsigned, the upload of the wasm of `warrant-dec20`
   and the `grant_role` that adoption needs on Remura's registry. Nothing was
   signed or sent on the mainnet. Its output, with every transaction, is
   [contracts/warrant/evidence/costs-mainnet.json](../contracts/warrant/evidence/costs-mainnet.json).
@@ -38,7 +38,7 @@ Fees on Stellar are not fixed prices: most of a Countersign fee is rent, and the
 rent rate follows the size of each network's state (next sections). So this
 page gives ranges, not exact numbers. The testnet's rate was 7,727 stroops
 per KB at 16:44 UTC on Dec 20, against 4,125 to 4,142 on the morning of Dec 16, and the
-current wasm is 34% larger than the one of `warrant-phase4`: most of the
+wasm of `warrant-dec20` is 34% larger than the one of `warrant-phase4`: most of the
 difference between a figure of Dec 16 and one of Dec 20 comes from those two.
 
 ## Summary
@@ -64,9 +64,9 @@ mainnet figures are made").
 | Keep the Countersign wasm alive 30 more days | anyone | 89.03 to 166.32 | about 27.6 | every 30 days, shared by every instance of that wasm |
 
 The two 30-day rows on the testnet were measured on the wasm of
-`warrant-phase4`; for the current wasm, 30 more days at the rate of 16:44 UTC
+`warrant-phase4`; for the one of `warrant-dec20`, 30 more days at the rate of 16:44 UTC
 would cost 213.21 XLM (next section). The mainnet figures of the
-wasm are those of the current one.
+wasm are those of `warrant-dec20`.
 
 Who pays, in more detail:
 
@@ -211,7 +211,7 @@ rate and by what each build writes, which this page does not separate.
 ## How the mainnet figures are made
 
 - **Upload: simulated, then corrected for the simulation's margin.** The
-  mainnet RPC simulates the upload of the current wasm at 126.96 XLM. A
+  mainnet RPC simulates the upload of the wasm of `warrant-dec20` at 126.96 XLM. A
   simulation asks for the refundable part of the fee (rent and events) with a
   margin, and the network refunds what is not used: in the 51 testnet
   transactions with at least 0.1 XLM of refundable fee, the fee declared from

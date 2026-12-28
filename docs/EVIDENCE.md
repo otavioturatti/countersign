@@ -26,7 +26,8 @@ Two words used below:
   name, with the SHA-256 of its wasm and the commit it was built from, and CI
   rebuilds it from that commit. `warrant-phase2` to `warrant-phase4`,
   `warrant-rfc9591`, `warrant-reshare` and `warrant-dec18` are earlier
-  builds; `warrant-dec20` is the current one (sections 17 and 18), and `warrant-dec27` adds
+  builds; `warrant-dec20` is the one the reference instance and the runs
+  of Dec 20 use (sections 17 and 18), and `warrant-dec27`, which new instances get, adds
   checked deliveries to it without superseding it (section 27). Each pin also says
   what it is for: `npm run verify` and the page call a build `ok` only when it
   is for an instance and no later build superseded it (today
@@ -553,7 +554,7 @@ Every line of output of the guardian runs is in the `.log` file next to each
 ## 17. Dec 20: the build `warrant-dec20`
 
 On Dec 20, 2026, the runs of sections 5, 6, 12, 13 and 14 ran three times on
-the build pinned as `warrant-dec20`, the current one, with the same wasm each
+the build pinned as `warrant-dec20`, which the reference instance runs too, with the same wasm each
 time, as the guardian command changed during the day with the fixes of the
 verification of Dec 20 ([INTERNAL_REVIEW.md](INTERNAL_REVIEW.md), "Later
 passes"). The guardians were accounts on one machine, each command its own

@@ -512,7 +512,8 @@ shows what it will do (wasm and pin, registry, auditor id, token, guardians,
 profile, the registry role it gives, the file it writes) and asks before it
 touches the network (`--yes` in a script). It does not replace an instance
 file that names a deployed contract without `--force`, and gives the
-registry's role only to the current pinned build unless `--grant-unpinned`.
+registry's role only to a pinned instance build that none superseded (today
+`warrant-dec20` and `warrant-dec27`) unless `--grant-unpinned`.
 
 ## Known limits
 

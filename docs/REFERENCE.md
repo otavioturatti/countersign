@@ -140,7 +140,8 @@ ledger with the recorded outcome, and that its envelope hashes to the recorded h
 keep this until the testnet is reset. For the reference instance that covers its deploy and role grant, its token's
 events, the key ceremony, warrants 1 and 2 and the guardian replacement, two failed transactions included
 (`reference/archive/`); with `--attacks` or `--joint`, every transaction of that record. The archives hold no transaction meta, so contract events, return values and contract error
-codes are not confirmed. All the archives are run by the SDF, and the ledger header chain is not recomputed.
+codes are not confirmed. Right after a new recording, `npm run verify -- --joint --history` can say `NOT checked` and exit with 3,
+because the archives have not published those ledgers yet; run again some minutes later, it exits with 0. All the archives are run by the SDF, and the ledger header chain is not recomputed.
 
 [site/index.html](../site/index.html) opens in a browser with no command. When it opens, your browser reads the
 reference instance from the testnet and checks it with the functions `npm run verify -- --reference` runs, who can

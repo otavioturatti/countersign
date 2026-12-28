@@ -60,7 +60,7 @@ and let a Countersign guardian quorum register its group key through it, with a
 threshold proof nobody assembled the key for. Every hash, instruction count
 and fee of that run is in
 [contracts/warrant/evidence/testnet-pop.json](../../contracts/warrant/evidence/testnet-pop.json)
-(the run on the current Countersign build; the earlier run on the phase 3 build is
+(the run on the build `warrant-phase4`; the earlier run on the phase 3 build is
 in [testnet-pop-phase3.json](../../contracts/warrant/evidence/testnet-pop-phase3.json)):
 
 | Step | Instructions | Fee (XLM) |
