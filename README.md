@@ -15,7 +15,7 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 
 ## Check it in a minute
 
-**In your browser:** [the page](https://otavioturatti.github.io/countersign/) checks the reference instance on testnet. [Open one transfer yourself](https://otavioturatti.github.io/countersign/#try) (real cryptography, no chain). [Video](https://youtu.be/2mzx0N8ev48) (2:37, recorded as Warrant).
+**In your browser:** [the page](https://otavioturatti.github.io/countersign/) checks the reference instance on testnet. [Open one transfer yourself](https://otavioturatti.github.io/countersign/#try) (real cryptography, no chain). [Video](https://youtu.be/Ag-ulg66l1Q) (2:37).
 
 **To read:** [a ten-minute path](docs/README.md).
 
