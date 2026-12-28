@@ -31,6 +31,24 @@ export interface RpcOptions {
 
 const BUSY = /queue (is )?full|busy|try again|retry later|timed? ?out|rate limit|too many/i;
 
+/** `p`, or the error `late` makes once `ms` have passed. */
+export function within<T>(p: Promise<T>, ms: number, late: () => Error): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(late()), ms);
+    p.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** An `rpc` for one piece of work: once `ms` have passed since now, the call under way and every later one fail, so many slow answers cannot add up to an endless wait. */
+export function withDeadline(rpc: Rpc, ms: number): Rpc {
+  const end = Date.now() + ms;
+  return (method, params) => {
+    const late = () => new RpcError(`${method}: the testnet took longer than ${ms / 1000} s`);
+    const left = end - Date.now();
+    return left <= 0 ? Promise.reject(late()) : within(rpc(method, params), left, late);
+  };
+}
+
 export function makeRpc(o: RpcOptions = {}): Rpc {
   const url = o.url ?? TESTNET_RPC;
   const doFetch = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
@@ -41,27 +59,33 @@ export function makeRpc(o: RpcOptions = {}): Rpc {
 
   const once = async (method: string, params?: Record<string, unknown>): Promise<unknown> => {
     const ctl = typeof AbortController === "function" ? new AbortController() : null;
-    const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
-    let res: Response;
-    try {
-      res = await doFetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: (id += 1), method, ...(params ? { params } : {}) }),
-        ...(ctl ? { signal: ctl.signal } : {}),
-      });
-    } catch (err) {
-      throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
-    } finally {
-      if (timer) clearTimeout(timer);
-    }
-    if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
-    const body = (await res.json()) as { result?: unknown; error?: { code?: number; message?: string } };
-    if (body.error !== undefined) {
-      const msg = body.error.message ?? JSON.stringify(body.error);
-      throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
-    }
-    return body.result;
+    const ask = async (): Promise<unknown> => {
+      let res: Response;
+      let body: { result?: unknown; error?: { code?: number; message?: string } };
+      try {
+        res = await doFetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: (id += 1), method, ...(params ? { params } : {}) }),
+          ...(ctl ? { signal: ctl.signal } : {}),
+        });
+        if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
+        body = (await res.json()) as typeof body;
+      } catch (err) {
+        if (err instanceof RpcError) throw err;
+        throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
+      }
+      if (body.error !== undefined) {
+        const msg = body.error.message ?? JSON.stringify(body.error);
+        throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
+      }
+      return body.result;
+    };
+    // The limit covers the body too: an answer can stall after its headers.
+    return within(ask(), timeoutMs, () => {
+      ctl?.abort();
+      return new RpcError(`${method}: no answer from the testnet in ${timeoutMs / 1000} s`, null, true);
+    });
   };
 
   return async (method, params) => {

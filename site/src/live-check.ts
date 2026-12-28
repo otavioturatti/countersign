@@ -245,6 +245,8 @@ export interface DemoResult {
   report: CheckReport | null;
   /** Why there is no report, or why the report is only the recorded one. */
   why?: string;
+  /** It is being read once more now. */
+  again?: boolean;
 }
 
 /** Some names hold a comma. */
@@ -294,7 +296,14 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   if (!recordedOnly && archive.made > 0) (archive.failed.length > 0 ? more : notes).push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${tallied(archive)}.`);
   if (skipped > 0) notes.push(`${checks(skipped)} could not be made (${names(checked.filter((_, i) => counts[i]!.skipped.length > 0))}): the reason is in its result below.`);
   const unread = checked.filter((r) => r.why);
-  for (const r of unread) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
+  const again = unread.filter((r) => r.again);
+  if (again.length > 0) more.push(`Reading ${again.length === 1 ? again[0]!.name : demonstrations(again.length)} from the testnet again now.`);
+  const missed = unread.filter((r) => !r.again);
+  if (missed.length > 0) {
+    const n = missed.reduce((t, r) => t + countOf(r.report!).archive.made, 0);
+    more.push(`${demonstrations(missed.length)} could not be read from the testnet just now${missed.length > 3 ? "" : ` (${names(missed)})`}; the ${checks(n)} on ${missed.length === 1 ? "its" : "their"} recorded state ${n === 1 ? "stands" : "stand"} in, counted with the archive. Press Check again to try once more.`);
+    notes.push(...missed.map((r) => `${r.name}: ${r.why}.`));
+  }
   const left = results.filter((r) => !r.report);
   for (const why of new Set(left.map((r) => r.why ?? "no reason given"))) {
     const those = left.filter((r) => (r.why ?? "no reason given") === why);

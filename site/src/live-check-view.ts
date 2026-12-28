@@ -15,6 +15,8 @@ export interface CheckViewOptions {
   run: (onAnswer: (answers: number) => void) => Promise<CheckReport>;
   /** The same checks on the archived state, or null when the page has no archive. */
   recorded: () => CheckReport | null;
+  /** The visitor pressed the button: what the page could not read is tried again too. Absent when there is no network to try. */
+  pressed?: () => void;
 }
 
 export interface CheckView {
@@ -65,7 +67,7 @@ function named(r: CheckReport, only: (x: CheckItem) => boolean = () => true, sho
 
 export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
   let running: Promise<void> | null = null;
-  const button = h("button", { type: "button", class: "btn", onclick: () => void start() }, "Check it now");
+  const button = h("button", { type: "button", class: "btn", onclick: () => (void start(), o.pressed?.()) }, "Check it now");
   const status = h("div", { class: "check-status", role: "status", "aria-live": "polite" }, h("p", null, "Your browser reads the key and every warrant of the reference instance from the Stellar testnet, and checks them here: no install, no account."));
   // Changes with every answer, so it is kept out of what a screen reader announces.
   const progress = h("p", { class: "check-progress", "aria-hidden": "true" });
@@ -109,7 +111,7 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
     replace(
       status,
       h("p", { class: "check-head tag-warn" }, "The testnet could not be read just now."),
-      h("p", null, `${why.replace(/\.$/, "")}. Nothing was checked against the network.`),
+      h("p", null, `${why.replace(/\.$/, "")}. Nothing was checked against the network.${o.pressed ? " Press Check again to try once more." : ""}`),
       r ? h("p", null, `${verdictOf(r).head} That state was recorded on ${r.at.slice(0, 10)} at ledger ${r.ledger} and is kept in the repository. ${verdictOf(r).more.join(" ")}`) : h("p", null, "There is no recorded result to show either: the archive did not load."),
     );
     replace(rest, r ? [named(r), list(r)] : null);

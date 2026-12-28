@@ -5183,6 +5183,20 @@
     transient;
   };
   var BUSY = /queue (is )?full|busy|try again|retry later|timed? ?out|rate limit|too many/i;
+  function within(p, ms, late) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(late()), ms);
+      p.then(resolve, reject).finally(() => clearTimeout(timer));
+    });
+  }
+  function withDeadline(rpc, ms) {
+    const end = Date.now() + ms;
+    return (method, params) => {
+      const late = () => new RpcError(`${method}: the testnet took longer than ${ms / 1e3} s`);
+      const left = end - Date.now();
+      return left <= 0 ? Promise.reject(late()) : within(rpc(method, params), left, late);
+    };
+  }
   function makeRpc(o = {}) {
     const url = o.url ?? TESTNET_RPC;
     const doFetch = o.fetch ?? ((...a) => fetch(...a));
@@ -5192,27 +5206,32 @@
     let id = 0;
     const once = async (method, params) => {
       const ctl = typeof AbortController === "function" ? new AbortController() : null;
-      const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
-      let res;
-      try {
-        res = await doFetch(url, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ jsonrpc: "2.0", id: id += 1, method, ...params ? { params } : {} }),
-          ...ctl ? { signal: ctl.signal } : {}
-        });
-      } catch (err) {
-        throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
-      const body = await res.json();
-      if (body.error !== void 0) {
-        const msg = body.error.message ?? JSON.stringify(body.error);
-        throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
-      }
-      return body.result;
+      const ask = async () => {
+        let res;
+        let body;
+        try {
+          res = await doFetch(url, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: id += 1, method, ...params ? { params } : {} }),
+            ...ctl ? { signal: ctl.signal } : {}
+          });
+          if (!res.ok) throw new RpcError(`${method}: the RPC answered HTTP ${res.status}`, res.status, res.status === 429 || res.status >= 500);
+          body = await res.json();
+        } catch (err) {
+          if (err instanceof RpcError) throw err;
+          throw new RpcError(`${method}: the RPC could not be reached (${err instanceof Error ? err.message : String(err)})`, null, true);
+        }
+        if (body.error !== void 0) {
+          const msg = body.error.message ?? JSON.stringify(body.error);
+          throw new RpcError(`${method}: ${msg}`, body.error.code ?? null, BUSY.test(msg));
+        }
+        return body.result;
+      };
+      return within(ask(), timeoutMs, () => {
+        ctl?.abort();
+        return new RpcError(`${method}: no answer from the testnet in ${timeoutMs / 1e3} s`, null, true);
+      });
     };
     return async (method, params) => {
       let last;
@@ -5747,13 +5766,14 @@
     const mode = events.some((e) => e.name.startsWith("pop_")) ? "Bound" : "V080";
     return { ...base, format: "older", mode, older, events, gaps };
   }
-  async function readInstances(rpc, items, fromLedger, concurrency = 2, arrived) {
-    const scan = await scanEvents(rpc, items.map((i) => i.contract), fromLedger);
+  async function readInstances(rpc, items, fromLedger, concurrency = 2, arrived, scanRpc = rpc) {
+    const scan = await scanEvents(scanRpc, items.map((i) => i.contract), fromLedger);
     let failure = null;
     const read = await pool(
       items.map((i) => async () => {
         try {
-          const r = await readInstance(rpc, i.contract, { ...i.options, scan });
+          const own2 = i.start?.() ?? { rpc, options: i.options };
+          const r = await readInstance(own2.rpc, i.contract, { ...own2.options, scan });
           arrived?.(i.contract, r);
           return r;
         } catch (err) {
@@ -6827,7 +6847,14 @@
     if (!recordedOnly && archive.made > 0) (archive.failed.length > 0 ? more : notes).push(`${archive.made} more ${archive.made === 1 ? "check rests" : "checks rest"} on the archive kept in the repository: ${tallied(archive)}.`);
     if (skipped > 0) notes.push(`${checks(skipped)} could not be made (${names(checked.filter((_, i) => counts[i].skipped.length > 0))}): the reason is in its result below.`);
     const unread = checked.filter((r) => r.why);
-    for (const r of unread) more.push(`${r.name}: ${r.why}; its recorded state stands in, counted with the archive.`);
+    const again = unread.filter((r) => r.again);
+    if (again.length > 0) more.push(`Reading ${again.length === 1 ? again[0].name : demonstrations(again.length)} from the testnet again now.`);
+    const missed = unread.filter((r) => !r.again);
+    if (missed.length > 0) {
+      const n2 = missed.reduce((t, r) => t + countOf(r.report).archive.made, 0);
+      more.push(`${demonstrations(missed.length)} could not be read from the testnet just now${missed.length > 3 ? "" : ` (${names(missed)})`}; the ${checks(n2)} on ${missed.length === 1 ? "its" : "their"} recorded state ${n2 === 1 ? "stands" : "stand"} in, counted with the archive. Press Check again to try once more.`);
+      notes.push(...missed.map((r) => `${r.name}: ${r.why}.`));
+    }
     const left = results.filter((r) => !r.report);
     for (const why of new Set(left.map((r) => r.why ?? "no reason given"))) {
       const those = left.filter((r) => (r.why ?? "no reason given") === why);
@@ -8387,7 +8414,7 @@
   }
   function mountCheck(body, o) {
     let running = null;
-    const button = h("button", { type: "button", class: "btn", onclick: () => void start() }, "Check it now");
+    const button = h("button", { type: "button", class: "btn", onclick: () => (void start(), o.pressed?.()) }, "Check it now");
     const status = h("div", { class: "check-status", role: "status", "aria-live": "polite" }, h("p", null, "Your browser reads the key and every warrant of the reference instance from the Stellar testnet, and checks them here: no install, no account."));
     const progress = h("p", { class: "check-progress", "aria-hidden": "true" });
     const rest = h("div", { class: "check-rest" });
@@ -8426,7 +8453,7 @@
       replace(
         status,
         h("p", { class: "check-head tag-warn" }, "The testnet could not be read just now."),
-        h("p", null, `${why.replace(/\.$/, "")}. Nothing was checked against the network.`),
+        h("p", null, `${why.replace(/\.$/, "")}. Nothing was checked against the network.${o.pressed ? " Press Check again to try once more." : ""}`),
         r ? h("p", null, `${verdictOf(r).head} That state was recorded on ${r.at.slice(0, 10)} at ledger ${r.ledger} and is kept in the repository. ${verdictOf(r).more.join(" ")}`) : h("p", null, "There is no recorded result to show either: the archive did not load.")
       );
       replace(rest, r ? [named(r), list3(r)] : null);
@@ -9094,6 +9121,7 @@
   }
 
   // site/src/main.ts
+  var LIMITS = { request: 1e4, first: 3e4, instance: 45e3, all: 12e4 };
   function sourcesOf(archived, live) {
     const a = new Set(archived ? eventsOf(archived).map(eventIdentity) : []);
     const l = new Set(live ? eventsOf(live).map(eventIdentity) : []);
@@ -9138,6 +9166,7 @@
   }
   function boot(o) {
     useDocument(o.document);
+    const limits = { ...LIMITS, ...o.limits };
     const defer = o.defer ?? ((f) => setTimeout(f, 0));
     let archive = null;
     let archiveError = null;
@@ -9237,11 +9266,14 @@
           e.report = null;
           e.liveError = e.liveError ?? `the recheck stopped: ${err instanceof Error ? err.message : String(err)}`;
         }
-        e.recheck = e.report ? recheckOf(e.report) : null;
-        e.recheckTransfersFromArchive = Boolean(e.report?.live && countOf(e.report).archive.made > 0);
-        e.recheckRunning = false;
-        renderCaseOf(e);
-        resolve();
+        try {
+          e.recheck = e.report ? recheckOf(e.report) : null;
+          e.recheckTransfersFromArchive = Boolean(e.report?.live && countOf(e.report).archive.made > 0);
+          e.recheckRunning = false;
+          renderCaseOf(e);
+        } finally {
+          resolve();
+        }
       });
     });
     const recordedChecks = async () => {
@@ -9252,10 +9284,11 @@
     };
     const displayedRecords = /* @__PURE__ */ new Map();
     const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
+    const rereading = /* @__PURE__ */ new Set();
     const demoResult = (contract) => {
       const e = entries.find((x) => x.contract === contract);
       const name = RUNS.find((r) => r.contract === contract)?.name ?? contract;
-      if (e?.report) return { name, contract, report: e.report, ...e.liveError ? { why: `could not be read just now (${e.liveError})` } : {} };
+      if (e?.report) return { name, contract, report: e.report, ...e.liveError ? { why: `could not be read just now (${e.liveError})`, ...rereading.has(contract) ? { again: true } : {} } : {} };
       const format = e ? displayed(e)?.format : void 0;
       const why = format === "older" ? "an older build, whose state has other shapes than these checks read; the case file shows its trail" : e?.liveError ?? (e ? "its state could not be read" : "the archive did not load and the testnet was not read");
       return { name, contract, report: null, why };
@@ -9276,34 +9309,42 @@
       if (o.offline || !o.fetch || !/^https?:/.test(o.href)) return;
       try {
         const inRepository = /\/site\/[^/]*$/.test(new URL(o.href).pathname);
-        const res = await o.fetch(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
-        if (res.ok) referenceFile = await res.json();
+        const get = async (f) => {
+          const res = await f(new URL(inRepository ? "../reference/testnet.json" : "reference/testnet.json", o.href).toString());
+          return res.ok ? await res.json() : null;
+        };
+        referenceFile = await within(get(o.fetch), limits.request, () => new Error("reference/testnet.json did not arrive")) ?? referenceFile;
       } catch {
       }
     })();
     let check = null;
+    let answered = false;
     const checkBody = el("check-body");
     if (checkBody) {
       const recorded = () => archive?.reference.record && archive.reference.record.contract === referenceFile?.contract ? archive.reference.record : null;
       check = mountCheck(checkBody, {
         run: async (onAnswer) => {
+          answered = false;
           if (o.offline) throw new Error("The page was opened with ?offline");
           if (!o.fetch) throw new Error("This browser offers no fetch");
           await referenceReady;
           if (!referenceFile || typeof referenceFile.contract !== "string") throw new Error("The reference instance's file, reference/testnet.json, did not load");
-          const rpc = makeRpc({ fetch: o.fetch, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} });
-          return liveCheck({ rpc, contract: referenceFile.contract, options: referenceOptions(referenceFile), archived: recorded(), pins, onAnswer });
+          const rpc = withDeadline(makeRpc({ fetch: o.fetch, attempts: 3, timeoutMs: limits.request, ...o.sleep ? { sleep: o.sleep } : {} }), limits.first);
+          return liveCheck({ rpc, contract: referenceFile.contract, options: referenceOptions(referenceFile), archived: recorded(), pins, onAnswer: (n2) => (answered = true, onAnswer(n2)) });
         },
-        recorded: () => recordedCheck(recorded(), pins)
+        recorded: () => recordedCheck(recorded(), pins),
+        ...o.fetch && !o.offline ? { pressed: () => void (page.done = page.done.then(tryAgain)) } : {}
       });
       if (live.state === "reading") check.demos([], RUNS.length, false);
     }
     const page = { entries, live, archive, done: Promise.resolve(), checked: () => check?.settled() ?? Promise.resolve(), reveal };
     const goLive = async (fetchImpl) => {
-      const rpc = onceEach(makeRpc({ fetch: fetchImpl, attempts: 3, ...o.sleep ? { sleep: o.sleep } : {} }));
+      const silent = !answered;
+      const retry = rereading.size > 0;
+      const rpc = onceEach(withDeadline(makeRpc({ fetch: fetchImpl, attempts: 3, timeoutMs: limits.request, ...o.sleep ? { sleep: o.sleep } : {} }), limits.all));
       const refContract = typeof referenceFile?.contract === "string" ? referenceFile.contract : null;
-      const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...RUNS.map((r) => ({ role: "demo", contract: r.contract }))];
-      const firstLedgers = entries.map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
+      const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...RUNS.map((r) => ({ role: "demo", contract: r.contract }))].filter((i) => !retry || rereading.has(i.contract));
+      const firstLedgers = entries.filter((e) => items.some((i) => i.contract === e.contract)).map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
       live = { state: "reading", detail: `${items.length} instance(s)` };
       renderAll();
       const used = new Map(items.map((i) => [i.contract, /* @__PURE__ */ new Set()]));
@@ -9321,6 +9362,7 @@
             else entries.push(e);
           }
           e.live = got;
+          e.liveError = null;
           const shown = e.archived ? mergeRecord(e.archived, got).record : got;
           displayedRecords.set(e.contract, shown);
           e.comparison = e.archived ? compareRecords(e.archived, got) : null;
@@ -9328,11 +9370,13 @@
           e.sources = sourcesOf(e.archived, got);
         }
         const entry = e;
-        const access = !(got instanceof Error) && got.snapshot ? accessLines(rpc, item.contract, pins) : Promise.resolve([]);
+        const access = !(got instanceof Error) && got.snapshot ? accessLines(withDeadline(rpc, limits.instance), item.contract, pins) : Promise.resolve([]);
         checking = checking.then(async () => {
           const roles = await access;
           if (entry && !(got instanceof Error)) await checkEntry(entry, () => readCheck(displayed(entry), got, used.get(item.contract), pins, roles));
+          rereading.delete(item.contract);
           if (item.role !== "demo") return;
+          if (retry) return allDemos();
           settled.push(demoResult(item.contract));
           if (settled.length < RUNS.length) check?.demos(settled, RUNS.length, false);
         });
@@ -9348,16 +9392,47 @@
         items.map((i) => {
           const opts = readOptionsFor(i.role, i.contract, referenceFile);
           const kept = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
-          return { contract: i.contract, options: { ...opts, ...opts.token ? { transfers: transferSource(rpc, opts.token, kept?.token === opts.token ? kept.transfers : [], (k) => used.get(i.contract).add(k)) } : {} } };
+          const start = () => {
+            const own2 = withDeadline(rpc, limits.instance);
+            return { rpc: own2, options: { ...opts, ...opts.token ? { transfers: transferSource(own2, opts.token, kept?.token === opts.token ? kept.transfers : [], (k) => used.get(i.contract).add(k)) } : {} } };
+          };
+          return { contract: i.contract, start };
         }),
         firstLedgers.length ? Math.min(...firstLedgers) : null,
         3,
-        (contract, got) => arrived(items.find((i) => i.contract === contract), got)
-      );
+        (contract, got) => arrived(items.find((i) => i.contract === contract), got),
+        // The scan comes before every instance: a testnet that gave the first line no answer gets one more request's time, not the full wait again.
+        withDeadline(rpc, silent ? limits.request : limits.first)
+      ).catch(async (err) => {
+        await checking;
+        for (const i of items) {
+          const e = entries.find((x) => x.contract === i.contract);
+          if (e) e.liveError ??= err instanceof Error ? err.message : String(err);
+        }
+        throw err;
+      });
       await checking;
       live = { state: "done", ledger: scan.to, at: records[0]?.readAt.iso ?? (/* @__PURE__ */ new Date()).toISOString() };
       page.live = live;
       renderAll();
+      allDemos();
+    };
+    const failed = (err) => {
+      live = { state: "failed", error: err instanceof Error ? err.message : String(err) };
+      page.live = live;
+      renderAll();
+    };
+    const tryAgain = async () => {
+      await check?.settled();
+      for (const e of entries) if (e.liveError) rereading.add(e.contract);
+      if (rereading.size === 0 || !o.fetch) return;
+      allDemos();
+      try {
+        await goLive(o.fetch);
+      } catch (err) {
+        failed(err);
+      }
+      rereading.clear();
       allDemos();
     };
     const first = check?.start();
@@ -9369,9 +9444,7 @@
           await goLive(o.fetch);
           return;
         } catch (err) {
-          live = { state: "failed", error: err instanceof Error ? err.message : String(err) };
-          page.live = live;
-          renderAll();
+          failed(err);
         }
       }
       allDemos();
@@ -9386,6 +9459,12 @@
       href: window.location.href,
       fetch: typeof window.fetch === "function" ? window.fetch.bind(window) : void 0,
       offline,
+      // A message, not a timer: browsers hold back the timers of a tab that is not in front.
+      defer: (f) => {
+        const c = new MessageChannel();
+        c.port1.onmessage = () => (c.port1.close(), f());
+        c.port2.postMessage(null);
+      },
       hash: () => window.location.hash
     });
     window.warrantPage = page;
