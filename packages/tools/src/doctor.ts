@@ -5,7 +5,7 @@
  *   npm run doctor -- --fix           also repairs, after saying what it will sign
  *   npm run doctor -- --fix --no-redeploy   repairs, but never starts a new demo by itself
  *
- * Checks Node, the testnet RPC, Friendbot, our verifier (v0.8.0, five keys,
+ * Checks Node, the testnet RPC, what a place in a ledger costs now, Friendbot, our verifier (v0.8.0, five keys,
  * no admin), the time to live (TTL) of the wasm and contract instances the demo
  * uses, the demo's contracts and the reference instance. With --fix it
  * renews entries with less than 14 days left to 30 days, restores or uploads
@@ -20,7 +20,7 @@ import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { TESTNET, accountExists, errorMessage, explorerTx, fundWithFriendbot, loadInstance, rpcServer } from "@warrant/chain";
+import { TESTNET, accountExists, errorMessage, explorerTx, fundWithFriendbot, inclusionFee, loadInstance, rpcServer } from "@warrant/chain";
 import type { xdr } from "@stellar/stellar-sdk";
 
 import type { CheckLine } from "./checks.js";
@@ -49,6 +49,8 @@ export interface EntryFact {
 export interface Facts {
   node: string;
   rpc: { ok: boolean; passphrase?: string; latest?: number; error?: string };
+  /** What contract transactions paid for a place in the last `ledgers` ledgers, and what ours offer, in stroops; null: the RPC did not say. */
+  fees: { p50: number; p90: number; ledgers: number; offer: number } | null;
   friendbot: { ok: boolean; status?: number; error?: string };
   verifier: { id: string; ok: boolean; why?: string };
   entries: EntryFact[];
@@ -62,6 +64,18 @@ export type Action =
   | { kind: "extend"; names: string[]; ids: { kind: "instance" | "code"; id: string }[]; to: number };
 
 const days = (ledgers: number) => Math.round(ledgers / LEDGERS_PER_DAY);
+
+/** The network charges this for a place in a ledger that has room. */
+const MINIMUM_FEE = 100;
+
+/** Whether the ledgers are full: then a transaction gets in by what it offers, and the demo's can be left out. */
+function busyLine(f: Facts["fees"]): CheckLine | null {
+  if (!f) return { verdict: "info", text: "what a place in a ledger costs now could not be read (getFeeStats)" };
+  const n = (x: number) => x.toLocaleString("en-US");
+  if (f.p50 <= MINIMUM_FEE && f.p90 <= MINIMUM_FEE) return { verdict: "ok", text: `the ledgers have room: contract transactions paid the minimum of ${MINIMUM_FEE} stroops for a place` };
+  const paid = `the testnet is full: over the last ${f.ledgers} ledgers, half the contract transactions paid ${n(f.p50)} stroops or more for a place and one in ten ${n(f.p90)} or more; ours offer up to ${n(f.offer)}`;
+  return { verdict: "warn", text: f.offer > f.p90 ? `${paid}, enough to get in, perhaps a few seconds later` : `${paid}, which can leave them out: set WARRANT_INCLUSION_FEE higher (docs/REFERENCE.md)` };
+}
 
 export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
   const lines: CheckLine[] = [];
@@ -79,6 +93,8 @@ export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
     return { lines, actions };
   }
   lines.push({ verdict: "ok", text: `testnet RPC healthy, ledger ${f.rpc.latest}` });
+  const busy = busyLine(f.fees);
+  if (busy) lines.push(busy);
   if (f.friendbot.ok) lines.push({ verdict: "ok", text: "Friendbot reachable (new demo accounts can be funded)" });
   else lines.push({ verdict: "warn", text: `Friendbot not reachable (${f.friendbot.error ?? f.friendbot.status}): a new demo cannot fund its accounts now; npm run demo -- --offline shows a recorded run` });
 
@@ -121,7 +137,7 @@ export function plan(f: Facts): { lines: CheckLine[]; actions: Action[] } {
 // ---------------------------------------------------------------- live probes
 
 async function probe(dir: string): Promise<Facts> {
-  const facts: Facts = { node: process.versions.node, rpc: { ok: false }, friendbot: { ok: false }, verifier: { id: currentVerifier(dir), ok: false }, entries: [], demo: { exists: false } };
+  const facts: Facts = { node: process.versions.node, rpc: { ok: false }, fees: null, friendbot: { ok: false }, verifier: { id: currentVerifier(dir), ok: false }, entries: [], demo: { exists: false } };
   try {
     const server = rpcServer();
     const [health, net, latest] = await Promise.all([server.getHealth(), server.getNetwork(), server.getLatestLedger()]);
@@ -129,6 +145,13 @@ async function probe(dir: string): Promise<Facts> {
   } catch (err) {
     facts.rpc = { ok: false, error: errorMessage(err) };
     return facts;
+  }
+  const offer = Number(inclusionFee());
+  try {
+    const { sorobanInclusionFee: s } = await rpcServer().getFeeStats();
+    facts.fees = { p50: Number(s.p50), p90: Number(s.p90), ledgers: s.ledgerCount, offer };
+  } catch {
+    // The line says that it could not be read; nothing else depends on it.
   }
   try {
     const r = await fetch(TESTNET.friendbotUrl, { signal: AbortSignal.timeout(15_000) });
@@ -253,7 +276,7 @@ export async function doctor(argv: string[], out: Sink, deps: DoctorDeps = liveD
   for (const l of p.lines) out(checkLine(l));
   const failed = p.lines.some((l) => l.verdict === "fail");
   if (p.actions.length === 0) {
-    out(failed ? "fix the FAIL lines above, then run npm run doctor again" : "all good: npm run demo is ready");
+    out(failed ? "fix the FAIL lines above, then run npm run doctor again" : p.lines.some((l) => l.verdict === "warn") ? "npm run demo can run; read the WARN lines above first" : "all good: npm run demo is ready");
     return failed ? 1 : 0;
   }
   if (!fix) {

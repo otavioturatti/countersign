@@ -161,6 +161,30 @@ export class TxFailedError extends Error {
   }
 }
 
+/**
+ * No ledger took a transaction in time. `expired`: none can any more, because
+ * a ledger closed after its time bound and the RPC does not know it there.
+ */
+export class TxNotIncludedError extends Error {
+  constructor(
+    readonly hash: string,
+    seconds: number,
+    readonly expired: boolean,
+  ) {
+    super(`transaction ${hash} not confirmed after ${seconds} s: ${notIncludedHint()}`);
+    this.name = "TxNotIncludedError";
+  }
+}
+
+/** How long after its time bound a transaction is still looked for, so that a ledger closed after it can be seen. */
+const EXPIRY_MS = 30_000;
+
+/** The Unix time after which no ledger can take a signed transaction. */
+function lastTime(tx: Transaction | FeeBumpTransaction): number | undefined {
+  const max = Number((tx instanceof FeeBumpTransaction ? tx.innerTransaction : tx).timeBounds?.maxTime ?? 0);
+  return max > 0 ? max : undefined;
+}
+
 function failureCode(r: rpc.Api.GetTransactionResponse): string {
   try {
     const res = (r as rpc.Api.GetFailedTransactionResponse).resultXdr.result();
@@ -175,9 +199,15 @@ function failureCode(r: rpc.Api.GetTransactionResponse): string {
   }
 }
 
-/** Waits for a sent transaction; throws TxFailedError if it failed on chain. */
-export async function waitForTx(hash: string, port: TxPort = rpcServer(), timeoutMs = 120_000): Promise<SentTx> {
-  const until = Date.now() + timeoutMs;
+/**
+ * Waits for a sent transaction; throws TxFailedError if it failed on chain and
+ * TxNotIncludedError if no ledger took it. With `maxTime`, its time bound, it
+ * waits until a ledger closed after that bound, which settles it.
+ */
+export async function waitForTx(hash: string, port: TxPort = rpcServer(), timeoutMs = 120_000, maxTime?: number): Promise<SentTx> {
+  const start = Date.now();
+  const until = start + timeoutMs + (maxTime === undefined ? 0 : EXPIRY_MS);
+  let past = 0;
   for (;;) {
     let r: rpc.Api.GetTransactionResponse;
     try {
@@ -202,7 +232,10 @@ export async function waitForTx(hash: string, port: TxPort = rpcServer(), timeou
       };
     }
     if (r.status === rpc.Api.GetTransactionStatus.FAILED) throw new TxFailedError(hash, failureCode(r));
-    if (Date.now() > until) throw new Error(`transaction ${hash} not confirmed after ${Math.round(timeoutMs / 1000)} s: ${notIncludedHint()}`);
+    // Two answers in a row, so that one given while the RPC was taking in that ledger does not count alone.
+    past = maxTime !== undefined && Number(r.latestLedgerCloseTime) > maxTime ? past + 1 : 0;
+    const expired = past >= 2;
+    if (expired || Date.now() > until) throw new TxNotIncludedError(hash, Math.round((maxTime === undefined ? timeoutMs : Date.now() - start) / 1000), expired);
     await sleep(1500);
   }
 }
@@ -252,11 +285,14 @@ export async function feeBumped(signer: Keypair, raw: Transaction, port: Pick<Tx
  * ResourceLimitExceeded when another guardian's transaction in the same
  * ledger changed the state the simulation measured): the operation is
  * simulated again, and a contract error found by that simulation is thrown.
+ * A transaction no ledger took is sent again one time, and only once it has
+ * expired: the first can no longer enter, so the operation cannot run twice.
  * What stops it is an Error with the last answer and the number of attempts.
  */
 export async function submitOp(signer: Keypair, op: xdr.Operation, method: string, port: TxPort = rpcServer(), baseMs = 1000): Promise<SentTx> {
   const attempts = 5;
   let lastErr: unknown;
+  let resent = false;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1) await sleep(backoffMs(attempt, baseMs));
     let tx: Transaction | FeeBumpTransaction;
@@ -297,10 +333,14 @@ export async function submitOp(signer: Keypair, op: xdr.Operation, method: strin
       throw lastErr;
     }
     try {
-      return await waitForTx(sent.hash, port);
+      return await waitForTx(sent.hash, port, 120_000, lastTime(tx));
     } catch (err) {
       lastErr = err;
       if (err instanceof TxFailedError) continue;
+      if (err instanceof TxNotIncludedError && err.expired && !resent) {
+        resent = true;
+        continue;
+      }
       throw toError(err, method);
     }
   }
@@ -316,6 +356,7 @@ export async function submitOp(signer: Keypair, op: xdr.Operation, method: strin
 export async function submitClassic(signer: Keypair, ops: xdr.Operation[], label: string, port: Pick<TxPort, "getAccount" | "sendTransaction" | "getTransaction"> = rpcServer(), baseMs = 1000): Promise<SentTx> {
   const attempts = 5;
   let lastErr: unknown;
+  let resent = false;
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     if (attempt > 1) await sleep(backoffMs(attempt, baseMs));
     let tx: Transaction;
@@ -347,7 +388,13 @@ export async function submitClassic(signer: Keypair, ops: xdr.Operation[], label
       if (code === "txBadSeq" || code === "txInsufficientFee" || code === "txTooLate") continue;
       throw lastErr;
     }
-    return waitForTx(sent.hash, port as TxPort);
+    try {
+      return await waitForTx(sent.hash, port as TxPort, 120_000, lastTime(tx));
+    } catch (err) {
+      if (!(err instanceof TxNotIncludedError && err.expired) || resent) throw err;
+      lastErr = err;
+      resent = true;
+    }
   }
   throw gaveUp(lastErr, label, attempts);
 }
