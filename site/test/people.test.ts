@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import type { Archive, PeopleArchive } from "../src/archive.js";
-import { archiveFromScript, archiveScript } from "../src/archive.js";
+import { archiveFromScript, archiveScript, notReady } from "../src/archive.js";
 import { countOf } from "../src/live-check.js";
 import { boot } from "../src/main.js";
 import { REPO_ROOT } from "../src/paths.js";
@@ -60,18 +60,38 @@ test("with the reference instance's accounts, the first screen names the second 
   assert.doesNotMatch(file.textContent, /on one computer/);
 });
 
-test("the first screen says nothing of it when an account differs, the registry does not hold its key, or a warrant is not checked", async () => {
+test("the first screen says nothing of it when an account differs, and nothing of the checked parts before a warrant", async () => {
   const other = await open(withPeople(rehearsal(base, false)));
   assert.doesNotMatch(other.at("people").textContent, /second contract/);
   assert.match(other.at(`case-${NO_ADMIN}`).byClass("demo-banner")[0]!.textContent, /They are not the three of the reference instance\.$/);
 
-  const noKey = rehearsal(base, true);
-  noKey.record.snapshot!.registryKey = null;
-  assert.doesNotMatch((await open(withPeople(noKey))).at("people").textContent, /second contract/);
-
   const none = rehearsal(base, true);
   none.record.snapshot!.warrants = [];
   assert.match((await open(withPeople(none))).at("people").textContent, /a second contract, with the same accounts\.$/);
+});
+
+test("without its key, or while an account can replace it, the instance is nowhere on the page", async () => {
+  const change = (f: (p: PeopleArchive) => void) => {
+    const p = { ...rehearsal(base, true) };
+    // Another contract than those of runs.ts, so that nothing else on the page can name it.
+    p.record.contract = "CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR";
+    f(p);
+    return p;
+  };
+  const cases: [RegExp, PeopleArchive][] = [
+    [/have not made their key yet/, change((p) => Object.assign(p.record.snapshot!, { groupKey: null, registryKey: null }))],
+    [/does not hold its guardians' key/, change((p) => Object.assign(p.record.snapshot!, { registryKey: null }))],
+    [/not read as closed/, change((p) => Object.assign(p, { registryClosed: "" }))],
+    [/could not be read/, change((p) => delete p.record.snapshot)],
+  ];
+  for (const [why, p] of cases) {
+    assert.match(notReady(p.record, p.registryClosed)!, why);
+    const { page, doc } = await open(withPeople(p));
+    assert.equal(page.entries.length, RUNS.length + 1);
+    assert.doesNotMatch(doc.body.textContent, /second (instance|contract)|three-people|CD4SIYHG/i);
+  }
+  const ready = change(() => {});
+  assert.equal(notReady(ready.record, ready.registryClosed), null);
 });
 
 test("it is one demonstration more: second in the case files, in the register, with its result and its run's transactions", async () => {
@@ -132,7 +152,7 @@ test("site:snapshot --people reads the instance its file names; with no file it 
   mkdirSync(join(root, "reference"));
   mkdirSync(join(root, "contracts/warrant/evidence"), { recursive: true });
   const rpc = replay(loadRecording("rpc-no-admin.json"));
-  assert.deepEqual(await takePeople(rpc, base, root, false), { people: null, conflicts: [] });
+  assert.deepEqual(await takePeople(rpc, base, root, false), { people: null, why: "reference/three-people.json is not in the repository", conflicts: [] });
   const file = JSON.parse(readFileSync(join(REPO_ROOT, "reference/no-admin.json"), "utf8")) as Record<string, unknown>;
   assert.deepEqual(peopleEvidence(file, root), { evidence: null, recordedTxs: [{ hash: file.deployTx, what: "The operator deploys the Countersign contract" }, { hash: file.grantTx, what: "The operator makes the contract a manager of the registry" }] });
   writeFileSync(join(root, PEOPLE_FILE), JSON.stringify({ ...file, contract: null }));
@@ -142,11 +162,12 @@ test("site:snapshot --people reads the instance its file names; with no file it 
   assert.equal(kept.people!.record.contract, NO_ADMIN);
 });
 
-test("the archive holds reference/three-people.json as it is now, or neither exists (after a change: npm run site:snapshot -- --people)", () => {
+test("an instance in the archive is that of reference/three-people.json as it is now, and ready to be shown (after a change: npm run site:snapshot -- --people)", () => {
+  if (!real.people) return; // not recorded yet: the file can be there before the key is
   const file = loadPeopleFile();
   const how = "run npm run site:snapshot -- --people";
-  assert.deepEqual(real.people?.file ?? null, file, how);
-  if (!file) return;
-  assert.equal(real.people!.record.contract, file.contract, how);
-  assert.deepEqual({ evidence: real.people!.evidence, recordedTxs: real.people!.recordedTxs }, peopleEvidence(file), how);
+  assert.deepEqual(real.people.file, file, how);
+  assert.equal(real.people.record.contract, file!.contract, how);
+  assert.equal(notReady(real.people.record, real.people.registryClosed), null);
+  assert.deepEqual({ evidence: real.people.evidence, recordedTxs: real.people.recordedTxs }, peopleEvidence(file!), how);
 });

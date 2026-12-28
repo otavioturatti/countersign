@@ -124,8 +124,8 @@ export function boot(o: BootOptions): Page {
   const pins: Pin[] = [...PAGE_PINS];
   let referenceFile: Record<string, unknown> | null = archive?.reference.file ?? null;
 
-  const people = archive?.people;
-  const runs = runsOf(people, pins);
+  const runs = runsOf(archive?.people, pins);
+  const people = runs.some((r) => r.people) ? archive?.people : undefined;
   const runOf = (contract: string) => runs.find((r) => r.contract === contract);
   const readOptionsFor = (role: "reference" | "demo", contract: string, file: Record<string, unknown> | null): ReadOptions =>
     role === "reference" && file ? referenceOptions(file) : people?.record.contract === contract ? referenceOptions(people.file) : readOptions(runOf(contract));

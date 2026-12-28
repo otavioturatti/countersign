@@ -5,7 +5,8 @@
  *
  *   npm run site:snapshot              read, merge with the archive in the repository, write it
  *   npm run site:snapshot -- --people  read only the instance of reference/three-people.json, and add it to the archive in
- *                                      the repository; everything else in it stays as it is
+ *                                      the repository, everything else in it as it is; refused until its guardians have
+ *                                      made the key and no account can replace it in the registry
  *   npm run site:snapshot -- --check   read and compare with the archive, write nothing
  *
  * The new archive keeps what the old one holds and the chain no longer
@@ -25,12 +26,14 @@ import { LiveReader } from "../../packages/tools/src/live.js";
 import { readRefusedParts } from "../../packages/tools/src/refused.js";
 import { eventKey } from "../../packages/tools/src/snapshot.js";
 
-import { ARCHIVE_KIND, ARCHIVE_VERSION, archiveFromScript, archiveScript, eventsOf, type Archive, type InstanceRecord, type PeopleArchive, type Pin } from "./archive.js";
+import { ARCHIVE_KIND, ARCHIVE_VERSION, archiveFromScript, archiveScript, eventsOf, notReady, type Archive, type InstanceRecord, type PeopleArchive, type Pin } from "./archive.js";
 import { compareRecords } from "./compare.js";
 import { mergeRecord } from "./merge.js";
 import { readInstances, type ReadOptions, type TransferSource } from "./reader.js";
 import { TESTNET_RPC, makeRpc, type Rpc } from "./rpc.js";
 import { ARCHIVE_PATH, REPO_ROOT, SITE_DIR } from "./paths.js";
+import { PAGE_PINS } from "./recheck.js";
+import { accessLines } from "./registry.js";
 import { REGISTRY_CALLS, RUNS, type RecordedTx } from "./runs.js";
 
 export { ARCHIVE_PATH, REPO_ROOT, SITE_DIR };
@@ -112,18 +115,21 @@ export interface SnapshotResult {
 }
 
 /** The three people's instance alone, read and merged with what the archive holds of it. */
-export async function takePeople(rpc: Rpc, previous: Archive | null, root = REPO_ROOT, withTransfers = true): Promise<{ people: PeopleArchive | null; conflicts: string[] }> {
+export async function takePeople(rpc: Rpc, previous: Archive | null, root = REPO_ROOT, withTransfers = true): Promise<{ people: PeopleArchive | null; why: string; conflicts: string[] }> {
   const file = loadPeopleFile(root);
-  if (!file) return { people: null, conflicts: [] };
+  if (!file) return { people: null, why: `${PEOPLE_FILE} is not in the repository`, conflicts: [] };
   if (typeof file.contract !== "string") throw new Error(`${PEOPLE_FILE} names no contract`);
   const contract = file.contract;
   const o = referenceOptions(file);
   const { records } = await readInstances(rpc, [{ contract, options: { ...o, ...(withTransfers ? { transfers: transferSource(contract, o.token ?? ""), refusedParts: refusedSource(contract) } : {}) } }], null);
   const fresh = records.find((r) => r.contract === contract);
   if (!fresh?.snapshot) throw new Error(`${contract}, named in ${PEOPLE_FILE}, could not be read${fresh?.gaps.length ? `: ${fresh.gaps.join("; ")}` : ""}`);
+  const closed = (await accessLines(rpc, contract, [...PAGE_PINS])).find((l) => l.verdict === "ok")?.text ?? "";
+  const why = notReady(fresh, closed);
+  if (why) return { people: null, why: `${contract}, named in ${PEOPLE_FILE}, is not ready: ${why}`, conflicts: [] };
   const before = previous?.people?.record;
   const m = mergeRecord(before?.contract === contract ? before : undefined, fresh);
-  return { people: { file, record: m.record, ...peopleEvidence(file, root) }, conflicts: m.conflicts.map((c) => `${contract}: ${c}`) };
+  return { people: { file, record: m.record, registryClosed: closed, ...peopleEvidence(file, root) }, why: "", conflicts: m.conflicts.map((c) => `${contract}: ${c}`) };
 }
 
 export async function takeSnapshot(rpc: Rpc, previous: Archive | null, root = REPO_ROOT, withTransfers = true): Promise<SnapshotResult> {
@@ -169,6 +175,7 @@ export async function takeSnapshot(rpc: Rpc, previous: Archive | null, root = RE
   const second = await takePeople(rpc, previous, root, withTransfers);
   conflicts.push(...second.conflicts);
   if (second.people) report.push(`${second.people.record.contract} (${PEOPLE_FILE}): ${eventsOf(second.people.record).length} events, ${second.people.record.snapshot!.warrants.length} warrant(s)`);
+  else report.push(`not in the archive: ${second.why}`);
   const archive: Archive = {
     kind: ARCHIVE_KIND,
     version: ARCHIVE_VERSION,
@@ -196,8 +203,8 @@ async function main(): Promise<void> {
   if (argv.includes("--people")) {
     if (check || !previous) throw new Error(check ? "--people and --check do not go together" : `no archive at ${ARCHIVE_PATH}`);
     process.stdout.write(`Reading the instance of ${PEOPLE_FILE} from ${TESTNET_RPC} (read-only)...\n`);
-    const { people, conflicts } = await takePeople(makeRpc(), previous);
-    if (!people) throw new Error(`${PEOPLE_FILE} is not in the repository: nothing was written`);
+    const { people, why, conflicts } = await takePeople(makeRpc(), previous);
+    if (!people) throw new Error(`${why}. Nothing was written`);
     if (conflicts.length > 0) throw new Error(`the chain contradicts the archive in the repository, nothing was written: ${conflicts.join("; ")}`);
     const { kind, version, network, takenAt, ledger, rpc, rpcWindow, reference, records, pins } = previous;
     writeFileSync(ARCHIVE_PATH, archiveScript({ kind, version, network, takenAt, ledger, rpc, rpcWindow, reference, people, records, pins }));

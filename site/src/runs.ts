@@ -7,7 +7,7 @@
  * operators. The page says so on every one of them.
  */
 
-import type { PeopleArchive, Pin } from "./archive.js";
+import { notReady, type PeopleArchive, type Pin } from "./archive.js";
 import type { PublishedDocument, SealedDocument } from "../../packages/chain/src/instance.js";
 
 export const REPO_URL = "https://github.com/otavioturatti/countersign";
@@ -504,9 +504,9 @@ export function peopleRun(p: PeopleArchive, pins: Pin[]): Run {
   };
 }
 
-/** Every demonstration of a page with this archive: those above, and the three people's second instance once it is recorded. */
+/** Every demonstration of a page with this archive: those above, and the three people's second instance once it is recorded with its key made and its registry closed. */
 export function runsOf(people: PeopleArchive | undefined, pins: Pin[]): Run[] {
-  return people ? [peopleRun(people, pins), ...RUNS.filter((r) => r.contract !== people.record.contract)] : RUNS;
+  return people && notReady(people.record, people.registryClosed) === null ? [peopleRun(people, pins), ...RUNS.filter((r) => r.contract !== people.record.contract)] : RUNS;
 }
 
 /** What a run's calls to its registry did, in the page's words. */

@@ -27,6 +27,13 @@
   // site/src/archive.ts
   var ARCHIVE_KIND = "warrant-transparency-archive";
   var ARCHIVE_VERSION = 1;
+  function notReady(record, registryClosed2) {
+    const s2 = record.snapshot;
+    if (!s2) return "its state could not be read";
+    if (!s2.groupKey?.key) return "its guardians have not made their key yet";
+    if (s2.registryKey !== s2.groupKey.key) return "its registry does not hold its guardians' key";
+    return registryClosed2?.startsWith("nobody but the quorum's contract can replace") ? null : "its registry was not read as closed: an account can still replace the key, or the read failed";
+  }
   function eventsOf(r) {
     return r.snapshot?.events ?? r.events ?? [];
   }
@@ -7975,7 +7982,7 @@
     };
   }
   function runsOf(people, pins) {
-    return people ? [peopleRun(people, pins), ...RUNS.filter((r) => r.contract !== people.record.contract)] : RUNS;
+    return people && notReady(people.record, people.registryClosed) === null ? [peopleRun(people, pins), ...RUNS.filter((r) => r.contract !== people.record.contract)] : RUNS;
   }
   var REGISTRY_CALLS = {
     deploy: "The operator deploys the auditor registry, as its admin and its only manager",
@@ -9506,8 +9513,8 @@
     }
     const pins = [...PAGE_PINS];
     let referenceFile = archive?.reference.file ?? null;
-    const people = archive?.people;
-    const runs = runsOf(people, pins);
+    const runs = runsOf(archive?.people, pins);
+    const people = runs.some((r) => r.people) ? archive?.people : void 0;
     const runOf = (contract) => runs.find((r) => r.contract === contract);
     const readOptionsFor = (role, contract, file) => role === "reference" && file ? referenceOptions(file) : people?.record.contract === contract ? referenceOptions(people.file) : readOptions(runOf(contract));
     const entries = [];
