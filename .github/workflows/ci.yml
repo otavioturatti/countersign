@@ -55,7 +55,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15]
+        # macos-15-intel: macOS 15 on x64, a standard runner. The arm64 machines (macos-15)
+        # were at times not assigned within 15 minutes, which cancels the job.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
         with:
