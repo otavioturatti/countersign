@@ -268,7 +268,7 @@ function warningsSentence(warned: CheckItem[]): string {
   const risk = warned.filter(keyAtRisk).length;
   const refused = warned.filter(isRefusedPart).length;
   const other = warned.length - recorded - older - risk - refused;
-  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", refused ? "a part the contract refused" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+  const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded" : "", refused ? "a refused part" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
   return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
 }
 
@@ -323,7 +323,7 @@ export function demosVerdict(results: DemoResult[], total: number, done: boolean
   if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
   const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
   const refusals = skippedItems.filter((x) => /^refused parts after ledger/.test(x.text)).length;
-  const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the testnet RPC keeps" : `${old} transfers are older than the testnet RPC keeps`, refusals ? "refusals newer than the archive need npm run verify" : "", skipped > old + refusals ? "another reason is inside" : ""].filter(Boolean).join("; ");
+  const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the RPC keeps" : `${old} transfers are older than the RPC keeps`, refusals ? "newer refusals need npm run verify" : "", skipped > old + refusals ? "another reason is inside" : ""].filter(Boolean).join("; ");
   const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
   const bad = live.failed.length + archive.failed.length > 0;
   return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };

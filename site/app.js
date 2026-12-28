@@ -6886,7 +6886,7 @@
     const risk = warned.filter(keyAtRisk).length;
     const refused = warned.filter(isRefusedPart).length;
     const other = warned.length - recorded - older - risk - refused;
-    const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded by the contract" : "", refused ? "a part the contract refused" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
+    const kinds = [recorded ? "misbehaviour or lateness provoked here and recorded" : "", refused ? "a refused part" : "", older ? "a build since replaced" : "", risk ? "an account that can still replace the registry's key" : "", other ? `of another kind (${other}, named below)` : ""].filter(Boolean);
     return `Warnings: ${kinds.length < 2 ? kinds.join("") : `${kinds.slice(0, -1).join(", ")}, or ${kinds[kinds.length - 1]}`}.`;
   }
   function demosVerdict(results, total, done) {
@@ -6927,7 +6927,7 @@
     if (risk > 0) notes.push(`In ${demonstrations(risk)} an account outside the quorum can still replace the registry's key, which transfers made later would use; those already made stay under the quorum's key.`);
     const old = skippedItems.filter((x) => /older than the RPC window/.test(x.text)).length;
     const refusals2 = skippedItems.filter((x) => /^refused parts after ledger/.test(x.text)).length;
-    const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the testnet RPC keeps" : `${old} transfers are older than the testnet RPC keeps`, refusals2 ? "refusals newer than the archive need npm run verify" : "", skipped > old + refusals2 ? "another reason is inside" : ""].filter(Boolean).join("; ");
+    const reason = [old === 0 ? "" : old === 1 ? "a transfer is older than the RPC keeps" : `${old} transfers are older than the RPC keeps`, refusals2 ? "newer refusals need npm run verify" : "", skipped > old + refusals2 ? "another reason is inside" : ""].filter(Boolean).join("; ");
     const leftOut = [left.length ? `${left.length} not counted` : "", skipped ? `${checks(skipped)} not made: ${reason}` : ""].filter(Boolean).join(", ");
     const bad = live.failed.length + archive.failed.length > 0;
     return { tone: bad ? "bad" : recordedOnly || unread.length > 0 ? "warn" : "ok", head, more, notes, leftOut };
@@ -8385,7 +8385,7 @@
       { class: "refusals", id: `refused-${contract}`, "aria-labelledby": `rh-${contract}` },
       h("h4", { id: `rh-${contract}` }, `${refused.length} calls the contract refused, ${refused.filter(wrong).length} of them a wrong part`),
       h("p", null, "Sent on purpose in this run, each a failed transaction on the testnet. The contract keeps nothing of a refused call and suspends nobody for it. The bytes stay public in the guardian's failed transaction, and the authority can decrypt them. One guardian's part alone opens nothing; the parts of two guardians for the same transfer open it, refused or not."),
-      h("p", null, parts.length ? `${parts.length} of the ${refused.length} carried a part, and the checks in this file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
+      h("p", null, parts.length ? `${parts.length} of the ${refused.length} carried a part, and the checks in this case file list those again, from the archive: ${parts.length - held} as warnings and ${held} as a note, because the contract already held that part. ` : null, "It is what this run sent, not everything a guardian could leak. The same kinds of call, sent again to another instance, are among the ", h("a", { href: "#attacks" }, "attacks listed above"), "."),
       h("ul", { class: "recorded" }, listed.map((r) => h("li", null, r.what, " ", h("span", { class: "mono" }, r.error), " ", tx(r.hash, void 0, `refused with ${r.error}`))))
     );
   }

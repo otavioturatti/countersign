@@ -85,13 +85,13 @@ test("the demonstrations follow in a second line: live and archived apart, warni
   assert.ok(made > 0 && sum((c) => c.archive.made) > made);
   assert.ok(box.textContent.includes(`And ${made} checks on 2 demonstrations: ${sum((c) => c.live.passed)} ok, ${sum((c) => c.live.warned.length)} warnings, 0 failed.`), box.textContent.slice(0, 600));
   assert.ok(box.textContent.includes(`${sum((c) => c.archive.made)} more checks rest on the archive kept in the repository: ${sum((c) => c.archive.passed)} ok`), box.textContent.slice(0, 900));
-  assert.match(box.textContent, /Warnings: misbehaviour or lateness provoked here and recorded by the contract, a part the contract refused, a build since replaced, or an account that can still replace the registry's key\./);
+  assert.match(box.textContent, /Warnings: misbehaviour or lateness provoked here and recorded, a refused part, a build since replaced, or an account that can still replace the registry's key\./);
   // Nothing failed: the calm colour, two lines, and the rest inside the closed list, whose label says something was left out.
   assert.equal(box.byClass("tag-ok").length, 1);
   assert.equal(box.byClass("tag-warn").length, 0);
   const closed = box.all().find((e) => e.tagName === "details")!;
   assert.equal(box.all().filter((e) => e.tagName === "p").length - closed.all().filter((e) => e.tagName === "p").length, 2);
-  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result \(3 not counted, 1 check not made: a transfer is older than the testnet RPC keeps\)$/);
+  assert.match(closed.childNodes[0]!.textContent, /^See each demonstration's result \(3 not counted, 1 check not made: a transfer is older than the RPC keeps\)$/);
   for (const note of [/more checks rest on the archive/, /could not be made/, /3 are not counted/]) assert.match(closed.textContent, note);
   // What a replaced build lacks is in the case files; here it is said once that builds were replaced.
   assert.doesNotMatch(box.textContent, /it lacks/);
@@ -165,7 +165,7 @@ test("while they arrive the line says how many have, and counts only those", () 
 
 test("the line on the warnings names only the kinds there are, and never explains away one it does not know", () => {
   const d = asLive(demo(FULL));
-  assert.deepEqual(demosVerdict([d], 1, true).more, ["Warnings: misbehaviour or lateness provoked here and recorded by the contract, or a build since replaced."]);
+  assert.deepEqual(demosVerdict([d], 1, true).more, ["Warnings: misbehaviour or lateness provoked here and recorded, or a build since replaced."]);
   d.report!.groups[0]!.items[0]!.verdict = "warn";
   assert.match(demosVerdict([d], 1, true).more[0]!, /, or of another kind \(1, named below\)\.$/);
 });
@@ -233,6 +233,6 @@ test("the browser does not read Horizon: a live read keeps the refused parts the
   assert.ok(items.some((x) => x.from === "live" && x.verdict === "ok"));
   const report = readCheck(record, live, new Set(), PAGE_PINS, [])!;
   const missing = countOf(report).skipped.length;
-  assert.equal(demosVerdict([{ name: "Checked delivery", contract: kept.contract, report }], 1, true).leftOut, `${missing} ${missing === 1 ? "check" : "checks"} not made: refusals newer than the archive need npm run verify`);
+  assert.equal(demosVerdict([{ name: "Checked delivery", contract: kept.contract, report }], 1, true).leftOut, `${missing} ${missing === 1 ? "check" : "checks"} not made: newer refusals need npm run verify`);
   assert.ok(items.some((x) => x.verdict === "unchecked" && /^refused parts after ledger \d+ were NOT looked for/.test(x.text)));
 });

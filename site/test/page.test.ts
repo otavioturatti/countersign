@@ -404,7 +404,7 @@ test("the refusals of the checked run are those of its record, and the page says
   const lines = page.entries.find((x) => x.contract === run.contract)!.report!.groups.flatMap((g) => g.items);
   const warned = lines.filter((l) => l.verdict === "warn" && l.text.startsWith("REFUSED PART")).length;
   assert.deepEqual([parts.length, warned, lines.filter((l) => l.text.startsWith("refused again")).length], [6, 5, 1]);
-  assert.match(box.textContent, /6 of the 8 carried a part, and the checks in this file list those again, from the archive: 5 as warnings and 1 as a note, because the contract already held that part\./);
+  assert.match(box.textContent, /6 of the 8 carried a part, and the checks in this case file list those again, from the archive: 5 as warnings and 1 as a note, because the contract already held that part\./);
   assert.match(box.textContent, /It is what this run sent, not everything a guardian could leak\./);
   assert.match(box.textContent, /The same kinds of call, sent again to another instance, are among the attacks listed above\./);
   // In sight as soon as the case file is: not inside the closed full record.
