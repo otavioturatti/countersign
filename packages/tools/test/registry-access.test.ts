@@ -65,8 +65,17 @@ test("registry: an account that kept the admin or the manager role is a warning 
   assert.deepEqual(await verdicts({ admin: ISSUER, roles: { manager: [QUORUM] } }), ["warn"], "the admin alone grants itself the role");
   assert.deepEqual(await verdicts({ admin: null, roles: { manager: [QUORUM, ISSUER, SECOND] } }), ["warn", "warn"], "a manager stays one after the admin renounced");
   const granted = await lines({ admin: null, over: "operator", roles: { manager: [QUORUM], operator: [SECOND] } });
-  assert.deepEqual(granted.map((l) => l.verdict), ["warn"]);
+  assert.deepEqual(granted.map((l) => l.verdict), ["warn", "warn"]);
   assert.match(granted[0]!.text, /GSECOND.*role that grants manager/);
+});
+
+test("registry: a role set over manager is a warning even with no holder: whoever administers that role climbs to manager", async () => {
+  // set_role_admin(manager, a), set_role_admin(a, b), b granted to an account: a is empty, and the account can give itself a, then manager.
+  const l = await lines({ admin: null, over: "a", roles: { manager: [QUORUM], a: [], b: [SECOND] } });
+  assert.deepEqual(l.map((x) => x.verdict), ["warn"], l.map((x) => x.text).join("\n"));
+  assert.match(l[0]!.text, /holders of the role a grant the manager role \(set_role_admin\).*without the quorum/);
+  const { roleAdmin: _r, ...old } = await readRegistryAccess(REGISTRY, 21, port({ admin: null, roles: { manager: [QUORUM] } }));
+  assert.deepEqual(registryAccessLines(old, QUORUM, BUILDS).map((x) => x.verdict), ["unchecked"], "a record that does not say is not a clean one");
 });
 
 test("registry: nobody left but the quorum's contract is an ok", async () => {

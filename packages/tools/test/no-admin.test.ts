@@ -101,10 +101,14 @@ test("no admin: the registry was the operator's alone, got one manager, the cont
 });
 
 test("no admin: what the registry said afterwards is judged as npm run verify judges it, and the operator was refused", () => {
-  const lines = registryAccessLines(record.registryAfter, record.contract, builds);
+  // The record is from before the role that administers `manager` was kept: alone it does not say that nobody is left.
+  assert.deepEqual(registryAccessLines(record.registryAfter, record.contract, builds).map((l) => l.verdict), ["unchecked"]);
+  // Its calls to the registry do: none is set_role_admin.
+  assert.ok(record.registryCalls.every((c) => read(c).call !== "set_role_admin"));
+  const lines = registryAccessLines({ ...record.registryAfter, roleAdmin: null }, record.contract, builds);
   assert.deepEqual(lines.map((l) => l.verdict), ["ok"]);
   assert.deepEqual([record.registryAfter.admin, record.registryAfter.managers], [null, [record.contract]]);
-  assert.deepEqual(registryAccessLines({ ...record.registryAfter, admin: record.operator }, record.contract, builds).map((l) => l.verdict), ["warn"]);
+  assert.deepEqual(registryAccessLines({ ...record.registryAfter, roleAdmin: null, admin: record.operator }, record.contract, builds).map((l) => l.verdict), ["warn"]);
   assert.deepEqual(record.operatorRefusedInSimulation.map((x) => x.call), ["rotate_key", "register_key", "grant_role", "revoke_role"]);
   for (const x of record.operatorRefusedInSimulation) assert.match(x.error, /2000/, x.call);
 });

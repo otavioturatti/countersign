@@ -15,7 +15,7 @@ import { pathToFileURL } from "node:url";
 
 import { Keypair, type xdr } from "@stellar/stellar-sdk";
 
-import { grant, planRenounce, readTarget, renounce, renounceSummary, type RenouncePort, type Target } from "../../cli/src/renounce.js";
+import { grant, namedInstance, planRenounce, readTarget, renounce, renounceSummary, type RenouncePort, type Target } from "../../cli/src/renounce.js";
 import { REPO_ROOT } from "../src/infra.js";
 import { REGISTRY_BUILDS, type HolderContract } from "../src/registry-access.js";
 
@@ -25,6 +25,7 @@ const BUILDS = new Set([BUILD]);
 const [QUORUM, REGISTRY, OTHER] = ["CQUORUM", "CREGISTRY", "COTHER"];
 const [OPERATOR, SECOND] = ["GOPERATOR", "GSECOND"];
 const KEY = "11".repeat(64);
+const WHERE = { file: "mine.json", reference: false, option: "" };
 
 interface World {
   build: string;
@@ -33,6 +34,9 @@ interface World {
   groupKey: string | null;
   registryKey: string | null;
   contracts: Record<string, HolderContract>;
+  /** Role to the role that administers it (set_role_admin), and the holders of roles other than manager. */
+  over: Record<string, string>;
+  holders: Record<string, string[]>;
   sent: string[];
   /** Reads that still answer with the roles of before the last transaction. */
   lag: number;
@@ -47,6 +51,8 @@ const world = (o: Partial<World> = {}): World => ({
   groupKey: KEY,
   registryKey: KEY,
   contracts: { [QUORUM]: { wasm: BUILD, registry: REGISTRY, auditorId: 0 } },
+  over: {},
+  holders: {},
   sent: [],
   lag: 0,
   ...o,
@@ -72,9 +78,9 @@ function port(w: World): RenouncePort {
         left -= 1;
         return v;
       }
-      if (fn === "get_role_admin") return undefined;
-      if (fn === "get_role_member_count") return role() === "manager" ? seen().managers.length : 0;
-      if (fn === "get_role_member") return seen().managers[args[1]!.u32()];
+      if (fn === "get_role_admin") return w.over[role()];
+      if (fn === "get_role_member_count") return role() === "manager" ? seen().managers.length : (w.holders[role()] ?? []).length;
+      if (fn === "get_role_member") return (role() === "manager" ? seen().managers : w.holders[role()]!)[args[1]!.u32()];
       if (fn === "get_auditor") return QUORUM;
       throw new Error(`unexpected ${fn}`);
     },
@@ -89,7 +95,7 @@ function port(w: World): RenouncePort {
 }
 
 const plan = async (w: World, operator = OPERATOR) => planRenounce(await readTarget(QUORUM, port(w)), operator, BUILDS);
-const run = async (w: World, confirm?: string, out: string[] = []) => renounce(QUORUM, OPERATOR, BUILDS, confirm, port(w), (l) => out.push(l));
+const run = async (w: World, confirm?: string, out: string[] = []) => renounce(QUORUM, OPERATOR, BUILDS, confirm, WHERE, port(w), (l) => out.push(l));
 
 test("renounce: without the code nothing is sent; with it, the manager role goes, then the admin, and nobody but the contract is left", async () => {
   const w = world();
@@ -134,6 +140,15 @@ test("renounce refuses what would not end with the contract alone, or could not 
   await assert.rejects(plan(world({ contracts: { [QUORUM]: { wasm: "cd".repeat(32), registry: REGISTRY, auditorId: 0 } } })), /not a build pinned by this repository/);
 });
 
+test("renounce refuses while a role is set over manager, held or not: the chain above it outlives the admin", async () => {
+  for (const holders of [{ b: [SECOND] }, { a: [SECOND] }, {}] as Record<string, string[]>[]) {
+    const w = world({ over: { manager: "a", a: "b" }, holders });
+    await assert.rejects(plan(w), /would not be enough, so nothing is sent: .*the role a grant the manager role \(set_role_admin\)/s);
+    await assert.rejects(run(w, "00000000"), /set_role_admin/);
+    assert.deepEqual(w.sent, []);
+  }
+});
+
 test("renounce refuses before the guardians' key is the registry's key: until then the operator may still be needed", async () => {
   await assert.rejects(plan(world({ groupKey: null, registryKey: null })), /the guardians have not made the key yet/);
   await assert.rejects(plan(world({ registryKey: null })), /finalize-key/);
@@ -155,11 +170,13 @@ test("renounce: stopped between the two, it goes on with the admin alone, under 
       if (what === "renounce admin") throw new Error("fetch failed");
     },
   });
-  await assert.rejects(run(w, (await plan(w)).code), /fetch failed/);
+  const old = (await plan(w)).code;
+  await assert.rejects(run(w, old), /fetch failed\. Run npm run operator -- renounce without --confirm.*use the new code/);
   assert.deepEqual([w.admin, w.managers], [OPERATOR, [QUORUM]]);
   delete w.onSend;
   const p = await plan(w);
   assert.deepEqual(p.steps, ["admin"]);
+  await assert.rejects(run(w, old), /is not the code/, "the same command again is refused: the message must not ask for it");
   assert.equal(await run(w, p.code), "renounced");
   assert.equal(w.admin, null);
 });
@@ -168,7 +185,7 @@ test("renounce waits for the RPC to show each step, and does not give up the adm
   const slow = world({ lag: 3 });
   assert.equal(await run(slow, (await plan(slow)).code), "renounced");
   const never = world({ lag: 1_000 });
-  await assert.rejects(run(never, (await plan(never)).code), /the registry does not show/);
+  await assert.rejects(run(never, (await plan(never)).code), (e: Error) => /the registry does not show/.test(e.message) && /without --confirm.*use the new code it shows/.test(e.message) && !/same command/.test(e.message));
   assert.deepEqual(never.sent, ["renounce manager"]);
 });
 
@@ -188,22 +205,50 @@ test("renounce fails out loud when the end is not the one it announced", async (
 });
 
 test("the summary says what is given up for good", async () => {
-  const text = renounceSummary(await plan(world())).join("\n");
+  const text = renounceSummary(await plan(world()), WHERE).join("\n");
   assert.match(text, /no other auditor id can ever get a key/);
   assert.match(text, /no later build of the contract/);
+});
+
+test("the summary names the instance file, says when it is the reference one, and counts the registry's other managers", async () => {
+  const other = { wasm: BUILD, registry: REGISTRY, auditorId: 3 };
+  const w = world({ managers: [OPERATOR, QUORUM, OTHER, "COTHER2"], contracts: { [QUORUM]: { ...other, auditorId: 0 }, [OTHER]: other, COTHER2: { ...other, auditorId: 4 } } });
+  const text = renounceSummary(await plan(w), { file: "reference/testnet.json", reference: true, option: "" }).join("\n");
+  assert.match(text, /instance +reference\/testnet\.json: this is the REFERENCE instance/);
+  assert.match(text, /auditor id 0/);
+  assert.match(text, /2 other contracts are managers of this registry/);
+  const own = renounceSummary(await plan(world()), WHERE).join("\n");
+  assert.match(own, /instance +mine\.json$/m);
+  assert.match(own, /no other contract is a manager/);
+});
+
+test("grant and renounce have no default instance; the reference one is recognised under any file name", () => {
+  const dir = mkdtempSync(join(tmpdir(), "warrant-where-"));
+  const p = (command: string, instance?: string) => ({ command, opts: instance ? { instance: [instance] } : {}, args: [], flags: new Set<string>() }) as unknown as Parameters<typeof namedInstance>[0];
+  try {
+    for (const c of ["grant", "renounce"]) assert.throws(() => namedInstance(p(c), {}, REPO_ROOT), new RegExp(`${c} needs the instance named.*--instance <file> or WARRANT_INSTANCE`));
+    const copy = join(dir, "a copy.json");
+    writeFileSync(copy, readFileSync(join(REPO_ROOT, "reference/testnet.json")));
+    assert.deepEqual(namedInstance(p("renounce"), { WARRANT_INSTANCE: copy }, REPO_ROOT).where, { file: copy, reference: true, option: "" });
+    assert.deepEqual(namedInstance(p("renounce", copy), { WARRANT_INSTANCE: "elsewhere.json" }, REPO_ROOT).where, { file: copy, reference: true, option: ` --instance "${copy}"` });
+    assert.equal(namedInstance(p("renounce", join(REPO_ROOT, "reference/no-admin.json")), {}, REPO_ROOT).where.reference, false);
+    assert.throws(() => namedInstance(p("renounce", join(dir, "none.json")), {}, REPO_ROOT), /there is no instance file/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("grant: makes the contract a manager and checks that the registry shows it; twice is once", async () => {
   const w = world({ managers: [OPERATOR], lag: 2 });
   const out: string[] = [];
-  assert.equal(await grant(QUORUM, OPERATOR, BUILDS, port(w), (l) => out.push(l)), true);
+  assert.equal(await grant(QUORUM, OPERATOR, BUILDS, WHERE, port(w), (l) => out.push(l)), true);
   assert.deepEqual([w.sent, w.managers], [[`grant ${QUORUM}`], [OPERATOR, QUORUM]]);
-  assert.equal(await grant(QUORUM, OPERATOR, BUILDS, port(w), (l) => out.push(l)), false);
+  assert.equal(await grant(QUORUM, OPERATOR, BUILDS, WHERE, port(w), (l) => out.push(l)), false);
   assert.equal(w.sent.length, 1);
   assert.match(out.join("\n"), /already a manager/);
-  await assert.rejects(grant(QUORUM, SECOND, BUILDS, port(world({ managers: [OPERATOR] })), () => {}), /GSECOND is not the registry's admin \(GOPERATOR\)/);
-  await assert.rejects(grant(QUORUM, OPERATOR, BUILDS, port(world({ managers: [], contracts: { [QUORUM]: { wasm: "cd".repeat(32), registry: REGISTRY, auditorId: 0 } } })), () => {}), /not a build pinned/);
-  await assert.rejects(grant(QUORUM, OPERATOR, BUILDS, port(world({ managers: [], lag: 1_000 })), () => {}), /the registry does not show/);
+  await assert.rejects(grant(QUORUM, SECOND, BUILDS, WHERE, port(world({ managers: [OPERATOR] })), () => {}), /GSECOND is not the registry's admin \(GOPERATOR\)/);
+  await assert.rejects(grant(QUORUM, OPERATOR, BUILDS, WHERE, port(world({ managers: [], contracts: { [QUORUM]: { wasm: "cd".repeat(32), registry: REGISTRY, auditorId: 0 } } })), () => {}), /not a build pinned/);
+  await assert.rejects(grant(QUORUM, OPERATOR, BUILDS, WHERE, port(world({ managers: [], lag: 1_000 })), () => {}), /the registry does not show/);
 });
 
 test("the contract's own configuration says which registry and which auditor id", async () => {
@@ -216,7 +261,7 @@ test("the command line: help and a mistyped option reach no network and send not
   const dir = mkdtempSync(join(tmpdir(), "warrant-renounce-"));
   const guard = pathToFileURL(join(REPO_ROOT, "packages/tools/test/no-network.mjs")).href;
   const operator = (...args: string[]) => {
-    const r = spawnSync(process.execPath, ["--import", "tsx", join(REPO_ROOT, "packages/cli/src/operator.ts"), ...args], { cwd: REPO_ROOT, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--import=${guard}`, WARRANT_HOME: dir, WARRANT_KEYSTORE: "off" } });
+    const r = spawnSync(process.execPath, ["--import", "tsx", join(REPO_ROOT, "packages/cli/src/operator.ts"), ...args], { cwd: REPO_ROOT, encoding: "utf8", env: { ...process.env, NODE_OPTIONS: `--import=${guard}`, WARRANT_HOME: dir, WARRANT_KEYSTORE: "off", WARRANT_INSTANCE: "" } });
     assert.doesNotMatch(r.stderr, /NETWORK/, args.join(" "));
     return r;
   };
@@ -225,9 +270,13 @@ test("the command line: help and a mistyped option reach no network and send not
       for (const h of ["--help", "-h"]) {
         const help = operator(c, h);
         assert.equal(help.status, 0);
-        assert.match(help.stdout, /operator -- renounce \[--confirm <code>\]/);
+        assert.match(help.stdout, /operator -- renounce \[--confirm <code>\] \[--instance <file>\]/);
       }
       assert.match(operator(c, "--yes").stderr, /--yes/);
+      // Without an instance named it stops there: it does not fall back on the reference one.
+      const bare = operator(c);
+      assert.equal(bare.status, 1);
+      assert.match(bare.stderr, /needs the instance named/);
       assert.match(operator(c, "now").stderr, /unexpected argument now/);
     }
     assert.match(operator("renounce", "--confirm", "xyz").stderr, /8 characters/);
@@ -258,6 +307,7 @@ test("the command itself: renounce without the code only reads; the code it show
     assert.match(shown.stdout, /CANNOT be undone by anyone[\s\S]*Nothing was sent/);
     assert.deepEqual([...shown.methods].sort(), ["getLedgerEntries", "simulateTransaction"], "reads, and nothing else");
     const code = /--confirm ([0-9a-f]{8})/.exec(shown.stdout)![1]!;
+    assert.match(shown.stdout, /instance .*no-admin\.json/);
     const other = command("--confirm", code === "00000000" ? "00000001" : "00000000");
     assert.match(other.stderr, /is not the code of what the registry shows now/);
     assert.deepEqual([...other.methods].sort(), ["getLedgerEntries", "simulateTransaction"]);

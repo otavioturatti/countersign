@@ -23,7 +23,9 @@
  * site/data/archive.js and says which ledger it stops at. Exit code 0 when
  * the question was answered, 1 when there was nothing to answer from, 2 on
  * bad usage or an unreadable instance file, 3 when a revealed scope names a
- * transfer that could not be read (the answer is incomplete).
+ * transfer that could not be read, or the parts the contract refused on a
+ * warrant that names the account could not all be looked for (a SKIP line says
+ * why): the answer is incomplete.
  */
 
 import { existsSync, readFileSync } from "node:fs";
@@ -170,7 +172,7 @@ export async function runHolder(a: HolderArgs, d: HolderDeps): Promise<number> {
     }
   }
   const answer: HolderAnswer = holderLookup(s, a.account);
-  const code = answer.unread.length > 0 ? INCOMPLETE : 0;
+  const code = answer.unread.length > 0 || answer.named.some((w) => w.refusedGaps.length > 0) ? INCOMPLETE : 0;
   if (a.json) {
     d.out(JSON.stringify({ source, ...(source === "recorded" ? { recordedIn: RECORD_PATH } : {}), ...(source === "snapshot" ? { recordedIn: a.snapshot } : {}), ...(networkError !== undefined ? { networkError } : {}), answer }, null, 2));
     return code;

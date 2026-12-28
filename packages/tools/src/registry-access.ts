@@ -6,8 +6,11 @@
  * can point future transfers at another key without the quorum. Transfers
  * already made stay encrypted to the key they were made under.
  *
- * What is read: the registry's code, its admin, every holder of `manager` and
- * of the role that administers it. Another contract that holds `manager` is
+ * What is read: the registry's code, its admin, every holder of `manager`, and
+ * the role that administers it, if one was set (set_role_admin), with its
+ * holders. Such a role is a warning even when nobody holds it: it can have an
+ * administering role of its own, and that one another, whose holder climbs to
+ * `manager` with no admin left. The registry's constructor sets none. Another contract that holds `manager` is
  * judged by its code: the Warrant builds of this repository write only the
  * auditor id of their own configuration. With the #983 registry an id bound
  * to a contract is written by that contract only, for good.
@@ -38,7 +41,9 @@ export interface RegistryAccess {
   /** Null: renounced. */
   admin: string | null;
   managers: string[];
-  /** The holders of the role that administers `manager`, when one was set: they can grant it too. */
+  /** The role that administers `manager` (get_role_admin): null when none was set; absent in records from before it was kept, and then nothing is said to be safe. */
+  roleAdmin?: string | null;
+  /** The holders of that role: they can grant `manager` too. */
   granters: string[];
   /** The address the auditor id is bound to (#983 only). */
   bound: string | null;
@@ -89,7 +94,7 @@ export async function readRegistryAccess(registry: string, auditorId: number, po
   }
   const contracts: RegistryAccess["contracts"] = {};
   for (const id of new Set([admin, ...managers, ...granters])) if (id?.startsWith("C")) contracts[id] = await port.contract(id);
-  return { registry, auditorId, wasm, admin: admin ?? null, managers, granters, bound, contracts };
+  return { registry, auditorId, wasm, admin: admin ?? null, managers, roleAdmin: over ?? null, granters, bound, contracts };
 }
 
 const list = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -129,8 +134,10 @@ export function registryAccessLines(a: RegistryAccess, contract: string, builds:
         : `${at}the account ${who} can still ${how} without the quorum: it is ${list(what)}. Transfers made after that would be encrypted to a key of its choice; those already made stay under the quorum's key`,
     });
   }
+  if (a.roleAdmin) lines.push({ verdict: "warn", text: `${at}the registry lets the holders of the role ${a.roleAdmin} grant the manager role (set_role_admin), with or without an admin: whoever holds it, or comes to hold it through a role that administers it in turn, can ${how} without the quorum` });
+  if (a.roleAdmin === undefined) lines.push({ verdict: "unchecked", text: `${at}whether a role of the registry grants the manager role was NOT checked: this record does not say` });
   if (own.length) lines.push({ verdict: "info", text: `${at}${own.length} other ${own.length === 1 ? "contract holds" : "contracts hold"} the manager role and cannot replace this key: each runs a Countersign build of this repository, which writes only its own auditor id (${[...new Set(own)].sort((x, y) => x - y).join(", ")})` });
-  if (!lines.some((l) => l.verdict === "warn")) lines.unshift({ verdict: "ok", text: `${at}nobody but the quorum's contract can replace the registry's key of auditor id ${id}: the registry has no admin, and no account holds a role that writes it` });
+  if (!lines.some((l) => l.verdict !== "info")) lines.unshift({ verdict: "ok", text: `${at}nobody but the quorum's contract can replace the registry's key of auditor id ${id}: the registry has no admin, no account holds a role that writes it, and no role grants that one` });
   return lines;
 }
 

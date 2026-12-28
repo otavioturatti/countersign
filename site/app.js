@@ -3411,18 +3411,34 @@
     return out;
   }
   var HORIZON_LAG = 120;
+  var unsignedOf = (s2, id) => (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id && !p.signed);
+  var unsignedText = (p) => `Horizon lists a failed deliver_item under the guardian's account ${p.account} with no signature of that account's own key, so it is NOT laid to the guardian: the account may sign with other keys (a joint account) or only have paid the fee, or the transaction is not of that account at all`;
   function refusedOf(s2, o) {
     const { id, checked, warrant: w } = o.wj;
     const guardians2 = s2.generations?.find((g) => g.generation === (w.generation ?? 1))?.guardians ?? s2.guardians;
     const seatOf = (address) => guardians2.find((g) => g.address === address)?.index ?? null;
-    return (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id).map((part) => {
+    return (s2.refused?.read?.parts ?? []).filter((p) => p.warrant === id && p.signed).map((part) => {
       const [seat, author] = [seatOf(part.account), seatOf(part.caller)];
       const b = part.slot === null ? void 0 : checked?.points[part.slot];
       const Ki = author === null ? null : o.keyOf(author);
       const right = b !== void 0 && Ki !== null && author !== null && o.authorityKey !== null && verifyPart({ u: unhex(part.u), v: unhex(part.v), proof: unhex(part.proof) }, author, Ki, unhex(b), o.authorityKey, o.instance, id, part.slot);
-      const held = checked?.parts.some((d2) => d2.guardian === author && d2.parts.some((x) => x.slot === part.slot)) ?? false;
-      return { part, seat, right, held, ...part.caller !== null && part.caller !== part.account ? { as: author === null ? part.caller : `guardian ${author}` } : {} };
+      const delivery = checked?.parts.find((d2) => d2.guardian === author && d2.parts.some((x) => x.slot === part.slot));
+      const event = s2.events.find((e) => e.name === "part_accepted" && e.topics[0] === id && Number(e.data?.guardian) === author && Number(e.data?.slot) === part.slot);
+      const before = event ? event.ledger < part.ledger : delivery !== void 0 && delivery.completedAt !== null && delivery.completedAt * 1e3 < Date.parse(part.closedAt);
+      const again = delivery !== void 0 && before;
+      const taken = delivery !== void 0 && !before ? { ledger: event?.ledger ?? null } : null;
+      return { part, seat, right, again, taken, ...part.caller !== null && part.caller !== part.account ? { as: author === null ? part.caller : `guardian ${author}` } : {} };
     });
+  }
+  function refusedGaps(s2, id) {
+    const { refused } = s2;
+    if (!refused) return [];
+    if (!refused.read) return [{ text: `refused parts were NOT looked for: the failed transactions of the guardians' accounts could not be read (${refused.why ?? "no reason recorded"})` }];
+    const r = refused.read;
+    const out = unsignedOf(s2, id).map((p) => ({ text: `refused parts, one NOT checked: ${unsignedText(p)}`, tx: p.tx }));
+    if (r.oldestLedger > (s2.deployedLedger ?? 0) && s2.deployedLedger !== void 0) out.push({ text: `refused parts before ledger ${r.oldestLedger} were NOT looked for: Horizon no longer has them, and the instance is of ledger ${s2.deployedLedger}` });
+    if (s2.ledger - r.toLedger > HORIZON_LAG) out.push({ text: `refused parts after ledger ${r.toLedger} were NOT looked for: the list read of the guardians' failed transactions ends there, ${s2.ledger - r.toLedger} ledgers before this reading; npm run verify reads it from Horizon again` });
+    return out;
   }
   function refusedLines(s2, o) {
     const { id } = o.wj;
@@ -3431,21 +3447,21 @@
       const { part: p } = r2;
       const who = r2.seat === null ? `account ${p.account}, a guardian of another generation of shares` : `guardian ${r2.seat}`;
       const where = `${who}, warrant ${id}, ${p.slot === null ? "no slot (the call is malformed)" : `slot ${p.slot}`}${r2.as ? `, in ${r2.as}'s name` : ""}`;
-      if (r2.right && r2.held) return line("info", `refused again: ${where}: a right part for a slot the contract has one for already; it leaves nothing new`, p.tx);
-      const left = `the failed transaction signed by the guardian's account${p.signed ? "" : " (not with the account's own key)"}`;
-      if (r2.right) return line("warn", `REFUSED PART: ${where}: it is the right one, sent when the contract would not take it (no vote, or too late); the contract kept nothing, but the part is public in ${left}, and the authority can decrypt it: with another guardian's part for slot ${p.slot}, it opens the transfer there if the scope names one`, p.tx);
+      if (r2.right && r2.again) return line("info", `refused again: ${where}: a right part for a slot the contract had one for already; it leaves nothing new`, p.tx);
+      const left = "the failed transaction signed by the guardian's account";
+      if (r2.right) {
+        const why = !r2.taken ? "it is the right one, sent when the contract would not take it (no vote, or too late); the contract kept nothing, but the part is" : r2.taken.ledger !== null ? `it is the right one, sent before the contract would take it: refused in ledger ${p.ledger}, accepted in ledger ${r2.taken.ledger}. From the refusal on the part was` : "it is the right one, and the contract holds one for that slot, but nothing read here shows that it had it before this refusal. From the refusal on the part was";
+        return line("warn", `REFUSED PART: ${where}: ${why} public in ${left}, and the authority can decrypt it: with another guardian's part for slot ${p.slot}, refused or accepted, it opens the transfer there if the scope names one`, p.tx);
+      }
       return line("warn", `REFUSED PART: ${where}: it does not verify against the warrant's blinded point there, so the contract kept nothing and suspended nobody; its bytes stay public in ${left}, and the authority can decrypt them. What it is a part of cannot be told from here; one guardian's part opens nothing by itself, the parts of two guardians for the same transfer open it`, p.tx);
     });
-    if (!o.wj.checked) return lines;
+    if (!o.wj.checked) return [...lines, ...unsignedOf(s2, id).map((p) => line("unchecked", `refused parts, one NOT checked: ${unsignedText(p)}`, p.tx))];
     const { refused } = s2;
-    if (!refused) return [...lines, line("info", "this reading did not look for refused parts (the failed transactions of the guardians' accounts)")];
-    if (!refused.read) return [...lines, line("unchecked", `refused parts were NOT looked for: the failed transactions of the guardians' accounts could not be read (${refused.why ?? "no reason recorded"})`)];
+    if (!refused) return [line("info", "this reading did not look for refused parts (the failed transactions of the guardians' accounts)")];
     const r = refused.read;
     const n2 = found.length;
-    lines.push(line("info", `failed transactions of the guardians' accounts, ledgers ${r.fromLedger} to ${r.toLedger}, as the testnet's Horizon lists them: ${n2 === 0 ? "no part" : `${n2} ${n2 === 1 ? "part" : "parts"}`} refused for this warrant. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show`));
-    if (r.oldestLedger > (s2.deployedLedger ?? 0) && s2.deployedLedger !== void 0) lines.push(line("unchecked", `refused parts before ledger ${r.oldestLedger} were NOT looked for: Horizon no longer has them, and the instance is of ledger ${s2.deployedLedger}`));
-    if (s2.ledger - r.toLedger > HORIZON_LAG) lines.push(line("unchecked", `refused parts after ledger ${r.toLedger} were NOT looked for: the list read of the guardians' failed transactions ends there, ${s2.ledger - r.toLedger} ledgers before this reading; npm run verify reads it from Horizon again`));
-    return lines;
+    if (r) lines.push(line("info", `failed transactions of the guardians' accounts, ledgers ${r.fromLedger} to ${r.toLedger}, as the testnet's Horizon lists them: ${n2 === 0 ? "no part" : `${n2} ${n2 === 1 ? "part" : "parts"}`} refused for this warrant. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show. That the list is whole, that each transaction failed and in which ledger is Horizon's word; npm run verify -- --history holds the transactions in it against the network's archives`));
+    return [...lines, ...refusedGaps(s2, id).map((g) => line("unchecked", g.text, g.tx))];
   }
   var isRefusedPart = (l) => l.verdict === "warn" && l.text.startsWith("REFUSED PART");
   var refusedNote = (lines) => lines.some(isRefusedPart) ? ", a part it refused" : "";
@@ -4515,7 +4531,7 @@
     if (s2.registryKey === null) out.push(fail(`registry ${short(s2.registry)} has no key for auditor id ${s2.auditorId}`));
     else if (s2.registryKey === gk.key) out.push(ok(`registry get_key(${s2.auditorId}) == K: every new transfer under auditor id ${s2.auditorId} is encrypted to the quorum${from}`, keyTx));
     else out.push(fail(`registry get_key(${s2.auditorId}) = ${short(s2.registryKey)} is NOT the group key: the registry's manager rotated it after the DKG (drift)`, keyTx));
-    for (const p of s2.refused?.read?.parts ?? []) if (!s2.warrants.some((w) => w.id === p.warrant)) out.push(warn(`REFUSED PART: guardian's account ${p.account} called deliver_item for ${p.warrant === null ? "no warrant (the call is malformed)" : `warrant ${p.warrant}, which does not exist`}; the contract kept nothing, and what it sent is public in the failed transaction`, p.tx));
+    for (const p of s2.refused?.read?.parts ?? []) if (!s2.warrants.some((w) => w.id === p.warrant)) out.push(!p.signed ? { verdict: "unchecked", text: `refused parts, one NOT checked: ${unsignedText(p)}`, tx: p.tx } : warn(`REFUSED PART: guardian's account ${p.account} called deliver_item for ${p.warrant === null ? "no warrant (the call is malformed)" : `warrant ${p.warrant}, which does not exist`}; the contract kept nothing, and what it sent is public in the failed transaction`, p.tx));
     out.push(info("Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled."));
     return out;
   }
@@ -6624,7 +6640,7 @@
     }
     const contracts = {};
     for (const id of /* @__PURE__ */ new Set([admin, ...managers, ...granters])) if (id?.startsWith("C")) contracts[id] = await port.contract(id);
-    return { registry, auditorId, wasm, admin: admin ?? null, managers, granters, bound, contracts };
+    return { registry, auditorId, wasm, admin: admin ?? null, managers, roleAdmin: over ?? null, granters, bound, contracts };
   }
   var list = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
   function registryAccessLines(a, contract, builds, label = "") {
@@ -6657,8 +6673,10 @@
         text: c ? `${at2}the contract ${who} is ${list(what)}, and nothing here shows that its code cannot ${how}` : `${at2}the account ${who} can still ${how} without the quorum: it is ${list(what)}. Transfers made after that would be encrypted to a key of its choice; those already made stay under the quorum's key`
       });
     }
+    if (a.roleAdmin) lines.push({ verdict: "warn", text: `${at2}the registry lets the holders of the role ${a.roleAdmin} grant the manager role (set_role_admin), with or without an admin: whoever holds it, or comes to hold it through a role that administers it in turn, can ${how} without the quorum` });
+    if (a.roleAdmin === void 0) lines.push({ verdict: "unchecked", text: `${at2}whether a role of the registry grants the manager role was NOT checked: this record does not say` });
     if (own2.length) lines.push({ verdict: "info", text: `${at2}${own2.length} other ${own2.length === 1 ? "contract holds" : "contracts hold"} the manager role and cannot replace this key: each runs a Countersign build of this repository, which writes only its own auditor id (${[...new Set(own2)].sort((x, y) => x - y).join(", ")})` });
-    if (!lines.some((l) => l.verdict === "warn")) lines.unshift({ verdict: "ok", text: `${at2}nobody but the quorum's contract can replace the registry's key of auditor id ${id}: the registry has no admin, and no account holds a role that writes it` });
+    if (!lines.some((l) => l.verdict !== "info")) lines.unshift({ verdict: "ok", text: `${at2}nobody but the quorum's contract can replace the registry's key of auditor id ${id}: the registry has no admin, no account holds a role that writes it, and no role grants that one` });
     return lines;
   }
   var readAccessOf = async (contract, port = liveRegistryPort) => {
@@ -8438,7 +8456,8 @@
         lateFlaggedAt: w.warrant.lateFlaggedAt,
         late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
         violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
-        refusedParts: s2.refused?.read ? refusedPartsOf(s2, w).filter((r) => !(r.right && r.held)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right })) : null,
+        refusedParts: s2.refused?.read ? refusedPartsOf(s2, w).filter((r) => !(r.right && r.again)).map((r) => ({ guardian: r.seat, slot: r.part.slot, tx: r.part.tx, right: r.right, takenLater: r.right && r.taken !== null })) : null,
+        refusedGaps: w.checked ? refusedGaps(s2, w.id) : [],
         authorityFaults: authorityFaults(w)
       });
     }
@@ -8473,7 +8492,7 @@
   }
   function refusedPartText(r) {
     const who = r.guardian === null ? "a former or later guardian" : `guardian ${r.guardian}`;
-    return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no violation was recorded, and the authority can read it in the failed transaction`;
+    return `${who} sent ${r.right ? "its" : "a"} part${r.slot === null ? "" : ` for slot ${r.slot}`}, which the contract refused${r.takenLater ? " before it took one for that slot, or at a time not known here; no" : `${r.right ? " (no vote, or too late)" : ""}; the contract kept nothing, no`} violation was recorded, and the authority can read it in the failed transaction`;
   }
 
   // site/src/holder-view.ts
@@ -8545,7 +8564,8 @@
           ...w.authorityFaults.map((f) => h("span", { class: "o-bad holder-violation" }, authorityFaultText(f).replace(/^b/, "B"))),
           ...w.violations.map((v) => h("span", { class: "o-bad holder-violation" }, `Guardian ${v.guardian} ${violationWords(v.kind)} (${v.kind}), recorded on ${utc(v.recordedAt)}`))
         ]),
-        w.refusedParts?.length ? row("Not kept", w.refusedParts.map((r) => h("span", { class: "o-warn holder-violation" }, `${refusedPartText(r).replace(/^[ag]/, (c) => c.toUpperCase())} `, tx(r.tx, void 0, "the failed transaction with the refused part")))) : null
+        w.refusedParts?.length ? row("Not kept", w.refusedParts.map((r) => h("span", { class: "o-warn holder-violation" }, `${refusedPartText(r).replace(/^[ag]/, (c) => c.toUpperCase())} `, tx(r.tx, void 0, "the failed transaction with the refused part")))) : null,
+        w.refusedGaps.length ? row("Not checked", w.refusedGaps.map((g) => h("span", { class: "holder-violation" }, `${g.text[0].toUpperCase()}${g.text.slice(1)}. `, g.tx ? tx(g.tx, void 0, "the transaction not laid to the guardian") : null))) : null
       )
     );
   }

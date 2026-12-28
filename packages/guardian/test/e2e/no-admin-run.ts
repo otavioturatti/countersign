@@ -176,7 +176,7 @@ async function renounce(): Promise<void> {
     await once("renounced", async () => ({ at: new Date().toISOString() }));
   }
   const access = await once("access", () => readAccessOf(inst.contract));
-  assert.deepEqual([access.admin, access.managers, access.granters], [null, [inst.contract], []], "the contract is the only one left");
+  assert.deepEqual([access.admin, access.managers, access.roleAdmin, access.granters], [null, [inst.contract], null, []], "the contract is the only one left");
   // What the operator could do an hour ago, asked again: the registry refuses it before anything is sent.
   await once("refused", async () => {
     const kp = run.operatorKey();

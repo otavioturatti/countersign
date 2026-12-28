@@ -27,12 +27,15 @@
  *                                      pinned build gets no registry role unless --grant-unpinned
  *   bind                               bound mode: bind_auditor(auditor id, this instance, operator) on
  *                                      the #983 registry, for an operator that holds its manager role
- *   grant                              v080 mode: grants the instance the registry's manager role, when deploy
+ *   grant [--instance <file>]          v080 mode: grants the instance the registry's manager role, when deploy
  *                                      could not, and checks that the registry shows it
- *   renounce [--confirm <code>]        v080 mode, once the guardians' key is in the registry: gives up the
+ *   renounce [--confirm <code>] [--instance <file>]
+ *                                      v080 mode, once the guardians' key is in the registry: gives up the
  *                                      operator's manager role and the registry's admin, for good, so that
  *                                      only the contract can replace the key (renounce.ts). Alone it shows
- *                                      what it would do and the code; with the code it does it
+ *                                      what it would do and the code; with the code it does it.
+ *                                      grant and renounce need the instance named (--instance or
+ *                                      WARRANT_INSTANCE): they have no default
  *   finalize-key                       writes the confirmed group key to the registry when the
  *                                      contract got the manager role (v080) or its binding (bound)
  *                                      only after the DKG or the proof of possession
@@ -85,7 +88,7 @@ import { idArg, one, parseCommandLine } from "./args.js";
 import { challengeInvalid, checkPublishedProofs } from "./challenge.js";
 import { OPERATOR } from "./commands.js";
 import { deploySummary, planDeploy } from "./deploy-plan.js";
-import { grant, renounce, renounceOptions, type RenouncePort } from "./renounce.js";
+import { grant, namedInstance, renounce, renounceOptions, type RenouncePort } from "./renounce.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 import { guardiansFile } from "./update-guardians.js";
 
@@ -106,11 +109,14 @@ const HELP = `Countersign operator (testnet only)
                      then prove possession of the key with their usual commands, right after the DKG.
                      br_judicial: no public trail (sealed orders).
   npm run operator -- bind                  bound mode, later: bind_auditor as the registry's manager
-  npm run operator -- grant                 v080 mode, later: grant the instance the registry's manager role
-  npm run operator -- renounce [--confirm <code>]
+  npm run operator -- grant [--instance <file>]
+                     v080 mode, later: grant the instance the registry's manager role
+  npm run operator -- renounce [--confirm <code>] [--instance <file>]
                      v080 mode, after the key ceremony: give up the operator's manager role and the
                      registry's admin, FOR GOOD, so that only the contract can replace the key.
                      Alone it shows what it would do and a code, and sends nothing; the code does it.
+                     grant and renounce have no default instance: name it with --instance or
+                     WARRANT_INSTANCE.
   npm run operator -- finalize-key          after the registry admin grants the manager role (or binds) late
   npm run operator -- flag-late <id>
   npm run operator -- challenge <id>       check the published proofs; challenge the invalid ones on chain
@@ -182,7 +188,7 @@ async function main(): Promise<void> {
           say(`registry manager role granted to the contract\n  ${explorerTx(grantTx)}`);
         } catch (err) {
           say(`could not grant the manager role as ${kp.publicKey()} (${errorMessage(err)}).`);
-          say(`The registry admin must call (npm run operator -- grant, as that account): grant_role(${d.contractId}, "manager", <admin>) on ${registry}; until then the third confirmation leaves the key pending and finalize_key writes it later.`);
+          say(`The registry admin must call (npm run operator -- grant --instance ${out}, as that account): grant_role(${d.contractId}, "manager", <admin>) on ${registry}; until then the third confirmation leaves the key pending and finalize_key writes it later.`);
         }
       }
       const file: InstanceFile = {
@@ -217,13 +223,12 @@ async function main(): Promise<void> {
     case "grant":
     case "renounce": {
       const { confirm } = renounceOptions(p);
-      const inst = loadInstance(instancePath(process.env, REPO_ROOT));
-      if (!inst.deployed) throw new Error("no deployed instance");
+      const { inst, where } = namedInstance(p, process.env, REPO_ROOT);
       const kp = operator();
       const builds = new Set(warrantPins(REPO_ROOT).map((x) => x.sha256));
       const port = registryPort(kp, new WarrantClient(inst.contract, inst.deployedLedger));
-      if (p.command === "grant") await grant(inst.contract, kp.publicKey(), builds, port, say);
-      else await renounce(inst.contract, kp.publicKey(), builds, confirm, port, say);
+      if (p.command === "grant") await grant(inst.contract, kp.publicKey(), builds, where, port, say);
+      else await renounce(inst.contract, kp.publicKey(), builds, confirm, where, port, say);
       return;
     }
     case "finalize-key": {
