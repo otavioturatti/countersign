@@ -28,6 +28,7 @@ const SENDERS: Record<string, string[][]> = {
   "dkg-failures": [["complaint"], ["setup"], ["finish"]],
   "request-run": [[]],
   "checked-run": [[]],
+  "no-admin-run": [[], ["renounce"]],
   "example:records": [[]],
   machines: [["local"], ["guardian", "1"], ["coordinator"]],
   doctor: [["--fix"]],
@@ -119,7 +120,7 @@ for (const option of ["--help", "-h"]) {
       assert.equal(r.code, 0, "exit code");
       assert.match(r.out, /testnet/i, "it says where it runs");
       assert.match(r.out, /--help/, "it lists its options");
-      if (["checked-run", "request-run"].includes(name)) assert.match(r.out, /about 2\d\s+minutes/, "it says how long it takes");
+      if (["checked-run", "request-run", "no-admin-run"].includes(name)) assert.match(r.out, /about 2\d\s+minutes/, "it says how long it takes");
     });
   });
 }
