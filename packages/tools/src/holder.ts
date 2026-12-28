@@ -68,6 +68,8 @@ export interface HolderWarrant {
   published: HolderGuardian[];
   /** Checked warrant: gave some but not all of its parts. */
   partial: HolderGuardian[];
+  /** Checked warrant with parts on chain: public from the moment they were posted, whatever happened at the notice date. */
+  partsPublic: boolean;
   /** When LATE was recorded, or null; `late` is also true for a warrant whose state is Late. */
   lateFlaggedAt: number | null;
   late: boolean;
@@ -179,6 +181,7 @@ export function holderLookup(s: Snapshot, account: string): HolderAnswer {
       delivered: w.warrant.delivered.map(seat),
       published: w.warrant.published.map(seat),
       partial: partialOf(w).map(seat),
+      partsPublic: w.checked?.parts.some((d) => d.parts.length > 0) ?? false,
       lateFlaggedAt: w.warrant.lateFlaggedAt,
       late: w.warrant.lateFlaggedAt !== null || w.status.state === "Late",
       violations: w.violations.map((v) => ({ guardian: v.guardian, kind: v.kind, slot: v.slot, recordedAt: v.recordedAt })),
@@ -240,9 +243,10 @@ export function transferSentence(t: HolderTransfer): string {
 
 export const R_E_CAUTION = "the R_e in the scope is not this transfer's: npm run verify reports it";
 
-export function lateText(w: Pick<HolderWarrant, "late" | "lateFlaggedAt">): string {
+export function lateText(w: Pick<HolderWarrant, "late" | "lateFlaggedAt" | "partsPublic">): string {
   if (!w.late) return "no LATE recorded";
-  return w.lateFlaggedAt !== null ? `LATE recorded on ${utc(w.lateFlaggedAt)}: nothing was published by the notice date plus its grace` : "LATE: nothing was published by the notice date plus its grace";
+  const what = `the scope was not revealed by the notice date plus its grace${w.partsPublic ? "; the guardians' parts had been public since they were posted" : ""}`;
+  return w.lateFlaggedAt !== null ? `LATE recorded on ${utc(w.lateFlaggedAt)}: ${what}` : `LATE: ${what}`;
 }
 
 export function deliveredText(w: Pick<HolderWarrant, "delivered" | "published" | "partial">): string {

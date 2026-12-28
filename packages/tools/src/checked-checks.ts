@@ -60,13 +60,20 @@ export function partLines(o: CheckedInput): CheckLine[] {
   // Two parts for one slot open the transfer it stands for, whole deliveries or not.
   const met = w.delivered.length >= 2 ? [] : checked.points.map((_, slot) => slot).filter((slot) => checked.parts.filter((d) => d.parts.some((p) => p.slot === slot)).length >= 2);
   if (met.length > 0) {
-    const revealed = o.wj.scope !== null;
-    out.push(
-      line(
-        revealed ? "info" : "warn",
-        `slot(s) ${met.join(", ")}: the parts of two guardians are on chain, so the authority can already open a transfer there, while the contract lists ${w.delivered.length} guardian(s) as delivered${revealed ? "; the scope was revealed all the same" : ". The scope is owed at the notice date as after two whole deliveries"}`,
-      ),
-    );
+    const { scope } = o.wj;
+    const said = (slots: number[], what: string) => `slot(s) ${slots.join(", ")}: the parts of two guardians are on chain, ${what}`;
+    const listed = `while the contract lists ${w.delivered.length} guardian(s) as delivered`;
+    if (!scope) out.push(line("warn", said(met, `so the authority can already open the transfer there if the sealed scope names one, ${listed}. The scope is owed at the notice date as after two whole deliveries`)));
+    else {
+      // A false point stands for something else than the scope says: its own line (pointLines) reports it.
+      const wrong = wrongPoints(scope.items.map(scopeItemOf), unhex(scope.salt), checked.points.map(unhex));
+      const named = met.filter((slot) => slot < scope.items.length && !wrong.includes(slot));
+      const empty = met.filter((slot) => slot >= scope.items.length && !wrong.includes(slot));
+      const fault = met.filter((slot) => wrong.includes(slot));
+      if (named.length > 0) out.push(line("info", said(named, `so the authority can open the transfer the scope names there, ${listed}; the scope was revealed all the same`)));
+      if (empty.length > 0) out.push(line("info", said(empty, "but the scope names no transfer there: they open nothing")));
+      if (fault.length > 0) out.push(line("info", said(fault, "and the blinded point there is not the one the scope gives: they open whatever that point stands for")));
+    }
   }
   return out;
 }

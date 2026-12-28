@@ -249,7 +249,7 @@ export function describe(e: EventJson, names: Names): { text: string; tone: Tone
       const never = nd.length ? `; ${guardians(nd)} approved and never delivered` : "";
       const some = list(d.partial);
       const part = some.length ? `; ${guardians(some)} posted only some of the parts` : "";
-      return { text: `LATE recorded: nothing was published by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}${part}${never}`, tone: "warn" };
+      return { text: `LATE recorded: the scope was not revealed by the notice date plus its grace${un.length ? `; unpublished deliveries of ${guardians(un)}` : ""}${part}${never}`, tone: "warn" };
     }
     case "scope_revealed":
       return { text: `Scope revealed: ${n(d.items) ?? "?"} transfer(s), accepted because it hashes to the scope hash committed at opening`, tone: "ok" };

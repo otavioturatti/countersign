@@ -70,6 +70,16 @@ test("an account that no revealed scope names gets a plain no, and only for the 
   assert.doesNotMatch(text, /cannot tell/);
 });
 
+test("LATE says the scope was not revealed, and that the parts of a checked warrant were public all along", () => {
+  assert.match(holderLines(holderLookup(demo(), ALICE)).join("\n"), /LATE recorded on .* UTC: the scope was not revealed by the notice date plus its grace$/m);
+  const s = parseSnapshot(readFileSync(join(REPO_ROOT, "reference/checked-snapshot.json"), "utf8"));
+  for (const w of s.warrants) w.warrant.lateFlaggedAt = w.warrant.noticeAt + 11;
+  const [w1, w2] = holderLines(holderLookup(s, s.transfers[0]!.transfer.from)).join("\n").split("Warrant 2:");
+  assert.match(w1!, /LATE recorded on .*not revealed by the notice date plus its grace; the guardians' parts had been public since they were posted/);
+  assert.match(w2!, /not revealed by the notice date plus its grace$/m, "no part was given");
+  assert.doesNotMatch(`${w1}${w2}`, /nothing was published/);
+});
+
 test("a false blinded point is the authority's violation: the holder sees it, recorded or not yet", async () => {
   const s = parseSnapshot(readFileSync(join(REPO_ROOT, "reference/checked-snapshot.json"), "utf8"));
   const alice = s.transfers[0]!.transfer.from;
