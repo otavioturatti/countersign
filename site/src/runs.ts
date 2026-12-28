@@ -52,7 +52,10 @@ export const REAL_WARRANT = { contract: "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GL
 
 const ONE_COMPUTER = "Three guardian accounts on one computer";
 
-/** The run whose operator gave up the registry: the answer to the reference instance's one warning. */
+/** The author's account gives up the admin of the reference instance's registry, the last of its two roles there. A test holds it against the evidence file. */
+export const RENOUNCED = { hash: "cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947", day: "Dec 28" } as const;
+
+/** The run whose operator gave up the registry before any account registered. */
 export const NO_ADMIN = "CCNLPV7J3GDZUZWFIP6KRTJU6SZQGM4WMKUMN65IMQQJ7PMMUW2AUJK6";
 
 export const RUNS: Run[] = [

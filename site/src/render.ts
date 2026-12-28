@@ -14,7 +14,7 @@ import type { Archive, InstanceRecord } from "./archive.js";
 import type { Comparison } from "./compare.js";
 import { h, s, type Child } from "./dom.js";
 import { VIOLATION_TEXT, shortHash, utc, type InstanceView, type Step, type Tone, type WarrantView } from "./model.js";
-import type { CheckReport } from "./live-check.js";
+import { keyClosed, type CheckReport } from "./live-check.js";
 import { notAsked, type Recheck } from "./recheck.js";
 import { REPO_URL, docLink, explorerAccount, explorerContract, explorerTx, type Run } from "./runs.js";
 
@@ -769,7 +769,7 @@ function warrantSection(e: Entry, w: WarrantView): HTMLElement {
 
 /** Who can write the registry's key, in the words of verify, when the live read says nobody but the contract. It is not in the archive, so without that read nothing is said. */
 function registryClosed(e: Entry): HTMLElement | null {
-  const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find((x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace")) : undefined;
+  const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find(keyClosed) : undefined;
   return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0]!.toUpperCase()}${l.text.slice(1)}.`) : null;
 }
 

@@ -68,7 +68,7 @@ const demos = (panel: FakeElement) => panel.byClass("check-demos")[0]!;
 test("nobody presses anything: the page opens, checks the reference instance and shows the count, and the button offers it again", async () => {
   const { page, panel } = open(network().fetch);
   await page.done;
-  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
+  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed\./);
   assert.equal(panel.all().find((e) => e.tagName === "button")!.textContent, "Check again");
 });
 
@@ -120,7 +120,7 @@ test("a demonstration the RPC fails to answer for is named, and does not stop th
   const { page, panel } = open(network((m, p) => (only.has(callKey(m, p)) ? 503 : null)).fetch);
   await page.done;
   assert.equal(page.live.state, "done");
-  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed/);
+  assert.match(panel.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed/);
   const box = demos(panel).textContent;
   assert.match(box, new RegExp(`${nameOf(FULL).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}: could not be read just now.*HTTP 503`));
   assert.match(box, /And \d+ checks on 1 demonstration: /);
@@ -150,7 +150,7 @@ test("pressed again, the reference instance is checked again and the demonstrati
   button.click();
   while (!/again/.test(button.textContent) || net.asked.length === before) await new Promise((r) => setTimeout(r, 5));
   await page.checked();
-  assert.match(panel.textContent, /49 ok, 1 warning, 0 failed\./);
+  assert.match(panel.textContent, /50 ok, 0 warnings, 0 failed\./);
   assert.match(demos(panel).textContent, /And \d+ checks on 2 demonstrations: /);
 });
 
@@ -259,7 +259,7 @@ test("weeks later, when the RPC keeps no event of any instance: the state is rea
   }) as typeof fetch;
   const { page, panel, doc } = open(forgot);
   await page.done;
-  assert.match(panel.byClass("check-head")[0]!.textContent, /^48 checks against the Stellar testnet, just now: 47 ok, 1 warning, 0 failed\.$/);
+  assert.match(panel.byClass("check-head")[0]!.textContent, /^48 checks against the Stellar testnet, just now: 48 ok, 0 warnings, 0 failed\.$/);
   assert.match(panel.byClass("check-head")[0]!.getAttribute("class")!, /tag-ok/);
   const every = panel.byClass("check-all")[0]!;
   assert.match(every.textContent, /2 more compare the ledger with a transfer from the repository's archive/);
@@ -272,7 +272,7 @@ test("weeks later, when the RPC keeps no event of any instance: the state is rea
   const agree = file.byClass("agree")[0]!.textContent;
   assert.match(agree, /^Archive = chain (\d+) of \1 permanent facts read the same live as in the archive; 45 event\(s\) are older than the RPC's 7 days and come from the repository's archive\. From a clone, npm run verify -- --reference --history looks for the recorded transactions/);
   const stamp = file.byClass("recheck")[0]!.textContent;
-  assert.match(stamp, /^Rechecked here .*49 ok, 1 warning\(s\)/);
+  assert.match(stamp, /^Rechecked here .*50 ok, 0 warning\(s\)/);
   // The seal still says who delivered: the contract's own state.
   const given = (r: typeof reference.live) => r!.snapshot!.warrants.map((w) => w.deliveries.map((d) => d.guardian));
   assert.deepEqual(given(reference.live), given(archive.reference.record));

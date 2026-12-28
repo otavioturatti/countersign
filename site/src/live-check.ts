@@ -222,6 +222,9 @@ const KEY_AT_RISK = /^the account (\S+) can still (?:replace the registry's key|
 /** Someone outside the quorum can replace the key the registry gives for this instance. */
 export const keyAtRisk = (x: CheckItem): boolean => x.verdict === "warn" && KEY_AT_RISK.test(x.text);
 
+/** Its opposite, read from the registry just now: no account can. */
+export const keyClosed = (x: CheckItem): boolean => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace");
+
 /** That warning in plain words. The full line, with the account, is in the list. */
 function riskSentence(at: CheckItem[]): string {
   const who = at.length > 1 ? `${at.length} accounts` : at[0]!.text.includes("the registry's admin") ? "the registry's admin" : "a manager of the registry";

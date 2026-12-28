@@ -6918,6 +6918,7 @@
   var checks = (n2) => `${n2} ${n2 === 1 ? "check" : "checks"}`;
   var KEY_AT_RISK = /^the account (\S+) can still (?:replace the registry's key|bind auditor id) /;
   var keyAtRisk = (x) => x.verdict === "warn" && KEY_AT_RISK.test(x.text);
+  var keyClosed = (x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace");
   function riskSentence(at2) {
     const who = at2.length > 1 ? `${at2.length} accounts` : at2[0].text.includes("the registry's admin") ? "the registry's admin" : "a manager of the registry";
     return `The warning: ${who}, outside the quorum, can still replace the key for future transfers. Transfers already made stay under the guardians' key.`;
@@ -7546,7 +7547,7 @@
   var doc2 = (path, anchor = "") => `${REPO_URL}/blob/main/${path}${anchor ? `#${anchor}` : ""}`;
   var REAL_WARRANT = { contract: "CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX", id: 2, guardians: [1, 2] };
   var ONE_COMPUTER = "Three guardian accounts on one computer";
-  var NO_ADMIN = "CCNLPV7J3GDZUZWFIP6KRTJU6SZQGM4WMKUMN65IMQQJ7PMMUW2AUJK6";
+  var RENOUNCED = { hash: "cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947", day: "Dec 28" };
   var RUNS = [
     {
       contract: "CAN5N2NQ2PRRLRYGJHPOQ3RXD4P2FMJVHSRKZFS52NRCCHTXV7RURGKF",
@@ -8501,7 +8502,7 @@
     );
   }
   function registryClosed(e) {
-    const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find((x) => x.from === "live" && x.verdict === "ok" && x.text.startsWith("nobody but the quorum's contract can replace")) : void 0;
+    const l = e.report?.live ? e.report.groups.flatMap((g) => g.items).find(keyClosed) : void 0;
     return l ? h("p", { class: "registry-closed" }, stamp("Registry, read live", "ok"), ` ${l.text[0].toUpperCase()}${l.text.slice(1)}.`) : null;
   }
   var refusalsOpen = /* @__PURE__ */ new Set();
@@ -8638,6 +8639,14 @@
     const all = [...c.live.failed, ...c.archive.failed, ...c.skipped, ...c.live.warned, ...c.archive.warned].filter(only);
     return all.length ? h("ul", { class: "check-lines check-named" }, all.map((x) => checkRow(short2 ? shortLine(x) : x, x.verdict, null))) : null;
   }
+  var closedLine = () => h(
+    "p",
+    { class: "check-key" },
+    h("strong", null, "No account can replace the guardians' key"),
+    ", only the quorum's contract. The author's account ",
+    h("a", { href: explorerTx2(RENOUNCED.hash), rel: "noopener", target: "_blank" }, "gave up its last role over it"),
+    ` on ${RENOUNCED.day}.`
+  );
   var plain = (why) => why.replace(/^[a-z][A-Za-z]+: /, "").replace(/^[a-z]/, (c) => c.toUpperCase()).replace(/\.$/, "");
   function mountCheck(body, o) {
     let running = null;
@@ -8668,19 +8677,12 @@
         replace(button, "Check again");
       }
     };
-    const answerResult = h("span", null);
-    const answer = h("p", { class: "check-why" }, "On ", h("a", { href: `#case-${NO_ADMIN}` }, "an instance recorded on Dec 28"), " the operator gave up that role after the key ceremony", answerResult, " (scripted guardians on one computer).");
-    const answered = (results) => {
-      const r = results.find((x) => x.contract === NO_ADMIN)?.report;
-      const c = r?.live ? countOf(r) : null;
-      replace(answerResult, c && c.live.made > 0 && c.live.warned.length + c.archive.warned.length + c.live.failed.length + c.archive.failed.length === 0 ? "; its check has no warning" : null);
-    };
     const show = (r) => {
       const v = verdictOf(r);
       const c = countOf(r);
       const where = `ledger ${r.ledger}, ${utcOf(r.at)}`;
       const sources = c.archive.made === 0 && c.skipped.length === 0 ? `All ${c.live.made} read live from the testnet at ${where}, in ${(r.ms / 1e3).toFixed(1)} s.` : `Read at ${where}, in ${(r.ms / 1e3).toFixed(1)} s.`;
-      replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), c.live.warned.some(keyAtRisk) ? answer : null);
+      replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), r.groups.some((g) => g.items.some(keyClosed)) ? closedLine() : null);
       replace(rest, named(r, (x) => !keyAtRisk(x)), list3(r, [sources, ...v.notes]));
     };
     const offline = (why, r) => {
@@ -8700,7 +8702,6 @@
     const demoBox = h("div", { class: "check-demos" });
     const demos = (results, total, done) => {
       const v = demosVerdict(results, total, done);
-      answered(results);
       const open = results.map((r) => {
         const lines = r.report && named(r.report, (x) => x.verdict === "fail");
         return lines ? [h("p", { class: "demo-more" }, `In ${r.name}:`), lines] : null;

@@ -346,5 +346,7 @@ test("the README opens with the new name, the people and the customer, and says 
   assert.doesNotMatch(other, /built separately/i, "say the order of the facts instead");
   assert.match(other, /It already had its own version of each/);
   for (const h of ["826083f", "befacfa", "c9fdbfc", "d31f573", "2e6e5ae"]) assert.ok(other.includes(h), `docs/PRIOR_ART.md must cite ${h}, added after reading the other entry`);
-  assert.match(section("README.md", "Guardians"), /still admin and manager of its auditor registry, and alone could replace the key for future transfers/);
+  assert.match(section("README.md", "Guardians"), /The author's, admin and manager of its registry until [A-Z][a-z]{2} \d+, 2026, gave up both roles for good[\s\S]*With two shares lost, nothing recovers it\./);
+  // What only the transactions can say (docs/EVIDENCE.md, section 29) must be filled in before this is published.
+  for (const doc of ["README.md", "docs/EVIDENCE.md", "docs/REFERENCE.md", "docs/THREAT_MODEL.md", "docs/PRIOR_ART.md", "docs/KEY_LIFECYCLE.md", "examples/gate/README.md"]) assert.doesNotMatch(read(doc), /AFTER-TX/, `${doc} still has a mark to fill in`);
 });

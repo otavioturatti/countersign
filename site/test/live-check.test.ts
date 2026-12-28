@@ -18,7 +18,7 @@ import { tally } from "../../packages/tools/src/ui.js";
 import { REPO_ROOT } from "../src/paths.js";
 import { instanceView } from "../src/model.js";
 import { renderCase } from "../src/render.js";
-import { NO_ADMIN, RUNS } from "../src/runs.js";
+import { NO_ADMIN, RENOUNCED, RUNS } from "../src/runs.js";
 import { countOf, demosVerdict, liveCheck, readCheck, recheckOf, recordedCheck, verdictOf, type CheckReport } from "../src/live-check.js";
 import { mountCheck, type CheckViewOptions } from "../src/live-check-view.js";
 import { useDocument } from "../src/dom.js";
@@ -54,16 +54,16 @@ test("the checks and their count are those of npm run verify -- --reference, all
   // The page's archive is of Dec 24, before verify printed the ledger the token was read at: every other line is the same text.
   // The two lines on the registry's roles end the setup, where the command prints them; the rest are the snapshot's.
   const setup = r.groups[0]!.items;
-  assert.deepEqual(setup.slice(-2).map((x) => x.verdict), ["warn", "info"]);
-  assert.match(setup.at(-2)!.text, /can still replace the registry's key of auditor id 21 without the quorum/);
+  assert.deepEqual(setup.slice(-2).map((x) => x.verdict), ["ok", "info"]);
+  assert.match(setup.at(-2)!.text, /nobody but the quorum's contract can replace the registry's key of auditor id 21: the registry has no admin/);
   assert.match(setup.at(-1)!.text, /other contracts hold the manager role and cannot replace this key/);
   const rest = items(r).filter((x) => !setup.slice(-2).includes(x));
   assert.deepEqual(rest.map((x) => [x.verdict, x.text]), cli.map((x) => [x.verdict, x.text]));
   const c = countOf(r);
   assert.equal(c.live.made, cli.filter((x) => ["ok", "warn", "fail"].includes(x.verdict)).length + 1);
-  assert.equal(c.live.passed, 49);
+  assert.equal(c.live.passed, 50);
   assert.deepEqual([c.archive.made, c.skipped.length], [0, 0]);
-  assert.equal(verdictOf(r).head, "50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed.");
+  assert.equal(verdictOf(r).head, "50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed.");
   assert.equal(last, r.answers);
   assert.ok(r.live && r.ledger > snapshot.ledger);
 });
@@ -122,11 +122,12 @@ test("once the admin renounced and no account is a manager, the same check is ok
   assert.match(half.more[0]!, /: a manager of the registry, outside the quorum, can still replace/);
 });
 
+const rolesUnread: Rpc = async (m, p) => {
+  if (p?.transaction === ask("get_admin")) throw new RpcError("simulateTransaction: the RPC answered HTTP 503", 503, true);
+  return network(m, p);
+};
 test("roles that cannot be read are a check not made, never a clean count", async () => {
-  const r = await run(async (m, p) => {
-    if (p?.transaction === ask("get_admin")) throw new RpcError("simulateTransaction: the RPC answered HTTP 503", 503, true);
-    return network(m, p);
-  });
+  const r = await run(rolesUnread);
   assert.deepEqual([countOf(r).live.made, countOf(r).skipped.length], [49, 1]);
   assert.match(countOf(r).skipped[0]!.text, /who can replace the registry's key was NOT checked: .*HTTP 503/);
   assert.equal(verdictOf(r).tone, "warn");
@@ -139,11 +140,11 @@ test("the live transfer is the archived one, field by field, and is read without
   const bare = structuredClone(record!);
   bare.snapshot!.transfers = [];
   const c = countOf(await run(network, { archived: bare }));
-  assert.deepEqual([c.live.passed, c.archive.made, c.skipped.length], [49, 0, 0]);
+  assert.deepEqual([c.live.passed, c.archive.made, c.skipped.length], [50, 0, 0]);
   // With no archive the scan of events starts at the RPC's first ledger, which the recording does not have.
   const start = snapshot.events[0]!.ledger;
   const none = countOf(await run((m, p) => network(m, m === "getEvents" && typeof p?.startLedger === "number" && p.startLedger < start ? { ...p, startLedger: start } : p), { archived: null }));
-  assert.deepEqual([none.live.passed, none.skipped.length], [49, 0], "no archive at all: the testnet alone answers every check");
+  assert.deepEqual([none.live.passed, none.skipped.length], [50, 0], "no archive at all: the testnet alone answers every check");
 });
 
 test("a published order's text is the repository's, and the check says so", async () => {
@@ -157,9 +158,9 @@ test("once the RPC forgets the transfer, only the checks that need it are the ar
   const c = countOf(r);
   const kept = items(r).filter((x) => x.from === "archive");
   assert.deepEqual(kept.map((x) => x.text.replace(/^event \S+ /, "")), ["the scope's R_e is the transfer's R_e on chain", "the scope's R_e is the transfer's R_e on chain"]);
-  assert.deepEqual([c.live.passed, c.archive.passed, c.skipped.length], [47, 2, 0]);
+  assert.deepEqual([c.live.passed, c.archive.passed, c.skipped.length], [48, 2, 0]);
   const v = verdictOf(r);
-  assert.equal(v.head, "48 checks against the Stellar testnet, just now: 47 ok, 1 warning, 0 failed.");
+  assert.equal(v.head, "48 checks against the Stellar testnet, just now: 48 ok, 0 warnings, 0 failed.");
   assert.match(v.notes.join("\n"), /^2 more compare the ledger with a transfer from the repository's archive, older than the RPC's 7 days: 2 ok, 0 warnings, 0 failed\.$/m);
   assert.equal(v.tone, "ok", "an event the RPC forgot is not a failure, nor a check not made");
   // Links survive the RPC's window: they are the archived events'.
@@ -178,7 +179,7 @@ test("a transfer neither the RPC nor the archive has is skipped by name, never c
   bare.snapshot!.transfers = [];
   const r = await run(later, { archived: bare });
   const c = countOf(r);
-  assert.deepEqual([c.live.made, c.live.passed, c.archive.made, c.skipped.length], [48, 47, 0, 2]);
+  assert.deepEqual([c.live.made, c.live.passed, c.archive.made, c.skipped.length], [48, 48, 0, 2]);
   const v = verdictOf(r);
   assert.equal(v.tone, "warn");
   assert.match(v.more.join(" "), /2 checks could not be made, so this run is not complete/);
@@ -210,7 +211,7 @@ test("a fact of the chain that does not check is a failure in the headline, not 
   const r = await run(otherKey);
   const v = verdictOf(r);
   assert.equal(v.tone, "bad");
-  assert.equal(v.head, "50 checks against the Stellar testnet, just now: 48 ok, 1 warning, 1 failed.");
+  assert.equal(v.head, "50 checks against the Stellar testnet, just now: 49 ok, 0 warnings, 1 failed.");
   assert.match(countOf(r).live.failed[0]!.text, /is NOT the group key/);
 });
 
@@ -246,7 +247,7 @@ test("before it is pressed the control claims no result; after, the count, the t
   const body = mounted({ run: (on) => run(network, { onAnswer: on }), recorded });
   assert.doesNotMatch(body.textContent, /\d+ ok/);
   await press(body);
-  assert.match(body.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
+  assert.match(body.textContent, /50 checks against the Stellar testnet, just now: 50 ok, 0 warnings, 0 failed\./);
   assert.match(body.textContent, /All 50 read live/);
   // The first screen has the count and the warning; when and where it was read is in the list.
   const every = body.byClass("check-all")[0]!;
@@ -308,24 +309,29 @@ test("the archive's record of that instance gives the counts of the repository's
   assert.ok(items(r).some((x) => /not in the archive: only a live read says/.test(x.text)));
 });
 
-test("next to the reference instance's warning the page names that instance, and says its check has no warning only once it has made it", async () => {
-  const doc = new FakeDocument();
-  useDocument(doc as unknown as Document);
-  const body = doc.createElement("div");
-  const view = mountCheck(body as unknown as HTMLElement, { run: async () => await run(network), recorded: () => null });
-  await view.start();
-  const said = () => body.byClass("check-why").map((x) => x.textContent);
-  const bare = "On an instance recorded on Dec 28 the operator gave up that role after the key ceremony (scripted guardians on one computer).";
-  assert.match(said()[0]!, /^The warning: the registry's admin, outside the quorum/);
-  assert.equal(said()[1], bare);
-  assert.equal(body.byClass("check-why")[1]!.all().find((x) => x.tagName === "a")!.getAttribute("href"), `#case-${NO_ADMIN}`);
-  const demo = (report: CheckReport | null) => view.demos([{ name: "x", contract: NO_ADMIN, report }], 1, true);
-  demo(recordedCheck(noAdmin, PAGE_PINS));
-  assert.equal(said()[1], bare);
-  demo(asRead([{ verdict: "warn", text: "the account G can still replace the registry's key of auditor id 0 without the quorum: it is a manager" }]));
-  assert.equal(said()[1], bare);
-  demo(asRead([closed]));
-  assert.equal(said()[1], bare.replace(" (scripted", "; its check has no warning (scripted"));
+test("the first screen says no account can replace the key, and links the renunciation, only when this run read it from the registry", async () => {
+  const drawn = async (o: Partial<CheckViewOptions>) => {
+    const body = mounted({ run: () => run(network), recorded, ...o });
+    await press(body);
+    return { said: body.byClass("check-key"), text: body.textContent };
+  };
+  const { said } = await drawn({});
+  assert.deepEqual(said.map((x) => x.textContent), ["No account can replace the guardians' key, only the quorum's contract. The author's account gave up its last role over it on Dec 28."]);
+  assert.equal(said[0]!.all().find((x) => x.tagName === "a")!.getAttribute("href"), `https://stellar.expert/explorer/testnet/tx/${RENOUNCED.hash}`);
+  // Not when an account still can, not when the roles were not read, not on the recorded state.
+  const warned = await drawn({ run: () => run(roles(ISSUER, [ISSUER, record!.contract])) });
+  assert.equal(warned.said.length, 0);
+  assert.match(warned.text, /The warning: the registry's admin, outside the quorum, can still replace/);
+  assert.equal((await drawn({ run: () => run(rolesUnread) })).said.length, 0);
+  assert.equal((await drawn({ run: async () => { throw new Error("no network"); } })).said.length, 0);
+});
+
+test("the renunciation the page links is the one in the repository's evidence, on the reference instance's own registry", () => {
+  const e = JSON.parse(readFileSync(join(REPO_ROOT, "contracts/warrant/evidence/testnet-reference-renounce-dec28.json"), "utf8"));
+  assert.deepEqual([e.contract, e.registry, e.account], [record!.contract, snapshot.registry, ISSUER]);
+  const last = e.transactions.at(-1);
+  assert.deepEqual([last.hash, last.function, last.result, last.closedAt.slice(0, 10)], [RENOUNCED.hash, "renounce_admin", "SUCCESS", "2026-12-28"]);
+  assert.equal(RENOUNCED.day, "Dec 28");
 });
 
 test("its case file shows verify's line on the registry when a live read gave it, and nothing in its place otherwise", () => {

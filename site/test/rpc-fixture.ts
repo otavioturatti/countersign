@@ -17,6 +17,8 @@ export interface Recording {
   note: string;
   contract: string;
   recordedAt: string;
+  /** When the registry's roles were read again, after the rest (record.ts --reference-registry). */
+  registryRecordedAt?: string;
   calls: Record<string, unknown>;
 }
 
