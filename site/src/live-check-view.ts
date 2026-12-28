@@ -40,12 +40,13 @@ function chip(x: CheckItem, live: boolean): Child {
     : h("span", { class: "src src-archive", title: live ? "The RPC no longer has the transfer this check needs: it came from the archive kept in the repository" : "Read from the archive kept in the repository" }, `archive${file}`);
 }
 
-function list(r: CheckReport): HTMLElement {
-  const n = r.groups.flatMap((g) => g.items).filter(counted).length;
+/** `about`: when and where it was read, and what else the count needs said. */
+function list(r: CheckReport, about: string[]): HTMLElement {
   return h(
     "details",
     { class: "check-all" },
-    h("summary", null, `See the ${n} checks one by one`),
+    h("summary", null, "See every check, one by one"),
+    about.map((a) => h("p", { class: "check-when" }, a)),
     r.groups.map((g) => [h("h3", null, g.title), h("ul", { class: "check-lines" }, g.items.map((x) => checkRow(x, x.verdict, chip(x, r.live))))]),
     h(
       "p",
@@ -116,8 +117,8 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
     const c = countOf(r);
     const where = `ledger ${r.ledger}, ${utcOf(r.at)}`;
     const sources = c.archive.made === 0 && c.skipped.length === 0 ? `All ${c.live.made} read live from the testnet at ${where}, in ${(r.ms / 1000).toFixed(1)} s.` : `Read at ${where}, in ${(r.ms / 1000).toFixed(1)} s.`;
-    replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), c.live.warned.some(keyAtRisk) ? answer : null, h("p", { class: "check-when" }, sources));
-    replace(rest, named(r, (x) => !keyAtRisk(x)), list(r)); // that warning is said in plain words above, and in full in the list
+    replace(status, h("p", { class: `check-head tag-${v.tone}` }, v.head), v.more.map((m) => h("p", { class: "check-why" }, m)), c.live.warned.some(keyAtRisk) ? answer : null);
+    replace(rest, named(r, (x) => !keyAtRisk(x)), list(r, [sources, ...v.notes])); // that warning is said in plain words above, and in full in the list
   };
 
   const offline = (why: string, r: CheckReport | null): void => {
@@ -127,7 +128,7 @@ export function mountCheck(body: HTMLElement, o: CheckViewOptions): CheckView {
       h("p", null, `${plain(why)}. Nothing was checked against the network.${o.pressed ? " Press Check again to try once more." : ""}`),
       r ? h("p", null, `${verdictOf(r).head} That state was recorded on ${r.at.slice(0, 10)} at ledger ${r.ledger} and is kept in the repository. ${verdictOf(r).more.join(" ")}`) : h("p", null, "There is no recorded result to show either: the archive did not load."),
     );
-    replace(rest, r ? [named(r), list(r)] : null);
+    replace(rest, r ? [named(r), list(r, verdictOf(r).notes)] : null);
   };
 
   // Drawn once and refilled, so a list the visitor opened stays open while the others arrive.

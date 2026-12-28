@@ -160,7 +160,7 @@ test("once the RPC forgets the transfer, only the checks that need it are the ar
   assert.deepEqual([c.live.passed, c.archive.passed, c.skipped.length], [47, 2, 0]);
   const v = verdictOf(r);
   assert.equal(v.head, "48 checks against the Stellar testnet, just now: 47 ok, 1 warning, 0 failed.");
-  assert.match(v.more.join("\n"), /^2 more compare the ledger with a transfer from the repository's archive, older than the RPC's 7 days: 2 ok, 0 warnings, 0 failed\.$/m);
+  assert.match(v.notes.join("\n"), /^2 more compare the ledger with a transfer from the repository's archive, older than the RPC's 7 days: 2 ok, 0 warnings, 0 failed\.$/m);
   assert.equal(v.tone, "ok", "an event the RPC forgot is not a failure, nor a check not made");
   // Links survive the RPC's window: they are the archived events'.
   assert.equal(items(r).filter((x) => x.tx).length, items(await run(network)).filter((x) => x.tx).length);
@@ -248,6 +248,10 @@ test("before it is pressed the control claims no result; after, the count, the t
   await press(body);
   assert.match(body.textContent, /50 checks against the Stellar testnet, just now: 49 ok, 1 warning, 0 failed\./);
   assert.match(body.textContent, /All 50 read live/);
+  // The first screen has the count and the warning; when and where it was read is in the list.
+  const every = body.byClass("check-all")[0]!;
+  assert.match(every.textContent, /^See every check, one by oneAll 50 read live from the testnet at ledger \d+/);
+  assert.doesNotMatch(body.textContent.replace(every.textContent, ""), /ledger \d+|read live/);
   assert.match(body.textContent, /ledger \d+/);
   assert.equal(body.byClass("check").length, items(await run(network)).length);
   assert.equal(body.byClass("src-live").length, 50);

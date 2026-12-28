@@ -11,6 +11,8 @@ import { test } from "node:test";
 
 import { useDocument } from "../src/dom.js";
 import { PAGE_PATH } from "../src/paths.js";
+import { REAL_WARRANT } from "../src/runs.js";
+import { loadArchive } from "../src/snapshot-cli.js";
 import { newTrial, type Movement } from "../src/trial.js";
 import { mountTrial } from "../src/trial-view.js";
 
@@ -78,12 +80,24 @@ test("the page walks the visitor through it: name, one part, two parts, the othe
   assert.match(text(), /Step 3 of 3/);
   assert.match(text(), /1,250\.00/);
   assert.match(text(), /balance right after it, 7,750\.00/);
+  const real = () => body.byClass("try-real").map((x) => x.all().find((y) => y.tagName === "a")!.getAttribute("href"));
+  assert.deepEqual(real(), [`#w-${REAL_WARRANT.contract}-2`]);
   button(/Try the other transfers/).click();
   assert.equal(body.byClass("try-still").length, MOVES.length - 1);
   assert.match(text(), /Two guardians who agree to cheat/);
+  assert.deepEqual(real(), [`#w-${REAL_WARRANT.contract}-2`]);
   button(/Start again/).click();
   assert.equal(made, 2);
   assert.match(text(), /Step 1 of 3/);
+});
+
+test("the warrant the end of it points to is the archive's: one transfer, opened by the two deliveries it names", () => {
+  const w = loadArchive()!.reference.record!;
+  assert.equal(w.contract, REAL_WARRANT.contract);
+  const real = w.snapshot!.warrants.find((x) => x.id === REAL_WARRANT.id)!;
+  assert.deepEqual(real.deliveries.map((d) => d.guardian).sort(), [...REAL_WARRANT.guardians]);
+  assert.equal(real.scope!.items.length, 1);
+  assert.equal(real.status.state, "Published");
 });
 
 test("a browser that cannot run it gets a sentence, not a broken page", () => {
