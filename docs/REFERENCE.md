@@ -291,7 +291,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
 3. **In this scheme a side channel is undetectable**, and two colluding guardians can open
-   anything. Violations see only what a guardian commits in its delivery; tracing is future work.
+   anything. Violations see only what a guardian commits in its delivery, and on a checked warrant a refused part brings none, though the authority can read it in the failed transaction ([PROTOCOL.md](PROTOCOL.md), section 16); tracing is future work.
 4. **A share is as safe as the guardian's account.** `share.json` and
    `identity.json` are encrypted at rest by default, the data key held by
    Windows DPAPI, the macOS keychain, the Linux Secret Service or a

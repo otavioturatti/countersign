@@ -1405,8 +1405,9 @@ it owes:
 - the guardian's command reveals the scope at the notice date if it has any
   part in, as after a whole delivery;
 - it posts the slots from 7 down to 0. The transfers take the first slots, so
-  unless the warrant names eight, a delivery cut off early has given nothing
-  that opens;
+  with `n` transfers the first `8 - n` parts open nothing. The next one can:
+  with seven transfers, two parts from each of two guardians open one, and
+  with eight, one part from each;
 - it does not begin, nor vote, with less than 120 s left before the expiry,
   and finishes one it began. On testnet guardian 1's eight parts entered
   eight consecutive ledgers, 40 s of 5 s each: 6477412
@@ -1468,15 +1469,30 @@ transfer's event before it approves; if two guardians go along, only
 reveal. The contract records an authority's fault but has no way
 to bar an authority. Two warrants over the same scope under the same salt
 would show the same points; the authority's command draws a fresh salt for
-each, and `scope_hash` would already show it. A refused part leaves a failed
-transaction, not a violation. A checked warrant costs more transactions and
+each, and `scope_hash` would already show it. A checked warrant costs more transactions and
 rent ([COSTS.md](COSTS.md)).
+
+**A refused part still reaches the authority.** The refusal keeps a part out
+of the contract, not out of sight: its bytes stay in the failed transaction,
+which is public, and the authority can decrypt them. If a guardian posts its
+partial of a transfer the warrant does not name, the contract refuses it
+(`BadProof`), and the authority has that partial all the same; with a second
+guardian's it opens the transfer. On an ordinary warrant such an item, once
+published, is a violation and suspends the guardian. Here nobody is suspended:
+a failed call writes nothing to the contract and emits no event, so neither
+the trail nor `npm run verify` shows it. What stays visible is the failed
+transaction itself, sent by the guardian's account with the part in its
+arguments, in the network's history for whoever looks there. As a deterrent it
+is a limit of the same kind as a leak through a side channel, which the
+contract cannot see either; the difference is this trace.
 
 An RPC that lies to a client can make it take the instance for one of the
 earlier build. The authority's client would then open an ordinary warrant.
-That shows on chain, and the guardians' `review` says it in a note of its
-own whenever a warrant is ordinary on a build that has checked deliveries; it
-does not refuse it, since `--ordinary` is a legitimate choice. A guardian told that a
+That shows on chain, and a guardian's `review` says it in a note of its
+own when a warrant is ordinary on a build that has checked deliveries, as long
+as the RPC that guardian reads tells it the true build: if the same RPC lies
+to the guardian too, the note does not appear. The review
+does not refuse such a warrant, since `--ordinary` is a legitimate choice. A guardian told that a
 checked warrant is an ordinary one would send a sealed bundle, and the
 contract refuses it (`CheckedWarrant`).
 

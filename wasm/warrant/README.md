@@ -10,7 +10,11 @@ checked deliveries (`contracts/warrant/src/checked.rs`).
 `warrant-a5717a36.wasm` is the build pinned as `warrant-dec20`
 (sha256 `a5717a3635d6e7a557902ba7db95d5293c50e7622ebeca2cb332845fc6d5a880`,
 119638 bytes, commit `892ad3b9`), the one the reference instance runs, not
-superseded: every function it has, `warrant-dec27` has unchanged. It is the
+superseded: `warrant-dec27` keeps every function it has, with the same
+arguments, and changes two outputs: what `status` returns and the event
+`warrant_late` gained the field `partial`, the guardians with only some of
+their parts of a checked warrant in. A client that decodes either with the
+older fields must be updated. It is the
 `warrant-dec18` build with
 the fixes of the verification of Dec 20 (the pin's note lists them).
 `warrant-01ec874a.wasm` is the build pinned as `warrant-dec18`
