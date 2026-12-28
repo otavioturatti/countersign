@@ -1,6 +1,6 @@
 /** Command line of `npm run guardian -- <command> ...`. */
 
-import { githubLogin } from "@warrant/chain";
+import { didYouMean, githubLogin } from "@warrant/chain";
 
 import { parseDuration } from "./duration.js";
 
@@ -61,7 +61,8 @@ function warrantId(v: string | undefined, cmd: string): number {
 
 /**
  * Splits `--name value` and `--name=value` options from the `positional`
- * arguments the command takes, and refuses any other word.
+ * arguments the command takes, and refuses any other word. `flags`: options
+ * already taken out (takeFlag), for the suggestion only.
  *
  * In PowerShell, npm runs through npm.ps1, which loses the `--` of
  * `npm run guardian -- init --label "Ana Souza"`. npm then keeps `--label` as
@@ -70,7 +71,7 @@ function warrantId(v: string | undefined, cmd: string): number {
  * put back here: its value is the word after the positional arguments (all
  * the remaining words for `--label`).
  */
-function options(args: string[], allowed: string[], positional: number, env: Env): { pos: string[]; opts: Record<string, string> } {
+function options(args: string[], allowed: string[], positional: number, env: Env, flags: string[] = []): { pos: string[]; opts: Record<string, string> } {
   const pos: string[] = [];
   const opts: Record<string, string> = {};
   for (let i = 0; i < args.length; i += 1) {
@@ -81,7 +82,7 @@ function options(args: string[], allowed: string[], positional: number, env: Env
     }
     const eq = a.indexOf("=");
     const name = eq >= 0 ? a.slice(2, eq) : a.slice(2);
-    if (!allowed.includes(name)) throw new Error(`unknown option --${name} (see npm run guardian -- --help)`);
+    if (!allowed.includes(name)) throw new Error(`unknown option --${name}${didYouMean(name, [...allowed, ...flags])} (see npm run guardian -- --help)`);
     if (eq >= 0) opts[name] = a.slice(eq + 1);
     else {
       const v = args[i + 1];
@@ -123,12 +124,12 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
     }
     case "review": {
       const h = takeFlag(rest, "history", env);
-      const { pos } = options(h.rest, [], 1, env);
+      const { pos } = options(h.rest, [], 1, env, ["history"]);
       return { command: "review", id: warrantId(pos[0], "review"), ...(h.on ? { history: true as const } : {}) };
     }
     case "approve": {
       const h = takeFlag(rest, "history", env);
-      const { pos, opts } = options(h.rest, ["wait", "confirm"], 1, env);
+      const { pos, opts } = options(h.rest, ["wait", "confirm"], 1, env, ["history"]);
       return { command: "approve", id: warrantId(pos[0], "approve"), wait: opts.wait === undefined ? APPROVE_WAIT : parseDuration(opts.wait), ...confirmCode(opts.confirm, "approve"), ...(h.on ? { history: true as const } : {}) };
     }
     case "reject": {
@@ -159,7 +160,7 @@ export function parseArgs(argv: string[], env: Env = {}): Command {
           i += 1;
         } else if (a.startsWith("--cards=")) cards.push(a.slice("--cards=".length));
         else if (a.startsWith("--confirm=")) confirm = a.slice("--confirm=".length);
-        else if (a.startsWith("--")) throw new Error(`unknown option ${a.split("=")[0]} (see npm run guardian -- --help)`);
+        else if (a.startsWith("--")) throw new Error(`unknown option ${a.split("=")[0]}${didYouMean(a.split("=")[0]!.slice(2), ["cards", "confirm", "allow-key-change"])} (see npm run guardian -- --help)`);
         else pos.push(a);
       }
       // PowerShell's npm.ps1 drops the --: npm keeps --confirm as its own setting and hands the code on as a word.

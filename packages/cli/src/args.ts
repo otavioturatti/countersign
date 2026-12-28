@@ -2,15 +2,39 @@
 
 import { readFileSync } from "node:fs";
 
+import { didYouMean } from "@warrant/chain";
+
 export interface Parsed {
   command: string;
   pos: string[];
   opts: Record<string, string[]>;
 }
 
-/** `flags`: the options that take no value (on when given); `--name=value` is refused for them. */
-export function parseCommandLine(argv: string[], flags: string[] = []): Parsed {
+/** What one subcommand takes: options with no value, options with one, and how many plain words (none by default). */
+export interface Accepts {
+  flags?: string[];
+  values?: string[];
+  words?: number;
+}
+
+/** A command's subcommands (commands.ts); `any`: for a first word that is none of them. */
+export interface Known {
+  npm: string;
+  commands: Record<string, Accepts>;
+  any?: Accepts;
+}
+
+/**
+ * `flags`: the options that take no value (on when given); `--name=value` is refused for them.
+ * `known`: what each subcommand accepts; any other option or word is refused, so that
+ * `open --expire 5m` does not open a warrant with the default expiry.
+ */
+export function parseCommandLine(argv: string[], flags: string[] = [], known?: Known): Parsed {
   const [command = "help", ...rest] = argv;
+  // An unknown subcommand has no list: the command refuses it by its name.
+  const accepts = known && (Object.hasOwn(known.commands, command) ? known.commands[command] : known.any);
+  if (accepts) flags = accepts.flags ?? [];
+  const where = known && accepts && accepts !== known.any ? ` for ${command}` : "";
   const pos: string[] = [];
   const opts: Record<string, string[]> = {};
   for (let i = 0; i < rest.length; i += 1) {
@@ -19,10 +43,15 @@ export function parseCommandLine(argv: string[], flags: string[] = []): Parsed {
     if (a === "--help" || a === "-h") return { command: "help", pos: [], opts: {} };
     if (!a.startsWith("--")) {
       pos.push(a);
+      if (accepts && pos.length > (accepts.words ?? 0)) throw new Error(`unexpected argument ${a}${where} (npm run ${known!.npm} -- --help)`);
       continue;
     }
     const eq = a.indexOf("=");
     const name = eq >= 0 ? a.slice(2, eq) : a.slice(2);
+    if (accepts) {
+      const all = [...flags, ...(accepts.values ?? [])];
+      if (!all.includes(name)) throw new Error(`unknown option --${name}${where}${didYouMean(name, all)} (npm run ${known!.npm} -- --help)`);
+    }
     // A flag is on when given and off when left out: --force=no would otherwise read as yes (verification of Dec 20, N3).
     if (eq >= 0 && flags.includes(name)) throw new Error(`--${name} is a flag and takes no value: give --${name} alone, or leave it out`);
     let v: string;
@@ -30,7 +59,7 @@ export function parseCommandLine(argv: string[], flags: string[] = []): Parsed {
     else if (flags.includes(name)) v = "true";
     else {
       const next = rest[i + 1];
-      if (next === undefined) throw new Error(`--${name} needs a value`);
+      if (next === undefined || next.startsWith("--")) throw new Error(`--${name} needs a value`);
       v = next;
       i += 1;
     }
