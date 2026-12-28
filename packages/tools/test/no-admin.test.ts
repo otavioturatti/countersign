@@ -67,7 +67,7 @@ function read(c: Call): { source: string; call: string; args: unknown[]; to: str
   const tx = TransactionBuilder.fromXDR(c.envelope, TESTNET.passphrase) as Transaction;
   assert.equal(tx.hash().toString("hex"), c.hash);
   assert.ok(tx.signatures.some((s) => Keypair.fromPublicKey(tx.source).verify(tx.hash(), s.signature())), `${c.call} is signed by its source`);
-  assert.equal(resultName(c.resultXdr), "txSuccess");
+  assert.equal(resultName(c.resultXdr), "txSuccess: invokeHostFunctionSuccess");
   assert.equal(tx.operations.length, 1);
   const f = tx.operations[0]!.type === "invokeHostFunction" ? tx.operations[0]!.func : assert.fail("not a contract call");
   if (f.switch().name === "hostFunctionTypeCreateContractV2") {

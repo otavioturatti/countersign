@@ -1,7 +1,7 @@
 /**
  * npm run no-admin-run: an instance whose registry has no admin and no manager
  * but the quorum's contract, on the Stellar testnet, from an empty registry to
- * the public check (about 25 minutes; every guardian, operator, authority and
+ * the public check (about 20 minutes; every guardian, operator, authority and
  * verify command is its own process).
  *
  *   The operator deploys a new registry and token, and the instance from three
@@ -23,7 +23,8 @@
  *   (the three guardians: npm run guardian, within an hour of each other)
  *   renounce     the operator gives up the registry
  *   open         two transfers and the warrant over them; --notice says when it is published (default 24h)
- *   (two guardians: npm run guardian -- approve 1)
+ *                (again after a warrant that expired or was refused: a new one over the same transfers)
+ *   (two guardians: npm run guardian -- approve <the number it says>)
  *   finish       the amounts, the trail at the notice date, verify, and the record
  *
  * With WARRANT_WRITE_EVIDENCE=1 it writes the record: the instance file (without
@@ -231,6 +232,12 @@ async function open(notice: string): Promise<void> {
     );
   }
   await closeProvers();
+  const chain = new WarrantClient(inst.contract, inst.deployedLedger);
+  const before = await chain.warrantCount();
+  if ("opened" in state.done && ["Expired", "Rejected"].includes((await chain.status(before)).state)) {
+    run.log(`warrant ${before} ended without two approvals: opening another`);
+    delete state.done.opened;
+  }
   await once("opened", async () => {
     const legal = join(run.dir, "order.txt");
     writeFileSync(legal, LEGAL);
@@ -238,30 +245,33 @@ async function open(notice: string): Promise<void> {
     const said = await authority(["open", ...sent.flatMap((t) => ["--tx", t]), "--legal-file", legal, "--notice", `${seconds}s`, "--expires", `${seconds - Math.min(600, Math.round(seconds / 12))}s`, "--record"]);
     assert.match(said, /checked warrant: the contract verifies each guardian's part/);
   });
-  const rec = (await new WarrantClient(inst.contract, inst.deployedLedger).warrant(1))!;
-  run.log(`warrant 1 is open: two guardians approve it before ${new Date(rec.expiresAt * 1000).toISOString()}; the notice date is ${new Date(rec.noticeAt * 1000).toISOString()}`);
+  const id = await chain.warrantCount();
+  const rec = (await chain.warrant(id))!;
+  run.log(`warrant ${id} is open: two guardians approve it before ${new Date(rec.expiresAt * 1000).toISOString()}; the notice date is ${new Date(rec.noticeAt * 1000).toISOString()}`);
 }
 
 async function finish(): Promise<void> {
   const inst = contractOf();
   const chain = new WarrantClient(inst.contract, inst.deployedLedger);
-  const status = await chain.status(1);
-  if (status.delivered.length < 2) throw new Error(`warrant 1 has ${status.delivered.length} of 2 deliveries: two guardians run npm run guardian -- approve 1 first`);
+  const id = await chain.warrantCount();
+  if (id === 0) throw new Error("run the open step first");
+  const status = await chain.status(id);
+  if (status.delivered.length < 2) throw new Error(`warrant ${id} has ${status.delivered.length} of 2 deliveries: two guardians run npm run guardian -- approve ${id} first`);
   const amounts = await once("amounts", async () => {
-    assert.equal(((await authority(["result", "1"])).match(/^OPENED transfer/gm) ?? []).length, 2);
-    const r = await openResult(chain, loadAuthority(run.home("authority"))!, new RpcTransferLookup(inst.token), 1);
+    assert.equal(((await authority(["result", String(id)])).match(/^OPENED transfer/gm) ?? []).length, 2);
+    const r = await openResult(chain, loadAuthority(run.home("authority"))!, new RpcTransferLookup(inst.token), id);
     assert.ok(r.events.every((x) => x.cTransferOk && x.channelsAgree));
     assert.deepEqual(r.events.map((x) => x.amount), [...AMOUNTS], "the amounts Alice sent");
     return r.events.map((x) => x.amount.toString());
   });
-  const { noticeAt } = (await chain.warrant(1))!;
+  const { noticeAt } = (await chain.warrant(id))!;
   for (let now = await ledgerTime(); now < noticeAt + 1; now = await ledgerTime()) {
     run.log(`waiting ${noticeAt + 1 - now} s for the notice date`);
     await sleep(Math.min(60, noticeAt + 2 - now) * 1000);
   }
-  await once("published", () => authority(["publish", "1", "--record"]));
+  await once("published", () => authority(["publish", String(id), "--record"]));
   // That command prints its transaction on a line of its own.
-  for (const t of run.txs) if (t.what === "") t.what = "the scope of warrant 1 revealed at the notice date";
+  for (const t of run.txs) if (t.what === "") t.what = `the scope of warrant ${id} revealed at the notice date`;
 
   // Every contract entry the run touched, kept for about 90 days.
   const ttl = await once("ttl", async () => {

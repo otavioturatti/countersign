@@ -6,7 +6,8 @@
  * auditor id without the quorum (docs/THREAT_MODEL.md, "Registry admin").
  * `grant` makes the instance's contract a manager. `renounce` then gives up
  * the operator's manager role and the registry's admin, in that order: from
- * then on only the contract writes the key, and nobody can change that back.
+ * then on only the contract can write the key, which it does with the key its
+ * guardians made, and nobody can change that back (docs/KEY_LIFECYCLE.md).
  *
  * `renounce` refuses to run unless
  *   - the contract already holds the manager role and runs a pinned build;
@@ -95,10 +96,11 @@ export function renounceSummary(p: RenouncePlan): string[] {
     "",
     `This sends ${p.steps.length === 1 ? "one transaction" : "two transactions"}, signed by the operator, and CANNOT be undone by anyone:`,
     ...p.steps.map((s, i) => `  ${i + 1}. ${does[s]}`),
-    "Afterwards only the contract, and so two of its three guardians, can replace this key. It also means:",
-    "  - if two of the three shares are lost, the key can never be replaced;",
+    "Afterwards the key of this auditor id never changes: only the contract can write it, and it writes the key its guardians made. It also means:",
+    "  - guardians can still be replaced, with the same key (npm run guardian -- reshare);",
+    "  - if two of the three shares are lost or stolen, no new key can take the place of this one;",
     "  - no other auditor id can ever get a key in this registry;",
-    "  - no later build of the contract can take this key's place: a new build needs a new registry and token.",
+    "  - no later build of the contract can take over this id: it needs a new registry and token.",
   ];
 }
 
