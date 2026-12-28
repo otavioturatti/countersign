@@ -611,8 +611,8 @@ and accepted for this version:
   - The contract does not know that warrants form a request: an authority can
     ask for the same transfers one by one, with no statement, and the review
     then makes no claim about completeness.
-- **What the recorded attacks show.** 18 attacks were refused by the contract
-  on testnet ([EVIDENCE.md](EVIDENCE.md), section 24). They are the ones we
+- **What the recorded attacks show.** 27 attacks were refused by the contract
+  on testnet on the build `warrant-dec27`, and 18 of them on `warrant-dec20` too ([EVIDENCE.md](EVIDENCE.md), section 24). They are the ones we
   thought of, not a proof that no other works. The error codes come from
   diagnostic events the RPC keeps about 7 days; the ledger and the history
   archives keep only that the call trapped, so afterwards the codes rest on

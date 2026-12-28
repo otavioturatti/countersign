@@ -20,7 +20,7 @@ npm run demo              # about 8 minutes, on testnet, with a cheating guardia
 npm run verify -- --reference   # rechecks the instance held by three people
 ```
 
-`npm test` runs 1036 tests (1072 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
+`npm test` runs 1045 tests (1083 with subtests), `npm run test:repo` runs 69 repository checks and `cargo test --release` runs 150 contract tests. Commands: [docs/REFERENCE.md](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit (December 2026). The project was named Warrant until Dec 27, 2026; commands and folders keep that name.
 
@@ -92,7 +92,7 @@ New instances get the build `warrant-dec27`, with checked delivery. The referenc
 | A warrant for 25 XLM; two guardians deliver, and the amount matches the sender's wallet | [6a41a474...](https://stellar.expert/explorer/testnet/tx/6a41a474aebfb068e75665aee1c073489cbf7e21ba6f1c72bedfa9586236bde7) |
 | A cheating guardian's extra item: recorded, suspended | [c1c6a893...](https://stellar.expert/explorer/testnet/tx/c1c6a8935654c87292359763955d74b734d0758b298168cfe97a9b638d41c911) |
 
-The contract refused all [18 attacks](docs/EVIDENCE.md#24-dec-27-18-attacks-sent-to-the-testnet) we sent. [Every step](docs/REFERENCE.md#the-recorded-run-of-dec-20), [every run](docs/EVIDENCE.md).
+The new build, `warrant-dec27`, refused all [27 attacks](docs/EVIDENCE.md#24-dec-27-and-28-attacks-sent-to-the-testnet). [Every step](docs/REFERENCE.md#the-recorded-run-of-dec-20), [every run](docs/EVIDENCE.md).
 
 ## Guardians
 
