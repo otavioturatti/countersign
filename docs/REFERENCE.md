@@ -66,7 +66,7 @@ npm run machines -- check # read-only: the public run on three machines with a c
 npm run guardian-proofs   # each guardian's account signed its GitHub name, and posted it from there
 npm test                  # every package, the page and the example, no network
 npm run typecheck
-npm run doctor            # read-only: Node, testnet RPC, Friendbot, our verifier, and the time to live (TTL) of every contract the demo uses
+npm run doctor            # read-only: Node, testnet RPC, whether the ledgers are full, Friendbot, our verifier, and the time to live (TTL) of every contract the demo uses
 npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
 npm run report            # writes warrant-report.html, one file that opens offline
 npm run archive           # read-only: saves the token's events, and the reference instance's transactions, beyond the RPC's 7-day window (run it daily)
@@ -81,14 +81,15 @@ stops there: it sends nothing and does not touch the network. `authority`, `oper
 option they do not know, before they touch the network, and suggest a close one when there is one: "unknown option --expire for open: did
 you mean --expires?".
 
-On Dec 28, 2026, `npm test` runs 1127 tests (1170 in the runner's count, with subtests) and `npm run test:repo` runs 69
+On Dec 28, 2026, `npm test` runs 1130 tests (1173 in the runner's count, with subtests) and `npm run test:repo` runs 69
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
 
 **When the network is full.** `WARRANT_INCLUSION_FEE` is the most each operation offers for a place in a ledger, in stroops: a whole
 number from 100 to 10000000, 100000 (0.01 XLM) when it is not set. The network charges 100 while there is room, and in a full ledger the
-lowest offer that got in, never more than ours ([COSTS.md](COSTS.md)). A transaction that no ledger took in time says so: run the same command again.
+lowest offer that got in, never more than ours ([COSTS.md](COSTS.md)). A transaction that no ledger took is sent again one time, once it has
+expired and cannot enter any more; after that the error says that the network may be full: run the same command again. `npm run doctor` says when it is.
 
 **A holder's question.** `npm run holder -- <G...> --reference` tells an account holder which warrants name a
 transfer they sent or received: state, authority, dates, approvals, deliveries, `LATE`, violations and, on a checked warrant, the parts the contract refused. When those could not all be looked for, a SKIP line says why and the command exits 3. The page answers
