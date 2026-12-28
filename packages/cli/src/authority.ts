@@ -57,6 +57,7 @@ import {
   scopeFromTransfers,
   type AuthorityIdentity,
 } from "./authority-core.js";
+import { AUTHORITY } from "./commands.js";
 import { HANDOFF_LIMITS, fileHandOff } from "./cosign.js";
 import { dateUtc, openRequest, prepareRequest, preparedFromJson, preparedToJson, type PreparedRequest } from "./request.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
@@ -152,7 +153,7 @@ function signing(p: Parsed): AuthorityIdentity {
 }
 
 async function main(): Promise<void> {
-  const p = parseCommandLine(process.argv.slice(2), ["record", "unapproved", "dry-run", "partial", "ordinary"]);
+  const p = parseCommandLine(process.argv.slice(2), [], AUTHORITY);
   switch (p.command) {
     case "help":
       say(HELP);

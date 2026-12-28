@@ -72,7 +72,8 @@ import {
 
 import { idArg, one, parseCommandLine } from "./args.js";
 import { challengeInvalid, checkPublishedProofs } from "./challenge.js";
-import { DEPLOY_FLAGS, deploySummary, planDeploy } from "./deploy-plan.js";
+import { OPERATOR } from "./commands.js";
+import { deploySummary, planDeploy } from "./deploy-plan.js";
 import { readSecretJson, warrantHome, writeSecretJson } from "./store.js";
 import { guardiansFile } from "./update-guardians.js";
 
@@ -116,7 +117,7 @@ function operator(): Keypair {
 }
 
 async function main(): Promise<void> {
-  const p = parseCommandLine(process.argv.slice(2), [...DEPLOY_FLAGS]);
+  const p = parseCommandLine(process.argv.slice(2), [], OPERATOR);
   switch (p.command) {
     case "help":
       say(HELP);
