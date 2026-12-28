@@ -11,6 +11,7 @@ import { nativeToScVal, xdr } from "@stellar/stellar-sdk";
 
 import { loadDeployment, saveDeployment } from "./deployment.js";
 import { ROOT, deployContract, explorerContract, friendbot, invoke, keypair, log, openLog, uploadWasm } from "./net.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
 const bytes = (h: string) => xdr.ScVal.scvBytes(Buffer.from(h, "hex"));
 
@@ -45,4 +46,6 @@ async function main(): Promise<void> {
   log(`  returned ${r4.returnValue!.b()}`);
 }
 
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "gate:bench");
 await main();

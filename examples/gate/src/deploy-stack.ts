@@ -26,6 +26,7 @@ import { secureScalar, scalarHex } from "@warrant/core";
 
 import { loadDeployment, saveDeployment } from "./deployment.js";
 import { NET, ROOT, explorerContract, deployContract, friendbot, invoke, keypair, log, openLog, secret, server, simulateRead, uploadWasm } from "./net.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
 const WASM = {
   verifier: "oz-0.8.0-verifier.wasm",
@@ -172,4 +173,6 @@ async function main(): Promise<void> {
   log(`stack ready: verifier ${dep.verifier}, registry ${dep.registry}, token ${dep.token}, underlying ${dep.underlying}`);
 }
 
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "gate:stack");
 await main();

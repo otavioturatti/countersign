@@ -15,6 +15,8 @@ export function parseCommandLine(argv: string[], flags: string[] = []): Parsed {
   const opts: Record<string, string[]> = {};
   for (let i = 0; i < rest.length; i += 1) {
     const a = rest[i]!;
+    // `register -h` asks for help; it must not register.
+    if (a === "--help" || a === "-h") return { command: "help", pos: [], opts: {} };
     if (!a.startsWith("--")) {
       pos.push(a);
       continue;

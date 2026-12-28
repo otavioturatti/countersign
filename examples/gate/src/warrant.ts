@@ -27,7 +27,10 @@ import { Address, xdr } from "@stellar/stellar-sdk";
 
 import { loadDeployment, saveDeployment } from "./deployment.js";
 import { ROOT, deployContract, explorerContract, friendbot, invoke, keypair, log, openLog, simulateRead, uploadWasm } from "./net.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "gate:warrant", { values: ["--auditor-id"] });
 const { values } = parseArgs({ options: { "auditor-id": { type: "string", default: "2" } } });
 const AUDITOR_ID = Number(values["auditor-id"]);
 const SLOT = `warrant-id${AUDITOR_ID}`;

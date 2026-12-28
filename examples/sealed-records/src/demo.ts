@@ -1,5 +1,5 @@
 /**
- * npm run example:records (testnet only): the Warrant quorum as the key of a
+ * npm run example:records (testnet only, about 4 minutes): the Warrant quorum as the key of a
  * sealed register of aid beneficiaries, with no token at all.
  *
  *  1. Fresh accounts from Friendbot: the paying organization, an authority
@@ -59,6 +59,7 @@ import { recordsOutput } from "./output.js";
 import { openRecordWarrant, stillSealed } from "./record-authority.js";
 import { NO_TRANSFERS, approveRecordWarrant, deliverRecordWarrant, registerInstance, reviewRecordWarrant, type RecordReview, type RegisterView } from "./record-guardian.js";
 import { NotEnoughPartialsError, recordProblem, registerDigest, registerToJson, sealRegister, type SealedRegister } from "./records.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
 const LABELS = ["the paying organization", "the auditor", "the public prosecutor"] as const;
 const AUTHORITY = "Example Court, testnet fiction";
@@ -92,6 +93,8 @@ function showReview(who: string, rv: RecordReview): void {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main(): Promise<void> {
+  // Before anything else: --help and a mistyped option must not start the run.
+  commandLine(import.meta.url, "example:records", { flags: ["--record"] });
   const tmp = mkdtempSync(join(tmpdir(), "warrant-records-"));
   // The three guardian folders live in tmp and are deleted at the end: secret files in clear text, nothing in this computer's keystore.
   process.env.WARRANT_KEYSTORE = "off";

@@ -19,6 +19,7 @@ import { Address, xdr } from "@stellar/stellar-sdk";
 
 import { loadDeployment, saveDeployment } from "./deployment.js";
 import { ROOT, deployContract, explorerContract, friendbot, invoke, keypair, log, openLog, uploadWasm } from "./net.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
 const bytes = (h: string) => xdr.ScVal.scvBytes(Buffer.from(h, "hex"));
 const addr = (a: string) => new Address(a).toScVal();
@@ -61,4 +62,6 @@ async function main(): Promise<void> {
   }
 }
 
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "gate:proof-costs");
 await main();

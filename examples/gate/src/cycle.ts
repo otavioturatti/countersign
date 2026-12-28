@@ -86,6 +86,7 @@ import {
 import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "./confidential.js";
 import { loadDeployment, saveDeployment } from "./deployment.js";
 import { NET, ROOT, STATE_DIR, deployContract, explorerContract, friendbot, invoke, keypair, log, openLog, readJson, server, simulateRead, uploadWasm, writeJson, type TxRecord } from "./net.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
 const AUDITOR_ID = 3;
 const NOTICE_IN = 240;
@@ -418,4 +419,6 @@ async function main(): Promise<void> {
   await closeProvers();
 }
 
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "gate:cycle");
 await main();

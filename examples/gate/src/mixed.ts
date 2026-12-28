@@ -34,6 +34,7 @@ import {
 import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "./confidential.js";
 import { loadDeployment, saveDeployment } from "./deployment.js";
 import { NET, ROOT, STATE_DIR, invoke, keypair, log, openLog, readJson, secret, writeJson } from "./net.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
 const AMOUNT = 99_000_000n;
 
@@ -116,4 +117,6 @@ async function main(): Promise<void> {
   await closeProvers();
 }
 
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "gate:mixed");
 await main();

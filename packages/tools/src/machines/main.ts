@@ -24,7 +24,7 @@
 
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -41,6 +41,7 @@ import { coordinatorRole } from "./coordinator.js";
 import { guardianRole } from "./guardian-machine.js";
 import { cleanUp, machine, type Machine } from "./machine.js";
 import { NOT_SHOWN, checkMachines, exitCode, machinesRecordChecks, machinesRecordPath, parseExpected, readMachinesRecord, recordPlace, type MachinesPort, type MachinesRecord } from "./record.js";
+import { commandLine, usage, type Accepts } from "../usage.js";
 
 function option(argv: string[], name: string): string | undefined {
   const i = argv.indexOf(name);
@@ -135,10 +136,14 @@ async function local(argv: string[]): Promise<number> {
 
 async function main(argv: string[]): Promise<number> {
   const [name = "check", ...rest] = argv;
+  // Before a role starts: help, or a word it does not take, must not send anything.
+  const out = { values: ["--out"] };
+  const accepts: Record<string, Accepts> = { check: { flags: ["--history", "--offline"], values: ["--expect"], words: 1 }, local: out, coordinator: out, guardian: { ...out, words: 1 } };
+  if (accepts[name]) commandLine(import.meta.url, "machines", accepts[name], rest);
   if (name === "check") return check(rest);
   if (name === "local") return local(rest);
   if (name === "guardian" || name === "coordinator") return role(name, rest);
-  stdout(readFileSync(new URL(import.meta.url), "utf8").split("*/")[0]!.replace(/^\/\*\*?|^ \* ?/gm, ""));
+  stdout(usage(import.meta.url, { flags: ["--history", "--offline"], values: ["--expect", "--out"] }));
   return name === "--help" || name === "-h" ? 0 : 2;
 }
 

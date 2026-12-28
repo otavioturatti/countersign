@@ -10,10 +10,11 @@
  * `--ordinary` is the shorter story of before, with the ordinary warrant only.
  */
 
-import { readFileSync } from "node:fs";
+import { writeSync } from "node:fs";
 
 import { errorMessage } from "@warrant/chain";
 
+import { usage } from "../usage.js";
 import { ROGUE_MODES, type RogueMode } from "./rogue.js";
 
 export interface DemoOptions {
@@ -42,7 +43,7 @@ export function parseDemoOptions(argv: string[]): DemoOptions {
       if (!ROGUE_MODES.includes(v as RogueMode)) throw new Error(`--rogue must be one of ${ROGUE_MODES.join(", ")}`);
       o.rogue = v as RogueMode;
     } else if (a === "--help" || a === "-h") {
-      process.stdout.write(`${readFileSync(new URL("./main.ts", import.meta.url), "utf8").split("*/")[0]!.replace(/^\/\*\*?|^ \* ?/gm, "")}\n`);
+      writeSync(1, usage(new URL("./main.ts", import.meta.url).href, { flags: ["--fresh", "--full", "--ordinary", "--offline", "--fast", "--record"], values: ["--rogue"] }));
       process.exit(0);
     } else throw new Error(`unknown option ${a} (try --help)`);
   }

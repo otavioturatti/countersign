@@ -108,7 +108,7 @@ function options(args: string[], allowed: string[], positional: number, env: Env
 export function parseArgs(argv: string[], env: Env = {}): Command {
   if (argv.length === 0) return { command: "interactive" };
   const [cmd, ...rest] = argv;
-  if (cmd === "--help" || cmd === "-h" || cmd === "help") return { command: "help" };
+  if (cmd === "help" || argv.includes("--help") || argv.includes("-h")) return { command: "help" };
   switch (cmd) {
     case "init": {
       const { opts } = options(rest, ["label"], 0, env);

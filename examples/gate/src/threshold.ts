@@ -50,7 +50,10 @@ import {
 import { chainClient, closeProvers, confidentialTransfer, engine, ensureRegistered, participant } from "./confidential.js";
 import { loadDeployment, saveDeployment } from "./deployment.js";
 import { NET, ROOT, STATE_DIR, invoke, keypair, log, openLog, readJson, writeJson } from "./net.js";
+import { commandLine } from "../../../packages/tools/src/usage.js";
 
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "gate:threshold", { values: ["--transfer", "--auditor-id"] });
 const { values } = parseArgs({ options: { transfer: { type: "string", default: "175000000" }, "auditor-id": { type: "string", default: "0" } } });
 const AMOUNT = BigInt(values.transfer!);
 const AUDITOR_ID = Number(values["auditor-id"]);

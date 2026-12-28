@@ -16,6 +16,7 @@
  *   scopes are revealed and an outsider has the contract recompute points of
  *   both warrants: the false one is recorded. npm run verify checks it all.
  *
+ * It takes no option but --help; two environment variables change what it keeps.
  * With WARRANT_WRITE_EVIDENCE=1 it writes reference/checked.json (the instance
  * file), reference/checked-snapshot.json and
  * contracts/warrant/evidence/testnet-checked-<date>.json, .log and -evidence.json.
@@ -76,6 +77,7 @@ import { evidenceFromOpening } from "../../../tools/src/evidence.js";
 import { currentVerifier, deployContract, ensureWasm, wasmBytes } from "../../../tools/src/infra.js";
 import { LiveReader, infoOf } from "../../../tools/src/live.js";
 import { toJsonText } from "../../../tools/src/snapshot.js";
+import { commandLine } from "../../../tools/src/usage.js";
 import { loadIdentity } from "../../src/identity.js";
 import { loadShare } from "../../src/secrets.js";
 import { ROOT, Run } from "./pop-stack.js";
@@ -85,6 +87,9 @@ const LEGAL = "Example Court (testnet fiction), order 0201/2026: disclose the am
 const XLM = 10_000_000n;
 const AMOUNTS = [125_000_000n, 72_500_000n, 310_000_000n] as const;
 const NOTICE = 14 * 60;
+
+// Before anything else: --help and a mistyped option must not start the run.
+commandLine(import.meta.url, "checked-run");
 
 const run = new Run("checked", process.env.WARRANT_RUN_DIR ? { dir: process.env.WARRANT_RUN_DIR } : {});
 const started = Date.now();
