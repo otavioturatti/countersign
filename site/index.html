@@ -63,6 +63,7 @@ h1 { font-size: clamp(1.75rem, 2.7vw, 2.125rem); line-height: 1.14; letter-spaci
 .check-panel { background: var(--sheet); border: 1px solid var(--ink); padding: 0.75rem 1.125rem; margin-top: 0.75rem; }
 .check-panel p { margin: 0.5rem 0 0; }
 .check-panel p.check-ask { margin: 0; }
+@media (min-width: 60rem) { .check-panel p.check-ask { float: right; margin-left: 1rem; } }
 .check-panel .btn { font-size: 1.0625rem; padding: 0.7rem 1.25rem; }
 .check-panel .btn[aria-disabled="true"] { background: var(--sheet); color: var(--ink-2); border-color: var(--rule); cursor: default; }
 .check-head { font-family: var(--serif); font-size: 1.5rem; font-weight: 600; line-height: 1.2; text-wrap: balance; }
@@ -476,7 +477,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
     <div class="hero">
       <div class="hero-intro">
         <h1>A confidential token on Stellar hides every amount, but one auditor key reads them all.</h1>
-        <p class="lede">For issuers of tokenized funds and bonds that do not want, or may not have, sight of balances. <strong>Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.</strong></p>
+        <p class="lede">For issuers of tokenized funds and bonds that do not want, or may not have, sight of balances. <strong>Countersign splits that key among three guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.</strong> One order can name up to eight transfers; on a checked warrant, even their number stays sealed until a notice date.</p>
         <p class="people" id="people"></p>
         <div class="check-panel" id="check-body"></div>
         <p class="hero-try"><a class="btn btn-quiet" href="#try">Open one transfer yourself</a> <a class="btn btn-quiet" href="#refused-CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z">See the contract refuse a wrong part</a></p>

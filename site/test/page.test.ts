@@ -53,7 +53,7 @@ test("opened from disk with no network, the archive alone fills the page and the
 
   const text = doc.body.textContent;
   assert.match(text, /could not be read/);
-  assert.match(text, /Archive: read from the testnet on/);
+  assert.match(text, /Archive: the reference instance read from the testnet on 2026-12-28/);
   // Since the key ceremony of Dec 18, 2026 the archive holds the reference instance, and it comes first; since Dec 22, the one on warrant-dec20.
   assert.doesNotMatch(text, /Not yet in service/);
   assert.match(text, /The reference instance, named in reference\/testnet\.json, is listed first/);
@@ -101,7 +101,7 @@ test("opened from disk with no network, the archive alone fills the page and the
   assert.equal(doc.getElementById("reference-title")!.textContent, "The reference instance's latest warrant, opened 2026-12-23");
   assert.doesNotMatch(html, /newest warrant on chain/);
   // Violations and delays are the demonstrations': the register's line does not leave them looking like faults of the reference.
-  assert.match(doc.getElementById("summary")!.textContent, /^25 warrants\. The reference instance's 2: no violation, none late\. The 23 demonstrations exercise the rules: 6 violations caught, 1 of them by the authority, 7 warrants recorded late, 5 refused\.$/);
+  assert.match(doc.getElementById("summary")!.textContent, /^25 warrants\. The reference instance's 2: no violation, none late\. The demonstrations' 23 exercise the rules: 6 violations caught, 1 of them by the authority, 7 warrants recorded late, 5 refused\.$/);
   const people = doc.getElementById("people")!;
   assert.match(people.textContent, /^Three people hold the reference key: Sec\.Esp, kristen and Arthur\./);
   const proofs = (JSON.parse(readFileSync(join(REPO_ROOT, "reference", "guardian-proofs.json"), "utf8")) as { proofs: { url: string }[] }).proofs;
@@ -422,4 +422,19 @@ test("parts given by two guardians are never described as unable to open a trans
   const text = doc.getElementById(`w-${contract}-1`)!.byClass("outcome-list")[0]!.textContent;
   assert.match(text, /Fewer than two complete deliveries, but the parts already given may be enough to open a transfer/);
   assert.doesNotMatch(text, /cannot be opened/);
+});
+
+test("a guardian whose refused part the case file lists is said to be not suspended, and why; the others are in good standing", async () => {
+  const doc = pageDocument();
+  await boot({ document: doc as unknown as Document, archive, href: "file:///x/site/index.html", fetch: undefined, offline: true, defer: sync }).done;
+  const seats = (name: string) => doc.getElementById(`case-${RUNS.find((r) => r.name === name)!.contract}`)!.byClass("seat-state").map((x) => x.textContent);
+  // Guardian 1 sent no part the contract refused; 2 sent the wrong ones, 3 a right one without having approved.
+  const refused = "not suspended: a refused part is not a violation";
+  assert.deepEqual(seats("Checked delivery"), ["in good standing", refused, refused]);
+  assert.deepEqual(seats("Registry without an admin"), ["in good standing", "in good standing", "in good standing"]);
+});
+
+test("the archive has every event of the reference instance the page can lose when the RPC forgets them", () => {
+  const events = archive.reference.record!.snapshot!.events;
+  assert.equal(events.filter((e) => e.name === "item_checked" && e.closedAt.startsWith("2026-12-27")).length, 4);
 });

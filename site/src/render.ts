@@ -158,9 +158,10 @@ function custody(steps: Step[], sources: Map<string, Source>): HTMLElement {
 
 // ---------------------------------------------------------------- sources bar
 
+const dayTime = (iso: string): string => iso.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC");
 export function renderSources(archive: Archive | null, live: LiveState): HTMLElement {
   const arch = archive
-    ? h("p", null, h("strong", null, "Archive: "), `read from the testnet on ${archive.takenAt.replace("T", " ").replace(/\.\d+Z$|Z$/, " UTC")} at ledger ${archive.ledger}, kept in the repository as `, h("span", { class: "mono" }, "site/data/archive.js"), ". The public RPC keeps events for about 7 days; the archive keeps them after that.")
+    ? h("p", null, h("strong", null, "Archive: "), `${archive.reference.record ? `the reference instance read from the testnet on ${dayTime(archive.reference.record.readAt.iso)} at ledger ${archive.reference.record.readAt.ledger}, and the demonstrations` : `read from the testnet on ${dayTime(archive.takenAt)} at ledger ${archive.ledger}`}, kept in the repository as `, h("span", { class: "mono" }, "site/data/archive.js"), ". The public RPC keeps events for about 7 days; the archive keeps them after that.")
     : h("p", null, h("strong", null, "Archive: "), "not found next to this page (site/data/archive.js). Only the live testnet can be shown.");
   let liveLine: HTMLElement;
   switch (live.state) {
@@ -190,6 +191,9 @@ export type ReferenceState = "shown" | "not deployed" | "not loaded";
 
 const REFERENCE_NOT_LOADED = "The reference instance could not be loaded: reload the page, or read reference/testnet.json in the repository.";
 
+/** Every recorded transaction of the reference instance, held against the network's history archives: more than a browser can read. */
+export const HISTORY_COMMAND = "npm run verify -- --reference --history";
+
 /** The register in one line: the reference instance's warrants apart from the demonstrations', whose violations and delays are the rules at work. */
 export function registerLine(entries: Entry[]): string {
   const of = (role: Entry["role"]) => entries.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
@@ -203,14 +207,15 @@ export function registerLine(entries: Entry[]): string {
   return [
     `${n(ref.length + demo.length, "warrant")}.`,
     ref.length ? `The reference instance's ${ref.length}: ${own}.` : "",
-    demo.length ? `The ${demo.length} demonstrations exercise the rules: ${n(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : "",
+    demo.length ? `The demonstrations' ${demo.length} exercise the rules: ${n(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : "",
   ].filter(Boolean).join(" ");
 }
 
 /** The case files in one line. */
 export function caseLine(entries: Entry[], reference: ReferenceState): string {
   const n = entries.filter((e) => e.role === "demo").length;
-  const demos = `${n} demonstration${n === 1 ? "" : "s"}`;
+  const older = entries.filter((e) => e.role === "demo" && e.view.format === "older").length;
+  const demos = `${n} demonstration${n === 1 ? "" : "s"}${older ? `, ${older} of them on an older build that the checks at the top do not read or count` : ""}`;
   return reference === "shown" ? `The reference instance, named in reference/testnet.json, is listed first, then ${demos}.` : `${reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED} Listed: ${demos}.`;
 }
 
@@ -595,7 +600,7 @@ function recheckBlock(e: Entry, r: Recheck): HTMLElement {
   const waiting = fails.length > 0 && fails.every((l) => /^no group key yet/.test(l.text));
   const byDesign = r.lines.filter(notAsked).length;
   const unread = r.unchecked - byDesign;
-  const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${unread ? `, ${unread} not checked (data the page could not read: npm run verify checks them)` : ""}, in ${r.ms} ms.${byDesign ? ` ${byDesign} ${byDesign === 1 ? "check" : "checks"} this page does not make: parts refused after this record; npm run verify asks Horizon for them.` : ""}`;
+  const counts = `${r.ok} ok, ${r.warn} warning(s) (misbehaviour or lateness the contract recorded${refusedNote(r.lines)}, a superseded build, or someone who can replace the registry's key)${waiting ? "" : `, ${r.fail} failed`}${unread ? `, ${unread} not checked (data the page could not read: each line says why)` : ""}, in ${r.ms} ms.${byDesign ? ` ${byDesign} ${byDesign === 1 ? "check" : "checks"} this page does not make: parts refused after this record; npm run verify asks Horizon for them.` : ""}`;
   const head = waiting
     ? [stamp("Waiting for the key ceremony", "warn"), ` The ceremony is still collecting its rounds, so there is no group key to check yet. In your browser, the other checks of npm run verify: ${counts}`]
     : r.fail
@@ -627,10 +632,11 @@ function provenance(e: Entry): HTMLElement {
           "p",
           { class: "agree agree-ok" },
           stamp("Archive = chain", "ok"),
-          ` ${facts} and ${c.events.matched} event(s) read the same live as in the archive`,
-          c.events.archiveOnly ? `; ${c.events.archiveOnly} older event(s) are past the RPC's window, so only the archive has them` : "",
+          ` ${facts}${c.events.matched || !c.events.archiveOnly ? ` and ${c.events.matched} event(s)` : ""} read the same live as in the archive`,
+          c.events.archiveOnly ? `; ${c.events.archiveOnly} event(s) are older than the RPC's 7 days and come from the repository's archive` : "",
           c.events.newSinceArchive ? `; ${c.events.newSinceArchive} event(s) are newer than the archive` : "",
           ".",
+          c.events.archiveOnly && e.role === "reference" ? [" From a clone, ", h("span", { class: "mono" }, HISTORY_COMMAND), " looks for the recorded transactions in the network's history archives."] : "",
         ),
       );
     }
@@ -651,8 +657,8 @@ function provenance(e: Entry): HTMLElement {
   return h("div", { class: "provenance" }, lines, check);
 }
 
-/** `labels`: by address, from the reference file; a label goes only on the address the file names for it. */
-function guardianCopies(v: InstanceView, labels: Record<string, string>): HTMLElement {
+/** `labels`: by address, from the reference file; a label goes only on the address the file names for it. `refused`: the accounts whose refused parts the case file lists. */
+function guardianCopies(v: InstanceView, labels: Record<string, string>, refused: ReadonlySet<string>): HTMLElement {
   return h(
     "ol",
     { class: "seats", "aria-label": "Guardians" },
@@ -668,7 +674,7 @@ function guardianCopies(v: InstanceView, labels: Record<string, string>): HTMLEl
           account(g.address),
           g.suspended ? stamp(`Suspended in warrant ${g.suspendedIn ?? "?"}`, "bad") : null,
           g.popBlamed ? stamp("Blamed in the proof of possession", "warn") : null,
-          !g.suspended && !g.popBlamed ? h("span", { class: "seat-state" }, "in good standing") : null,
+          !g.suspended && !g.popBlamed ? h("span", { class: "seat-state" }, refused.has(g.address) ? "not suspended: a refused part is not a violation" : "in good standing") : null,
         ),
       ),
     ),
@@ -808,7 +814,7 @@ export function renderCase(e: Entry, archive: Archive | null, no: number | null 
       run ? h("p", { class: "case-summary" }, run.summary) : null,
     ),
     run?.refused ? refusals(e, run.refused) : null,
-    guardianCopies(v, guardianLabels),
+    guardianCopies(v, guardianLabels, new Set(e.archived?.snapshot?.refused?.read?.parts.map((p) => p.account))),
     provenance(e),
     registryClosed(e),
     h(
