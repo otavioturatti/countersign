@@ -17,6 +17,7 @@ The runs a reader is most often sent to, and what each does not prove:
 | A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
 | A request by account and period, Dec 27 (section 25) | Nothing left out and nothing extra, checked by the guardians and by anyone | Enforcement by the contract, which does not know the request |
 | Checked deliveries, Dec 27 (section 27) | The contract refused wrong parts as they were posted, with the transfers still sealed; a false blinded point was caught | That the points are right before the notice date: the guardians check that, not the contract |
+| A registry with no admin, Dec 28 (section 28) | After the operator renounced, only the quorum's contract can replace the key; `npm run verify` has no warning | Three people: one script. Nor the reference instance, whose registry keeps its admin |
 | Three machines, Dec 27 and 28 (section 26): one run with a checked warrant, an earlier one with sealed deliveries | Three operating systems each made and held one share; in the checked run the contract accepted sixteen parts as they were posted | Three independent people: one script, one company |
 
 Two words used below:
@@ -41,7 +42,7 @@ In every run below but sections 15, 18, 19, 21, 22 and 26, the three guardians w
 driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
 (sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`; in
-sections 23 and 24 one script plays every part, and in sections 25 and 27 one
+sections 23 and 24 one script plays every part, and in sections 25, 27 and 28 one
 script starts every command. In section 26 they were three machines of one
 company, each running the same script. That shows the protocol, not
 separate operators. The fees of these runs are in [COSTS.md](COSTS.md):
@@ -1213,3 +1214,47 @@ What it does not show: three independent guardians, since one script started eve
 contract did not catch the false point before the notice date: the guardians did, and it could only confirm it after the reveal.
 Neither did it bar the authority, for which it has no rule. No delivery was left cut off at the expiry, nor a part sent after the reveal: the run on `warrant-dec27` of
 section 24 did both, a few hours later.
+
+## 28. Dec 28: a registry with no admin and no manager but the contract
+
+`npm run no-admin-run`, 18 minutes from 02:31 UTC on Dec 28, on the build `warrant-dec27`: fresh accounts, a new registry and token, and an
+instance whose operator gives up the registry as soon as the guardians' key is in it, with
+`npm run operator -- renounce`. Contract `CCNLPV7J3GDZUZWFIP6KRTJU6SZQGM4WMKUMN65IMQQJ7PMMUW2AUJK6`, registry
+`CDNPFGQ4JGAXSJI5AYGAEO6CTGIFYIOLF7WIBT3HEVAAL7O63G4SLGA6`, token `CCZROFBUKENAPMPLVTMBZZ5U4GL523QOWTYBPQNMKAVKLO75OLWZK3OY`,
+instance file [reference/no-admin.json](../reference/no-admin.json), snapshot
+[reference/no-admin-snapshot.json](../reference/no-admin-snapshot.json), record
+[testnet-no-admin-dec28.json](../contracts/warrant/evidence/testnet-no-admin-dec28.json).
+
+| What | Evidence |
+|---|---|
+| The operator deploys the registry, as its admin and its only manager, and the token | [7e67ae83...](https://stellar.expert/explorer/testnet/tx/7e67ae833e88ef33d11f894fe058a1c3873d806ca07b77b28667084d6e174cf9), [b70f0a09...](https://stellar.expert/explorer/testnet/tx/b70f0a098b82a4d868ffba96ea699aee45ef4e96fae481693dea8e38ce0d90db) |
+| `npm run operator -- deploy` creates the instance and makes its contract a manager | [c9f6d9aa...](https://stellar.expert/explorer/testnet/tx/c9f6d9aa27ac98571507516d39ee4b5441a34cafd27c7a60d5faea09eb195162), [7e1f1d8f...](https://stellar.expert/explorer/testnet/tx/7e1f1d8fc3abb8a6be59e35f1bbd13d8eb300359b4f87190221528b21f64c7ef) |
+| Each guardian runs `npm run guardian`, 45 seconds apart, with `WARRANT_INSTANCE` naming the instance. The third confirmation writes their key to the registry, which never held another for this id | [aac7c47d...](https://stellar.expert/explorer/testnet/tx/aac7c47ddacae4c42f20d748e1a0154a198b1c93cc792c3901c6a1c1e8f56f2b), [a4226738...](https://stellar.expert/explorer/testnet/tx/a4226738a8257a3e14dca046de21f9e98a97efb01be38fa9030d26eb01b38cdf), [d1ada64a...](https://stellar.expert/explorer/testnet/tx/d1ada64a7636087df6e3d61c0ace8c5c4f7b6952891b1a296a24268be69cf950) |
+| `npm run operator -- renounce` shows what it will do and a code, and sends nothing. With `--confirm` and the code it gives up the operator's manager role, reads the registry until it shows that, and then gives up the admin | [f33633f7...](https://stellar.expert/explorer/testnet/tx/f33633f7a6a70978a2301018d2ff2c96eb8e606d30b38553255a2fd3db6da30e), [03a8db0e...](https://stellar.expert/explorer/testnet/tx/03a8db0eb0c5f9d0539f05a57aadaee7726dbb5f91b9180fdef1c928de394892) |
+| The operator then asks for `rotate_key`, `register_key`, `grant_role` and `revoke_role`: the registry refuses the four with error 2000, in simulation, so none was sent | the record's `operatorRefusedInSimulation` |
+| Only now do Alice and Bob register with the token, and Alice sends two confidential transfers | [a337ad0e...](https://stellar.expert/explorer/testnet/tx/a337ad0e9fbdc484eb59a71d251fa09bde960aafbae6cfc8e053300bbd0893e4), [4b314986...](https://stellar.expert/explorer/testnet/tx/4b3149868baa166cdadce20cec031be1fbd030172f4e73f894f472328f191730), [0162cbd0...](https://stellar.expert/explorer/testnet/tx/0162cbd07ac8ebf37bbd1dce1c9e0e5000e8b09d70b0cdd65b1d80891daa4ed6), [a568d528...](https://stellar.expert/explorer/testnet/tx/a568d528ec332380a6dd8d6ecac0b2e595820139a07209290b01134b8cf00190) |
+| The authority opens a checked warrant over the two; guardians 1 and 2 approve it | [ea2cb1f4...](https://stellar.expert/explorer/testnet/tx/ea2cb1f458cd8cedd6aa229f780e9b6e7e94467916019a54a89e87d48f7ebecf), [1dead5ba...](https://stellar.expert/explorer/testnet/tx/1dead5bac1e5affd9621cd02879c8982133d8be8c5d64a4a94cf13ce2c4f3d21), [d7f87490...](https://stellar.expert/explorer/testnet/tx/d7f87490dda09569f2973624626aabc92629f158c44e8a9abbf7d581da36dea0) |
+| Each posts eight parts, accepted by the contract one by one (the last of each) | [bef0361f...](https://stellar.expert/explorer/testnet/tx/bef0361f143bb3ec3a2de8c360dc9e26f3cc60e1b817e756a4f685ecd6d5d4a2), [9b1f8009...](https://stellar.expert/explorer/testnet/tx/9b1f8009c1f9162a4f35fa9dcc45bc89cb3517d468007f525d025f3ffcfef54a) |
+| The authority opens 18 XLM and 6.4 XLM, the amounts Alice sent, and at the notice date reveals the scope | [29f5fbe2...](https://stellar.expert/explorer/testnet/tx/29f5fbe2b63b062de801efaa157fd280219232740959e34a9081efe67c2a208e) |
+| The 14 live entries of the three contracts that the run touched, extended to about 90 days | [f3804839...](https://stellar.expert/explorer/testnet/tx/f38048396ed2fefb3c24493677d45c9c6c44ef70d681962d3c535245e19d982e) |
+
+`npm run verify -- --instance reference/no-admin.json` said on Dec 28 "27 facts checked: 27 ok, 0 warnings", and of the registry:
+"nobody but the quorum's contract can replace the registry's key of auditor id 0: the registry has no admin, and no account holds a
+role that writes it". The snapshot, with no network, gives 26 facts, all ok: who holds the registry's roles is read only live.
+A test (`packages/tools/test/no-admin.test.ts`) reads the registry's four transactions from their signed envelopes: deployed by the operator,
+one grant, to the contract, and the two renunciations, all before the first account registered.
+
+Time of each guardian's commands, on one Windows computer:
+
+| Step | Guardian 1 | Guardian 2 | Guardian 3 |
+|---|---|---|---|
+| Key ceremony, `npm run guardian`, waiting for the others included | 2 min 19 s | 1 min 36 s | 50 s |
+| Review of the warrant | 6 s | 6 s | |
+| Approval and eight parts, waiting for the other approval included | 1 min 54 s | 1 min 4 s | |
+
+What it does not show: three people. One script started every command, the guardians' included, on one computer, and approved
+with the code its own review had printed. The renunciation holds for this registry only: the reference instance's
+registry still has the author's account as its admin (section 18). What is given up is recovery: the key of this id never changes again. Guardians
+can still be replaced with the same key, but with two shares lost or stolen no new key can take its place, and a later
+build of the contract needs a new registry and token ([KEY_LIFECYCLE.md](KEY_LIFECYCLE.md)). The token keeps its own admin, which cannot change its registry
+([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). Whoever holds two shares can still read what is encrypted to the key, as in every instance.

@@ -54,11 +54,11 @@ export class Run {
   /** `o.dir`: the run's folder (keys and instance files) when it must outlive the run, outside the repository. */
   constructor(
     readonly name: string,
-    o: { dir?: string } = {},
+    o: { dir?: string; instance?: string } = {},
   ) {
     this.id = new Date().toISOString().replace(/[:.]/g, "").slice(0, 15);
     this.dir = o.dir ?? join(ROOT, ".state", "e2e", `${name}-${this.id}`);
-    this.instance = join(this.dir, "instance.json");
+    this.instance = o.instance ?? join(this.dir, "instance.json");
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
   }
 

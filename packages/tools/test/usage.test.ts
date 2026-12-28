@@ -28,6 +28,7 @@ const SENDERS: Record<string, string[][]> = {
   "dkg-failures": [["complaint"], ["setup"], ["finish"]],
   "request-run": [[]],
   "checked-run": [[]],
+  "no-admin-run": [[], ["setup"], ["renounce"], ["open"], ["finish"]],
   "example:records": [[]],
   machines: [["local"], ["guardian", "1"], ["coordinator"]],
   doctor: [["--fix"]],
@@ -119,7 +120,7 @@ for (const option of ["--help", "-h"]) {
       assert.equal(r.code, 0, "exit code");
       assert.match(r.out, /testnet/i, "it says where it runs");
       assert.match(r.out, /--help/, "it lists its options");
-      if (["checked-run", "request-run"].includes(name)) assert.match(r.out, /about 2\d\s+minutes/, "it says how long it takes");
+      if (["checked-run", "request-run", "no-admin-run"].includes(name)) assert.match(r.out, /about 2\d\s+minutes/, "it says how long it takes");
     });
   });
 }
@@ -134,7 +135,7 @@ test("an option a sending script does not know is refused with a clear error, an
 
 test("the people's commands: help after a subcommand is help, never the subcommand", () => {
   for (const h of ["--help", "-h"]) {
-    for (const c of ["register", "open", "publish", "bind", "deploy", "finalize-key", "init"]) assert.equal(parseCommandLine([c, h]).command, "help", `${c} ${h}`);
+    for (const c of ["register", "open", "publish", "bind", "deploy", "finalize-key", "grant", "renounce", "init"]) assert.equal(parseCommandLine([c, h]).command, "help", `${c} ${h}`);
     assert.equal(parseCommandLine(["flag-late", "3", h]).command, "help");
     for (const c of ["next", "init", "status"]) assert.deepEqual(parseArgs([c, h]), { command: "help" }, `guardian ${c} ${h}`);
     assert.deepEqual(parseArgs(["approve", "3", h]), { command: "help" });

@@ -58,6 +58,9 @@ npm run cosign -- <file>  # the other party sees the transfers and the order, ch
 npm run checked-run       # checked deliveries with fresh accounts on testnet: wrong parts refused, a false blinded point caught, about 20 minutes (-- --help sends nothing)
 npm run authority -- open --ordinary ...   # sealed bundles, one transaction per guardian, where the instance's build has checked deliveries
 npm run verify -- --instance reference/checked.json   # read-only: the recorded run of checked-run (--snapshot reference/checked-snapshot.json: no network)
+npm run operator -- renounce   # after the key ceremony: gives up the operator's manager role and the registry's admin, for good (alone it shows a code and sends nothing; --confirm <code> does it; npm run operator -- grant comes before, if deploy could not grant the role)
+npm run no-admin-run      # an instance whose registry only the quorum's contract can write, with fresh accounts on testnet, about 20 minutes (setup, renounce, open and finish run it step by step with three people's cards)
+npm run verify -- --instance reference/no-admin.json   # read-only: the recorded run of no-admin-run, with no warning (--snapshot reference/no-admin-snapshot.json: no network)
 npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, with a checked warrant, about 12 minutes
 npm run machines -- check # read-only: the public run on three machines with a checked warrant, its guardians and the sender of each transaction (--offline, --history)
 npm run guardian-proofs   # each guardian's account signed its GitHub name, and posted it from there

@@ -380,6 +380,7 @@ export function recordedTransactions(info: InstanceInfo, archive: ArchiveFile | 
     out.push({ hash: t.hash, ledger: t.ledger, expected: t.outcome, ...(t.contract ? { contract: t.contract } : {}), ...(t.fn ? { fn: t.fn } : {}), label: t.outcome === "failed" ? "recorded as failed" : t.events.join(" and ") });
   }
   for (const p of refused) {
+    if (!p.signed) continue; // nothing shows it is of the guardian: verify says it was not checked
     if (seen.has(p.tx)) continue;
     seen.add(p.tx);
     out.push({ hash: p.tx, ledger: p.ledger, expected: "failed", contract: info.contract, fn: "deliver_item", source: p.account, label: "a refused part" });

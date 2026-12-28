@@ -72,7 +72,7 @@ import { errorText, onceEach, render, when, type GuardianEvent, type Lang } from
 import { runBackup, runRestore } from "./keystore/backup.js";
 import { keystoreLine, openKeystore } from "./keystore/session.js";
 import { keystoreLabel, vaultFor } from "./keystore/vault.js";
-import { askText, askYesNo, bold, dim, green, okFail, red, say, terminalLine, terminalText, warn, yellow } from "./ui.js";
+import { askText, askYesNo, bold, dim, endAtTerminal, green, okFail, red, say, terminalLine, terminalText, warn, yellow } from "./ui.js";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const INTERACTIVE_WAIT = 60 * 60;
@@ -665,3 +665,4 @@ async function main(): Promise<void> {
 }
 
 await main();
+await endAtTerminal();
