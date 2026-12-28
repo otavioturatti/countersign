@@ -333,6 +333,11 @@ test("ci_runs_every_check", () => {
   ]) {
     assert.ok(ci.includes(step), `ci.yml must run: ${step}`);
   }
+  // The real keystore of each system: a job that must run, on the three systems, and fails on a skip.
+  const keystore = /^  keystore:\n[\s\S]*?(?=^  \w+:\n)/m.exec(ci)?.[0] ?? "";
+  assert.match(keystore, /^ +os: \[ubuntu-[\w.-]+, windows-[\w.-]+, macos-[\w.-]+\]$/m);
+  assert.equal(keystore.match(/WARRANT_REQUIRE_REAL_KEYSTORE: "1"/g)?.length, 2);
+  assert.doesNotMatch(keystore, /continue-on-error/);
   // Same toolchain that produced the deployed wasm.
   assert.ok(ci.includes("1.100.1"), "Rust 1.100.1");
   const cli = [...new Set((JSON.parse(read("deployments/warrant-wasm.json")) as { pins: Pin[] }).pins.map((p) => p.stellarCli))];
