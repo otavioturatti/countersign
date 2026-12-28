@@ -1502,17 +1502,21 @@ them and forgets them after about 7 days. On Dec 28 Horizon had them back to
 ledger 128, before any instance of ours. Each one's hash and signature are checked
 against its envelope, and `--history` also looks it up in two of the network's
 history archives. That the list is whole is Horizon's word; that each
-transaction failed, and its ledger, are too until `--history`. When Horizon does
+transaction failed, and its ledger, are too until `--history`, which FAILs when the
+archives show that a listed one succeeded. When Horizon does
 not answer, does not know a guardian's account or gives an empty list for it,
 the line is a SKIP and the command exits 3: it never reads as "none refused".
 A transaction without a signature of the account's own key is not laid to the
 guardian: it is a SKIP with the reason, left out of `--history`. So is every
 refused part of a joint account whose own key does not sign. A Horizon that
-leaves one refused part out of its list hides it, and no line says so. A part is a
+leaves one refused part out of its list hides it: the command then says "Horizon lists no refused part from the guardians' accounts for this warrant", and the
+same line says that a part left out would not show. A delivery the contract
+accepted (its event is in that transaction, or it holds the same bytes) that
+Horizon lists as failed is a SKIP too, not a refusal. A part is a
 warning, except a right one refused when the contract already had it, which
 leaves nothing new; a right part refused before the contract accepted that
-guardian's is a warning too. A recorded snapshot holds what was read when it was
-made, and the page, which does not ask Horizon, shows those recorded parts.
+guardian's is a warning too, and so is one refused and accepted in the same ledger, whose order is not known. A recorded snapshot holds what was read when it was
+made, and the page, which does not ask Horizon, shows those recorded parts; for an older snapshot that recorded none of this, `holder` says "not recorded" and exits 0.
 `npm run holder` tells the holder of a transfer the warrant names about the
 same parts, and exits 3, with a SKIP line that says why, when it could not look for them all. What does not show: a refused `deliver`, or whatever a guardian sends in
 another call, from another account or outside the network. As a deterrent the
