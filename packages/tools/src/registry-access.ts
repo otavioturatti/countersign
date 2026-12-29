@@ -58,15 +58,32 @@ export interface RegistryPort {
   contract(id: string): Promise<HolderContract>;
 }
 
-export const liveRegistryPort: RegistryPort = {
-  call: async (contract, fn, args) => scValToNative(await simulateRead(contract, fn, args)),
+/** The part of the RPC client the reads need. */
+export type RegistryServer = RawEntries & Parameters<typeof simulateRead>[3] & {};
+
+/** The reads through one RPC client; asked for at each read, so that importing this file opens none. */
+export const registryPortAt = (server: () => RegistryServer): RegistryPort => ({
+  call: async (contract, fn, args) => scValToNative(await simulateRead(contract, fn, args, server())),
   contract: async (id) => {
-    const c = await readContractInstance(rpcServer() as unknown as RawEntries, id);
+    const c = await readContractInstance(server(), id);
     const config = c.storage.get("Config");
     const v = config ? (scValToNative(config) as { registry?: unknown; auditor_id?: unknown } | null) : null;
     return { wasm: wasmOf(c.executable), registry: typeof v?.registry === "string" ? v.registry : null, auditorId: typeof v?.auditor_id === "number" ? v.auditor_id : null };
   },
-};
+});
+
+export const liveRegistryPort: RegistryPort = registryPortAt(() => rpcServer() as unknown as RegistryServer);
+
+/** The address the #983 registry bound an auditor id to, or null when nobody bound it. */
+export async function readBound(registry: string, auditorId: number, port: RegistryPort): Promise<string | null> {
+  try {
+    return ((await port.call(registry, "get_auditor", [u32Val(auditorId)])) as string | null | undefined) ?? null;
+  } catch (err) {
+    // An id nobody bound; a failure of the RPC itself is not that.
+    if (!(err instanceof ContractError || err instanceof SimulationError)) throw err;
+    return null;
+  }
+}
 
 /** Throws when anything of it cannot be read: a partial list would pass for a whole one. */
 export async function readRegistryAccess(registry: string, auditorId: number, port: RegistryPort = liveRegistryPort): Promise<RegistryAccess> {
@@ -83,15 +100,7 @@ export async function readRegistryAccess(registry: string, auditorId: number, po
   const managers = await members("manager");
   const over = (await port.call(registry, "get_role_admin", [role("manager")])) as string | null | undefined;
   const granters = over ? await members(over) : [];
-  let bound: string | null = null;
-  if (wasm !== null && REGISTRY_BUILDS[wasm] === "#983") {
-    try {
-      bound = ((await port.call(registry, "get_auditor", [u32Val(auditorId)])) as string | null | undefined) ?? null;
-    } catch (err) {
-      // An id nobody bound; a failure of the RPC itself is not that.
-      if (!(err instanceof ContractError || err instanceof SimulationError)) throw err;
-    }
-  }
+  const bound = wasm !== null && REGISTRY_BUILDS[wasm] === "#983" ? await readBound(registry, auditorId, port) : null;
   const contracts: RegistryAccess["contracts"] = {};
   for (const id of new Set([admin, ...managers, ...granters])) if (id?.startsWith("C")) contracts[id] = await port.contract(id);
   return { registry, auditorId, wasm, admin: admin ?? null, managers, roleAdmin: over ?? null, granters, bound, contracts };

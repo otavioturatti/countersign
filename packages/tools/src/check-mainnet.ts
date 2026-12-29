@@ -21,9 +21,9 @@ import { errorMessage, executableLabel, readExecutable, retrying } from "@warran
 import { wasmBytes } from "./infra.js";
 import { bold, dim, green, red, yellow, type Sink } from "./ui.js";
 
-const MAINNET_RPC = "https://mainnet.sorobanrpc.com";
+export const MAINNET_RPC = "https://mainnet.sorobanrpc.com";
 const MAINNET_HORIZON = "https://horizon.stellar.org";
-const MAINNET = "Public Global Stellar Network ; September 2015";
+export const MAINNET = "Public Global Stellar Network ; September 2015";
 
 export const REMURA = {
   verifier: "CARRN6VURPPLNO2PGHERBD5IMGSBJT4DGECFKBJP7TWOCPOP4SJVIKXF",

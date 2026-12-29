@@ -404,12 +404,12 @@ export async function invokeContract(signer: Keypair, contractId: string, method
 }
 
 /** Read-only call through simulation (the shared client retries transient failures); contract errors become ContractError. */
-export async function simulateRead(contractId: string, method: string, args: xdr.ScVal[]): Promise<xdr.ScVal> {
+export async function simulateRead(contractId: string, method: string, args: xdr.ScVal[], server: Pick<rpc.Server, "simulateTransaction"> = rpcServer()): Promise<xdr.ScVal> {
   const tx = new TransactionBuilder(new Account(NULL_ACCOUNT, "0"), { fee: BASE_FEE, networkPassphrase: TESTNET.passphrase })
     .addOperation(new Contract(contractId).call(method, ...args))
     .setTimeout(60)
     .build();
-  const sim = await rpcServer().simulateTransaction(tx);
+  const sim = await server.simulateTransaction(tx);
   if (rpc.Api.isSimulationError(sim)) throw asContractError(new SimulationError(`${method}: ${sim.error}`), method);
   const ok = sim as rpc.Api.SimulateTransactionSuccessResponse;
   if (!ok.result) throw new Error(`${method}: simulation returned no result`);
