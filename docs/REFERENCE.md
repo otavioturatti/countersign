@@ -128,6 +128,9 @@ with `--partial` stays `CANNOT TELL` there. Transfers made through a spender can
 account that has one never reads as complete. About 45 parts fit in one order text
 ([docs/EVIDENCE.md](EVIDENCE.md), section 25).
 
+**What the contract knows of an order.** It sees an authority that two guardians endorsed and a hash of the legal basis, never whether
+the order is genuine or lawful. The guardians judge that, when they read the sealed text before they vote.
+
 **Joint authority.** The authority can be a Stellar account that needs two keys, a requester's and a court's. The
 contract is unchanged: the network checks the signatures before the call runs. The requester signs into a file; the
 court completes it with `npm run cosign`. For a new warrant or an extension the file carries the transfers and the order
@@ -318,7 +321,8 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies, the warrants and the guardian swap of the reference instance, the key ceremony and the warrant of the second instance of the same three people, and two public runs on three machines.
 2. **An opening reveals more than the amount** (the sender's balance after the
    transfer and its blinding), and transfers made before adoption stay
-   readable by the old key.
+   readable by the old key. Two openings of transfers sent by the same account therefore show the net change of its
+   spendable balance between them, which includes transfers no warrant named: the net total, not each amount or how many there were.
 3. **In this scheme a side channel is undetectable**, and two colluding guardians can open
    anything. Violations see only what a guardian commits in its delivery, and on a checked warrant a refused part brings none, though the authority can read it in the failed transaction; `npm run verify` lists those that Horizon shows from the guardians' accounts, and exits 3 when it could not read them all ([PROTOCOL.md](PROTOCOL.md), section 16); tracing is future work.
 4. **A share is as safe as the guardian's account.** `share.json` and

@@ -4,7 +4,7 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 
 **Try it in a minute, nothing to install:**
 
-1. **[Open one transfer yourself](https://otavioturatti.github.io/countersign/#try).** As the court, name one of four made-up transfers; then approve as any two guardians. That amount opens; the others stay closed. Real cryptography, no chain.
+1. **[Open one transfer yourself](https://otavioturatti.github.io/countersign/#try).** As the court, name one of four made-up transfers; approve as any two guardians. That amount opens; the others stay closed. Real cryptography, no chain.
 2. **[Check the 2-of-3 key on testnet](https://otavioturatti.github.io/countersign/).** The page runs 50 checks in your browser. On Dec 29, 2026: 50 ok.
 
 [![Naming one of four transfers, two guardians approving, and only that amount opening](docs/img/open-one-transfer.gif)](https://otavioturatti.github.io/countersign/#try)
@@ -15,7 +15,7 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 
 Testnet only, fictional authority, no external audit: [limits, stated plainly](#limits-stated-plainly).
 
-**Who it is for.** Issuers of tokenized funds and bonds, held through banks and brokers ([why not just ask them](docs/MARKET.md#why-not-ask-the-intermediary)), that do not want, or may not have, sight of balances. Someone must hold the auditor key, and an issuer that holds it can only promise not to look. The ledger shows that three guardians made the key and two must act, not that two never collude: together they could open everything. We propose US$24,000 to 102,000 a year, assuming ten court orders ([itemized](docs/MARKET.md#what-a-year-costs)), plus [network fees](docs/COSTS.md): a hypothesis. No issuer has validated it or adopted Countersign.
+**Who it is for.** Issuers of tokenized funds and bonds, held through banks and brokers ([why not just ask them](docs/MARKET.md#why-not-ask-the-intermediary)), that do not want, or may not have, sight of balances. Someone must hold the auditor key, and an issuer that holds it can only promise not to look. The ledger shows that three guardians made the key and two must act, not that two never collude: together they could open everything. An issuer would pay its three guardians, together, an estimated US$24,000 to 102,000 a year for ten court orders ([itemized](docs/MARKET.md#what-a-year-costs)), plus [network fees](docs/COSTS.md). No issuer has validated it or adopted Countersign.
 
 ## Run it from a clone
 
@@ -37,12 +37,12 @@ Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27,
 
 ## Who it is for
 
-- **What it gives up.** Reading balances at will, and seizing funds (freezing still works). An issuer that must see every balance should use [OpenZeppelin's permissioned profile](docs/MARKET.md#where-openzeppelin-points-the-other-way).
+- **What it gives up.** Reading balances at will; seizing funds (freezing still works). An issuer that must see every balance should use [OpenZeppelin's permissioned profile](docs/MARKET.md#where-openzeppelin-points-the-other-way).
 - **To adopt it:** one role grant on the auditor registry, token unchanged, and three guardians outside the issuer's team ([docs/ADOPTION.md](docs/ADOPTION.md), [proposed terms](docs/GUARDIAN-TERMS.md), unsigned). With auditor ids, an account cannot change id later, and a rule on who may pick which id needs a hook that Countersign does not ship.
 
-**Why now.** Transfers made before adoption [stay readable by the old key](docs/MARKET.md#why-now-in-full): adopt before the first. SDF's meeting notes summarize Alex Voto's view (senior product manager of privacy, [Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the key should "only answer scoped requests when a regulator compels one". Today's market is small: Remura's pilot, the only public mainnet deployment we found, had two confidential transfers on Dec 11, 2026.
+**Why now.** Transfers made before adoption [stay readable by the old key](docs/MARKET.md#why-now-in-full): adopt before the first. SDF's meeting notes summarize Alex Voto's view (senior product manager of privacy, [Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the key should "only answer scoped requests when a regulator compels one". Today's market is small: Remura's pilot, the only public mainnet deployment we found, had two confidential transfers on Dec 11.
 
-**Evidence that the question is real.** This shows the problem, not demand. At least [seven other projects](docs/MARKET.md#the-same-key-in-other-projects-built-this-month) built on Stellar this month put OpenZeppelin's confidential token under one auditor key; another, on other technology, writes that ["choosing who holds that key matters"](https://github.com/JaDi03/terna/blob/76e2cc2539bc1fad9177fb29e3e1370d02f83fef/README.md#L217). Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one holder, and that GCSI is available as a guardian: an offer, not a contract. [What counts against us](docs/MARKET.md).
+**Evidence that the question is real.** This shows the problem, not demand. At least [seven other projects](docs/MARKET.md#the-same-key-in-other-projects-built-this-month) built on Stellar this month put OpenZeppelin's confidential token under one auditor key; another, on other technology: ["choosing who holds that key matters"](https://github.com/JaDi03/terna/blob/76e2cc2539bc1fad9177fb29e3e1370d02f83fef/README.md#L217). Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one holder, and that GCSI is available as a guardian: an offer, not a contract. [What counts against us](docs/MARKET.md).
 
 ## What is new
 
@@ -119,7 +119,7 @@ The [reference instance](reference/testnet.json) is held by three different peop
 
 **No account can replace the key.** The author's, admin and manager of its registry until Dec 28, 2026, gave up both roles for good ([3eb22b87...](https://stellar.expert/explorer/testnet/tx/3eb22b8730bd695e9963deeafb52eb6389a7fd3a6c1f2b9cf60287d1264b39a1), [cd086e8d...](https://stellar.expert/explorer/testnet/tx/cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947)). With two shares lost, nothing recovers it.
 
-On Dec 22 and 23, 2026, the author, kristen and Arthur [made the key](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9), and two guardians opened a transfer of 42.5 XLM ([section 19](docs/EVIDENCE.md)).
+On Dec 22 and 23, the author, kristen and Arthur [made the key](https://stellar.expert/explorer/testnet/tx/7031d3198cb586676cc36e4bf53b6baf53069c75b52c11d38a87b50b7d4001f9), and two guardians opened a transfer of 42.5 XLM ([section 19](docs/EVIDENCE.md)).
 
 ## For a regulated issuer
 
