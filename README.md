@@ -9,16 +9,9 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 
 [Video](https://youtu.be/Ag-ulg66l1Q) (2:37). [Ten-minute read](docs/README.md).
 
-**Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) shows three accounts; each holder posted a signed proof. That each used their own computer is the author's report, not the ledger's. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author ([who they are](#guardians)). The same three accounts hold a [second instance](docs/EVIDENCE.md#same-three-people), whose contract checked every part as posted. Neither registry has an admin; the first had one, the author's account, until Dec 28.
+**Three people hold the key.** On the testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX), each holds a share on their own computer, with their own account and a signed proof posted from their own GitHub ([who they are](#guardians)). The author's seat [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author. The same three accounts hold a [second instance](docs/EVIDENCE.md#same-three-people), whose contract checked every part as posted. No account can replace either key.
 
-**Limits.** Testnet only, fictional authority, no external audit ([more](#limits-stated-plainly)). No single instance shows everything:
-
-|Where|What it shows|What it does not|
-|---|---|---|
-|[Three people](#guardians), `warrant-dec20`|A seat that changed hands; two warrants opened; a key only the contract can write|Parts checked as posted|
-|The same three, second instance, `warrant-dec27`|No registry admin before any account registered; one warrant opened, every part checked as posted|A seat that changed hands|
-|[Three machines](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public) in public CI, `warrant-dec27`|Linux, macOS and Windows guardians; every part checked as posted|Three people: one script|
-|[27 attacks](docs/EVIDENCE.md#24-dec-27-and-28-attacks-sent-to-the-testnet), `warrant-dec27`|All refused, over synthetic transfers; nine against checked delivery|That no other attack works|
+Testnet only, fictional authority, no external audit: [limits, stated plainly](#limits-stated-plainly).
 
 **Who it is for.** Issuers of tokenized funds and bonds, held through banks and brokers ([why not just ask them](docs/MARKET.md#why-not-ask-the-intermediary)), that do not want, or may not have, sight of balances. Someone must hold the auditor key, and an issuer that holds it can only promise not to look. With Countersign, the ledger shows that three guardians made the key and two must act, not that two never collude: together they could open everything. We propose US$24,000 to 102,000 a year, assuming ten court orders ([itemized](docs/MARKET.md#what-a-year-costs)), plus [network fees](docs/COSTS.md): a hypothesis. No issuer has validated it or adopted Countersign.
 
@@ -63,7 +56,7 @@ The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-
 - **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Holder lookup.** `npm run holder -- <G...> --reference` lists the warrants naming a holder's transfers.
 - **History archives.** `npm run verify -- --reference --history` rechecks recorded transactions there.
-- **Attacks on testnet**, **a registry with no admin**: above.
+- **Attacks on testnet**, **a registry with no admin**: [table below](#what-runs-on-testnet-today).
 
 ## How it works
 
@@ -97,6 +90,15 @@ sequenceDiagram
 
 ## What runs on testnet today
 
+No single instance shows everything:
+
+|Where|What it shows|What it does not|
+|---|---|---|
+|[Three people](#guardians), `warrant-dec20`|A seat that changed hands; two warrants opened; a key only the contract can write|Parts checked as posted|
+|The same three, second instance, `warrant-dec27`|No registry admin before any account registered; one warrant opened, every part checked as posted|A seat that changed hands|
+|[Three machines](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public) in public CI, `warrant-dec27`|Linux, macOS and Windows guardians; every part checked as posted|Three people: one script|
+|[27 attacks](docs/EVIDENCE.md#24-dec-27-and-28-attacks-sent-to-the-testnet), `warrant-dec27`|All refused, over synthetic transfers; nine against checked delivery|That no other attack works|
+
 The demo of Dec 20, 2026, on `warrant-dec20`, with contracts byte-identical to Remura's on mainnet, which Remura identifies as OpenZeppelin v0.8.0:
 
 |What|Transaction|
@@ -108,7 +110,7 @@ The demo of Dec 20, 2026, on `warrant-dec20`, with contracts byte-identical to R
 
 ## Guardians
 
-The [reference instance](reference/testnet.json) is held by three different people, each running [`npm run guardian`](packages/guardian/README.md) with their own testnet account and, the author reports, on their own computer: Sec.Esp, an outsider the author invited; kristen and Arthur, friends of the author. They wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof for this instance from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
+The [reference instance](reference/testnet.json) is held by three different people, each running [`npm run guardian`](packages/guardian/README.md) on their own computer with their own testnet account: Sec.Esp, an outsider the author invited; kristen and Arthur, friends of the author. They wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof for this instance from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
 **No account can replace the key.** The author's, admin and manager of its registry until Dec 28, 2026, gave up both roles for good ([3eb22b87...](https://stellar.expert/explorer/testnet/tx/3eb22b8730bd695e9963deeafb52eb6389a7fd3a6c1f2b9cf60287d1264b39a1), [cd086e8d...](https://stellar.expert/explorer/testnet/tx/cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947)). With two shares lost, nothing recovers it.
 
