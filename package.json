@@ -40,6 +40,7 @@
     "no-admin-run": "tsx packages/guardian/test/e2e/no-admin-run.ts",
     "example:records": "tsx examples/sealed-records/src/demo.ts",
     "verify": "tsx packages/tools/src/verify.ts",
+    "tamper": "tsx packages/tools/src/tamper.ts",
     "holder": "tsx packages/tools/src/holder-cli.ts",
     "guardian-proofs": "tsx packages/tools/src/guardian-proofs.ts",
     "doctor": "tsx packages/tools/src/doctor.ts",

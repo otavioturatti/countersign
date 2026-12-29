@@ -41,6 +41,7 @@ npm run verify            # read-only: recomputes the setup and every warrant of
 npm run verify -- --reference   # the same for the instance held by three people
 npm run guardian -- review <id> --history   # a guardian: a request whose period the RPC no longer covers, read from the history archives (approve takes it too)
 npm run verify -- --reference --history   # and its recorded transactions against the network's history archives (about 52 MB)
+npm run tamper            # no network, 1 to 3 minutes: alters the records of `reference/*-snapshot.json` one fact at a time and runs verify on each copy: 57 kinds of change, 48 caught, 9 listed that a file alone cannot contradict (-- --snapshot <file>, --json)
 npm run holder -- <G...> --reference   # read-only: which warrants name a transfer this account sent or received
 npm run attacks           # sends 27 attacks to a fresh testnet instance, each refused by the contract, about 15 minutes
 npm run attacks -- --check   # no network: the committed record of that run against itself
