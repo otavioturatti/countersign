@@ -198,7 +198,7 @@ test("the README is organized for a first reader", () => {
     assert.ok(i >= 0, `README.md needs the section "## ${h}"`);
     return i;
   };
-  assert.ok(at("Check it in a minute") < at("Who it is for"));
+  assert.ok(at("Run it from a clone") < at("Who it is for"));
   assert.ok(at("Who it is for") < at("What is new"));
   assert.ok(at("What is new") < at("How it works"));
   assert.ok(at("How it works") < at("Guardians"));
