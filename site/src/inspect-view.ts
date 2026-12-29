@@ -13,9 +13,9 @@ import type { Rpc } from "./rpc.js";
 import { explorerAccount, explorerContract } from "./runs.js";
 import { isAccountId, isContractId } from "./xdr.js";
 
-/** Two tokens of this repository: reference/testnet.json, and reference/checked.json, whose operator still administers the registry. */
+/** Two tokens of this repository: reference/three-people.json, and reference/checked.json, whose operator still administers the registry. */
 export const EXAMPLES = [
-  { label: "Try our reference token", token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO" },
+  { label: "Try a key three people hold", token: "CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX" },
   { label: "Try a demo token of ours", token: "CABV7N2ATSCQUTLPJOBIKZN2ROD6YX6W7LDOT2QEPCWOIXBWCXWMTPWR" },
 ] as const;
 
@@ -24,7 +24,9 @@ const link = (id: string): Child => h("a", { class: "addr", href: id.startsWith(
 const linked = (text: string): Child[] => text.split(/\b([CG][A-Z2-7]{55})\b/).map((part, i) => (i % 2 ? link(part) : part));
 const sentence = (text: string): Child[] => linked(`${text[0]!.toUpperCase()}${text.slice(1)}.`);
 
-const TONE: Record<Inspection["verdict"]["kind"], string> = { accounts: "tag-warn", contracts: "tag-ok", nobody: "tag-ok", unknown: "tag-neutral", "not-a-token": "tag-neutral" };
+const TONE: Record<Inspection["verdict"]["kind"], string> = { accounts: "tag-warn", anyone: "tag-warn", contracts: "tag-ok", nobody: "tag-ok", unknown: "tag-neutral", "not-a-token": "tag-neutral" };
+
+const links = (xs: string[]): Child => (xs.length ? xs.map((x, i) => [i ? ", " : null, link(x)]) : "nobody");
 
 function facts(r: Inspection): Child[] {
   const asof = h("p", { class: "holder-asof" }, `Read from the testnet by your browser at ledger ${r.ledger}.`, r.keys.length ? " A replaced key reads the transfers made after the change; earlier ones stay readable with the key they were made under." : null);
@@ -37,7 +39,7 @@ function facts(r: Inspection): Child[] {
           "details",
           { class: "check-all" },
           h("summary", null, r.keys.length === 1 ? "See the key and who can replace it" : `See the ${r.keys.length} keys and who can replace each`),
-          h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", k.writers.length ? k.writers.map((w, i) => [i ? ", " : null, link(w)]) : "nobody", "."))),
+          h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", links(k.writers), k.spent.length ? ["; already written once by ", links(k.spent)] : null, "."))),
         )
       : null,
   ];

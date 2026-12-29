@@ -12,7 +12,7 @@
  * registry's admin and managers, accounts or contracts), and a verdict in
  * one line. Exit code 0 with a verdict, 1 when the address is not such a
  * token or nothing is there, 2 on bad usage or a network that did not
- * answer, 3 when it could not tell.
+ * answer, 3 when it could not tell, for one of the keys at least.
  */
 
 import { readFileSync } from "node:fs";
