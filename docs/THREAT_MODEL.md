@@ -390,7 +390,7 @@ builds, which writes only its own auditor id. The registry itself would accept a
 
 **On two other instances too.** On Dec 28, 2026, on the instance of `reference/no-admin.json`, the operator gave up
 the registry's manager role and then its admin, after the key ceremony ([EVIDENCE.md](EVIDENCE.md), section 28; scripted guardians
-on one computer), and on AFTER-PEOPLE{renounce-date} on the instance of `reference/three-people.json` (section 30; the reference instance's three guardians). `npm run operator -- renounce` does it, and nobody can undo it. It refuses while anyone but contracts of our pinned
+on one computer), and on Dec 29, 2026 on the instance of `reference/three-people.json` (section 30; the reference instance's three guardians). `npm run operator -- renounce` does it, and nobody can undo it. It refuses while anyone but contracts of our pinned
 builds could still write the key afterwards, and also when the registry has a role that administers `manager`, with or without
 members: whoever comes to hold that role could grant `manager` with no admin left. `npm run verify` says "nobody but the
 quorum's contract can replace the registry's key" only after reading all of that from the network. `renounce` and

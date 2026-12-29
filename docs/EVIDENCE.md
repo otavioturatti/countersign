@@ -22,7 +22,7 @@ The runs a reader is most often sent to, and what each does not prove:
 | Run | What it shows | What it does not |
 |---|---|---|
 | The reference instance, Dec 22 and 23 (sections 18, 19, 21, 22), its registry given up on Dec 28, 2026 (section 29) | Three people made a key on their own computers, opened a transfer twice, and passed a seat to another person with the same key; now only the quorum's contract can replace that key | That the three are independent: the author chose them and two are friends. While they did all that, the author's account was the registry's admin and could have replaced the key ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin") |
-| The same three people, a second instance, AFTER-PEOPLE{dates} (section 30) | They made a key on the build with checked deliveries, the operator gave up the registry before any account registered, and two of them opened a warrant, every part checked as posted | That the three are independent, as above. No seat changed hands there. The author ran the operator's, the authority's and the senders' commands |
+| The same three people, a second instance, Dec 28 and 29 (section 30) | They made a key on the build with checked deliveries, the operator gave up the registry before any account registered, and two of them opened a warrant, every part checked as posted | That the three are independent, as above. No seat changed hands there. The author ran the operator's, the authority's and the senders' commands |
 | The full demo, Dec 20 (section 17) | The whole cycle, with a guardian that cheats and is suspended | Separate operators: one machine |
 | 27 attacks on `warrant-dec27`, Dec 28, and 18 of them on `warrant-dec20`, Dec 27 (section 24) | The contract refused each one, as a real transaction | That no other attack works |
 | A two-key authority and an organisation's seat, Dec 27 (section 23) | One key of a joint account is not enough | Two real computers |
@@ -1329,38 +1329,38 @@ What that rests on, and what it cost:
 
 <a id="same-three-people"></a>
 
-## 30. AFTER-PEOPLE{dates}: the same three people, on the build with checked deliveries
+## 30. Dec 28 and 29: the same three people, on the build with checked deliveries
 
 A second instance, on `warrant-dec27`, held by the same three accounts as the reference instance: Sec.Esp, kristen and Arthur. It does not
 replace the reference instance, which stays as it was. The seat that changed hands and the two warrants of Dec 23 are of that one
 (sections 19, 21 and 22); this one shows a key ceremony, a registry given up before any account registered with the token, and a warrant whose parts the
 contract checked as each was posted.
 
-Contract `AFTER-PEOPLE{contract}`, registry
-`AFTER-PEOPLE{registry}`, token `AFTER-PEOPLE{token}`,
+Contract `CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR`, registry
+`CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA`, token `CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX`,
 instance file [reference/three-people.json](../reference/three-people.json), snapshot
 [reference/three-people-snapshot.json](../reference/three-people-snapshot.json), record
-[AFTER-PEOPLE{record}](../contracts/warrant/evidence/AFTER-PEOPLE{record}).
+[testnet-three-people-dec28.json](../contracts/warrant/evidence/testnet-three-people-dec28.json).
 The guardians ran `npm run guardian`; the author ran the other side with `npm run no-admin-run`, one step at a time (`setup`, `renounce`, `open`, `finish`): the operator,
 the authority, which is fictional, and the wallets of Alice and Bob. Times are UTC.
 
 | What | Evidence |
 |---|---|
-| The operator deploys the registry, as its admin and its only manager, and the token | AFTER-PEOPLE{tx-registry}, AFTER-PEOPLE{tx-token} |
-| It creates the instance from the three guardians' public cards and makes its contract a manager | AFTER-PEOPLE{tx-instance}, AFTER-PEOPLE{tx-grant} |
-| Each guardian confirms the key; the third confirmation, AFTER-PEOPLE{key-time}, writes it to the registry | AFTER-PEOPLE{tx-confirm-1} (AFTER-PEOPLE{confirm-1}), AFTER-PEOPLE{tx-confirm-2} (AFTER-PEOPLE{confirm-2}), AFTER-PEOPLE{tx-confirm-3} (AFTER-PEOPLE{confirm-3}) |
-| The operator gives up its manager role, and then the registry's admin, AFTER-PEOPLE{renounce-time} | AFTER-PEOPLE{tx-renounce-manager}, AFTER-PEOPLE{tx-renounce-admin} |
+| The operator deploys the registry, as its admin and its only manager, and the token | [79fd5f42...](https://stellar.expert/explorer/testnet/tx/79fd5f42381916d04621d97748f87225d0b99d391bd8ef0effd2dac7091bedce), [6a305ae2...](https://stellar.expert/explorer/testnet/tx/6a305ae2d7032679fa572ed37ffd5670a8e0b965b6c58af7e3a179408457137b) |
+| It creates the instance from the three guardians' public cards and makes its contract a manager | [cf918954...](https://stellar.expert/explorer/testnet/tx/cf918954a9f101d25f6f5f58f7489cdd408434d54c4025ca8a8d276146add22d), [e84922e4...](https://stellar.expert/explorer/testnet/tx/e84922e4349f8505907ecc7cbf7cca5528eb56546091e3508b7f38db7f5db75b) |
+| Each guardian confirms the key; the third confirmation, Dec 29 at 02:46:06, writes it to the registry | [b7e2190b...](https://stellar.expert/explorer/testnet/tx/b7e2190b827cb2b09b67d89c1b37fd11c86cddbc2779798e62d9ac2554f75149) (Sec.Esp), [2193c69f...](https://stellar.expert/explorer/testnet/tx/2193c69feaf225c8b8fe25b0196ad3ade79ddef63d03cf90709ba80088373a0b) (kristen), [7962e237...](https://stellar.expert/explorer/testnet/tx/7962e23720010421dcd92e4d41ce0f4edf1d861a242db69ee9bbab86bf14817e) (Arthur) |
+| The operator gives up its manager role, and then the registry's admin, Dec 29 at 02:51:31 | [7e9c2871...](https://stellar.expert/explorer/testnet/tx/7e9c287100e0e3d997c3003de1b9b8b4dc43fa4bc4690deb716938cd8797da4f), [79aff8a5...](https://stellar.expert/explorer/testnet/tx/79aff8a551ca85218666a52b53a0feff6cb0544c8ddc23f092a2624d965bf2a1) |
 | The operator then asks for `rotate_key`, `register_key`, `grant_role` and `revoke_role`: the registry refuses the four, in simulation, so none was sent | the record's `operatorRefusedInSimulation` |
-| Only now do Alice and Bob register with the token, and Alice sends two confidential transfers | AFTER-PEOPLE{tx-alice}, AFTER-PEOPLE{tx-bob}, AFTER-PEOPLE{tx-transfer-1}, AFTER-PEOPLE{tx-transfer-2} |
-| The authority opens checked warrant AFTER-PEOPLE{warrant} over the two | AFTER-PEOPLE{tx-open} |
-| AFTER-PEOPLE{approver-1} and AFTER-PEOPLE{approver-2} approve it; the second vote, AFTER-PEOPLE{vote-time}, decides | AFTER-PEOPLE{tx-vote-1}, AFTER-PEOPLE{tx-vote-2} |
-| Each posts eight parts, accepted by the contract one by one (the last of each) | AFTER-PEOPLE{tx-delivery-1}, AFTER-PEOPLE{tx-delivery-2} |
-| The authority opens AFTER-PEOPLE{amounts}, the amounts Alice sent, and after the notice date, AFTER-PEOPLE{reveal-time}, reveals the scope | AFTER-PEOPLE{tx-reveal} |
-| The AFTER-PEOPLE{ttl-entries} live entries of the three contracts that the run touched, extended to about 90 days | AFTER-PEOPLE{tx-ttl} |
-AFTER-PEOPLE{earlier-warrants}
-`npm run verify -- --instance reference/three-people.json` said on AFTER-PEOPLE{finish-date}
-"AFTER-PEOPLE{verify}". The snapshot, with no network, gives
-"AFTER-PEOPLE{verify-offline}".
+| Only now do Alice and Bob register with the token, and Alice sends two confidential transfers | [404c3d64...](https://stellar.expert/explorer/testnet/tx/404c3d64a4c38a73ab90419eb21a2729e8e4575f4d5c89ac920fd92302104326), [9e4e2a1e...](https://stellar.expert/explorer/testnet/tx/9e4e2a1e515256cf31b024abbd868f533340172c11d9cea082b97e2153439d3d), [b04fd8db...](https://stellar.expert/explorer/testnet/tx/b04fd8dbf07a75362377ee78912b33399c69f41f942a595c95d4fd31b06e4413), [dd39f386...](https://stellar.expert/explorer/testnet/tx/dd39f38670bcf5d11748b0ed356669e9a67d4a3c1c340ca951d88473273d652d) |
+| The authority opens checked warrant 1 over the two | [be5bf57e...](https://stellar.expert/explorer/testnet/tx/be5bf57e11e1c7a4266dbf459f5c69d4c50b5f7db64e1d6932533b8fec74b8f8) |
+| Sec.Esp and kristen approve it; the second vote, Dec 29 at 02:58:41, decides | [61fbc5ce...](https://stellar.expert/explorer/testnet/tx/61fbc5ce08ffbad39c643507c71770e240de1d08af184b6179dba74091eda40d), [47f77aeb...](https://stellar.expert/explorer/testnet/tx/47f77aebff3c07e703d6500d57dc6d3b677b14b83aad6b0b32f993a68ed0e29d) |
+| Each posts eight parts, accepted by the contract one by one (the last of each) | [7f39cd69...](https://stellar.expert/explorer/testnet/tx/7f39cd699e277783a8e26e2eb007acb83682b34a5a937a2bb3144837ca7a3b79), [17080056...](https://stellar.expert/explorer/testnet/tx/170800568c427bf9a987b29bdcaeb63564786d4939fed2daf4c53fcfb019905f) |
+| The authority opens 18 XLM and 6.4 XLM, the amounts Alice sent, and after the notice date, Dec 29 at 03:53:11, reveals the scope | [444c3cc7...](https://stellar.expert/explorer/testnet/tx/444c3cc7573430bbdfb681af870e2675168bc50a63ce7e9153ff376bc5061191) |
+| The 11 live entries of the three contracts that the run touched, extended to about 90 days | [70a18a73...](https://stellar.expert/explorer/testnet/tx/70a18a7329557eedea047955e165eec30c75b13ee7ae6f2741c6de73a7c5245a) |
+
+`npm run verify -- --instance reference/three-people.json` said on Dec 29
+"27 facts checked: 27 ok, 0 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed". The snapshot, with no network, gives
+"26 facts checked: 26 ok, 0 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed".
 
 **Who the three are.** The same three accounts as the reference instance's, whose owners each posted a signed proof on
 [issue 1](https://github.com/otavioturatti/countersign/issues/1) for that instance. Those proofs name its contract, not this one: nobody signed one for this
