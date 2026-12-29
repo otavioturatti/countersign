@@ -27,7 +27,7 @@ import { withoutPeople } from "./people.js";
 
 const archive = withoutPeople(loadArchive()!);
 const html = readFileSync(PAGE_PATH, "utf8");
-const MOUNTS = ["summary", "people", "check-body", "reference-title", "cases-line", "reference-body", "sources", "docket-body", "holder-body", "attacks-body", "joint-body", "machines-body", "cases"];
+const MOUNTS = ["summary", "people", "check-body", "reference-title", "cases-line", "reference-body", "sources", "docket-body", "holder-body", "inspect-body", "attacks-body", "joint-body", "machines-body", "cases"];
 
 function pageDocument(): FakeDocument {
   const doc = new FakeDocument();
@@ -163,7 +163,7 @@ test("with no network, the check at the top shows the recorded result and does n
 test("the check comes before every other control, and each evidence section is a native disclosure with its result on the closed line", () => {
   const first = html.indexOf('id="check-body"');
   assert.ok(first > 0 && first < html.indexOf('href="#try"') && html.indexOf('id="try"') < html.indexOf('id="docket"'));
-  for (const id of ["docket", "holder", "attacks", "joint", "request", "machines", "case-files"]) {
+  for (const id of ["docket", "holder", "inspect", "attacks", "joint", "request", "machines", "case-files"]) {
     const s = new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? "";
     // <details>, closed, with no script and no hidden attribute: find in page and the keyboard open it.
     assert.match(s, /^<section[^>]*>\s*<details class="ev">\s*<summary><h2 id="[^"]+">[^<]+<\/h2> <span class="ev-line"[^>]*>[^<]*<\/span><\/summary>/, id);

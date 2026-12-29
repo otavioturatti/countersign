@@ -15,6 +15,7 @@ import { askAhead, countOf, liveCheck, onceEach, readCheck, recheckOf, recordedC
 import { mountCheck, type CheckView } from "./live-check-view.js";
 import { hold } from "./hold.js";
 import { mountHolder, type HolderView } from "./holder-view.js";
+import { mountInspect } from "./inspect-view.js";
 import { mergeRecord } from "./merge.js";
 import { instanceView, type ViewOptions } from "./model.js";
 import { namedGuardians } from "../../packages/tools/src/collect.js";
@@ -273,6 +274,9 @@ export function boot(o: BootOptions): Page {
   renderAll();
   const holderBody = el("holder-body");
   if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });
+  const inspectBody = el("inspect-body");
+  const { fetch: ownFetch } = o;
+  if (inspectBody) mountInspect(inspectBody, o.offline || !ownFetch ? null : () => withDeadline(makeRpc({ fetch: ownFetch, attempts: 3, timeoutMs: limits.request, ...(o.sleep ? { sleep: o.sleep } : {}) }), limits.instance));
   // Served over the web: from the repository, the reference file is next to the site folder; on GitHub Pages, where the site
   // folder is the root, pages.yml publishes it inside. Everything read live waits for it.
   const referenceReady = (async () => {

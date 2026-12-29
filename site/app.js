@@ -4198,6 +4198,11 @@
   var u32 = (v) => ({ t: "u32", v });
   var sym = (s2) => ({ t: "symbol", v: ascii.encode(s2) });
   var addr = (a) => ({ t: "address", v: a });
+  function encodeScVal(v) {
+    const w = new XdrWriter();
+    writeScVal(w, v);
+    return toBase64(w.bytes());
+  }
   function contractInstanceKey(contract) {
     return contractDataKey(contract, { t: "instanceKey" });
   }
@@ -4220,6 +4225,39 @@
     const durability = r.i32();
     const val = readScVal(r);
     return { contract, key, durability, val };
+  }
+  function accountKey(address) {
+    const k = decodeStrKey(address);
+    if (k.version !== VERSION2.G) throw new Error(`not an account: ${address}`);
+    return toBase64(new XdrWriter().i32(0).i32(0).fixed(k.payload).bytes());
+  }
+  function decodeAccount(base64) {
+    const r = new XdrReader(fromBase64(base64));
+    const type = r.i32();
+    if (type !== 0) throw new Error(`ledger entry type ${type} is not ACCOUNT`);
+    const publicKey = () => {
+      const t = r.i32();
+      if (t !== 0) throw new Error(`unsupported public key type ${t}`);
+      return r.fixed(32);
+    };
+    const address = encodeStrKey(VERSION2.G, publicKey());
+    r.i64();
+    r.i64();
+    r.u32();
+    if (r.bool()) publicKey();
+    r.u32();
+    r.varBytes();
+    const thresholds = [...r.fixed(4)];
+    const weights = [thresholds[0]];
+    const signers = r.u32();
+    for (let i = 0; i < signers; i += 1) {
+      const kind = r.i32();
+      if (kind < 0 || kind > 3) throw new Error(`unknown signer type ${kind}`);
+      r.fixed(32);
+      if (kind === 3) r.varBytes();
+      weights.push(r.u32());
+    }
+    return { address, thresholds, weights };
   }
   var NULL_ACCOUNT = encodeStrKey(VERSION2.G, new Uint8Array(32));
   function invokeEnvelope(contract, fn, args) {
@@ -4406,9 +4444,9 @@
       );
     }
     const lone = loneKeyHolders(d2);
-    const list4 = revealed.map((c) => `${c.by} against ${c.against}`).join(", ");
+    const list5 = revealed.map((c) => `${c.by} against ${c.against}`).join(", ");
     out.push(
-      lone.length > 0 ? fail(`the key of epoch ${d2.epoch} is not 2-of-3: guardian(s) [${lone.join(",")}] can compute k alone from their own share and the shares revealed on chain (complaints ${list4})`) : ok(`no guardian can compute k alone from the shares revealed on chain in answer to complaints (${list4})`)
+      lone.length > 0 ? fail(`the key of epoch ${d2.epoch} is not 2-of-3: guardian(s) [${lone.join(",")}] can compute k alone from their own share and the shares revealed on chain (complaints ${list5})`) : ok(`no guardian can compute k alone from the shares revealed on chain in answer to complaints (${list5})`)
     );
     return out;
   }
@@ -4462,7 +4500,7 @@
       s2.guardians.length === 3 && addrs.size === 3 ? ok(`3 distinct guardians: ${s2.guardians.map((g) => `${g.index} ${short(g.address)}${g.label ? ` (${g.label})` : ""}`).join(", ")}`) : fail(`expected 3 distinct guardians, found ${s2.guardians.length}`)
     );
     for (const g of s2.guardians.filter((x) => x.suspended)) out.push(warn(`guardian ${g.index} is suspended (violation in warrant ${g.suspendedIn ?? "?"})`));
-    const listsSet = (list4, set) => !!list4 && list4.length === set.length && set.every((g, k) => list4.some((n2) => n2.index === k + 1 && n2.address === g.address && n2.x25519 === g.x25519));
+    const listsSet = (list5, set) => !!list5 && list5.length === set.length && set.every((g, k) => list5.some((n2) => n2.index === k + 1 && n2.address === g.address && n2.x25519 === g.x25519));
     const chainSet = [...s2.guardians].sort((a, b) => a.index - b.index);
     const previous = s2.named?.previousGuardians;
     const live = s2.reshares?.find((r) => r.phase === "Voting" || r.phase === "Dealing");
@@ -5029,8 +5067,8 @@
     return gs?.map((g) => ({ index: g.index, address: g.address, x25519: namedKeyHex(g.x25519), ...g.label ? { label: g.label } : {} }));
   }
   function labelOf(info2, index, address, x25519) {
-    for (const list4 of [info2.guardians, info2.previousGuardians]) {
-      const n2 = list4?.find((g) => g.index === index);
+    for (const list5 of [info2.guardians, info2.previousGuardians]) {
+      const n2 = list5?.find((g) => g.index === index);
       if (n2?.label && n2.address === address && (x25519 === void 0 || namedKeyHex(n2.x25519) === x25519)) return n2.label;
     }
     return void 0;
@@ -7075,11 +7113,11 @@
   // packages/tools/src/holder.ts
   function seats(s2, w) {
     const generation = s2.generations?.find((g) => g.generation === (w.warrant.generation ?? 1));
-    const list4 = s2.generations ? generation?.guardians ?? [] : s2.guardians;
+    const list5 = s2.generations ? generation?.guardians ?? [] : s2.guardians;
     const labels = /* @__PURE__ */ new Map();
-    for (const g of [...s2.guardians, ...list4]) if (g.label) labels.set(g.address, g.label);
+    for (const g of [...s2.guardians, ...list5]) if (g.label) labels.set(g.address, g.label);
     return (index) => {
-      const g = list4.find((x) => x.index === index);
+      const g = list5.find((x) => x.index === index);
       return { index, address: g?.address ?? null, label: g ? labels.get(g.address) ?? null : null };
     };
   }
@@ -8093,8 +8131,8 @@
   }
   var REFERENCE_NOT_LOADED = "The reference instance could not be loaded: reload the page, or read reference/testnet.json in the repository.";
   var HISTORY_COMMAND = "npm run verify -- --reference --history";
-  function registerLine(entries) {
-    const of = (role) => entries.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
+  function registerLine(entries2) {
+    const of = (role) => entries2.filter((e) => e.role === role).flatMap((e) => e.view.warrants);
     const [ref, demo] = [of("reference"), of("demo")];
     const n2 = (x, one, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
     const violations = (ws) => ws.reduce((a, w) => a + w.violations.length + w.authorityFaults.length, 0);
@@ -8108,14 +8146,14 @@
       demo.length ? `The demonstrations' ${demo.length} exercise the rules: ${n2(violations(demo), "violation")} caught, ${byAuthority ? `${byAuthority} of them by the authority, ` : ""}${n2(late(demo), "warrant")} recorded late, ${demo.filter((w) => w.state === "Rejected").length} refused.` : ""
     ].filter(Boolean).join(" ");
   }
-  function caseLine(entries, reference) {
-    const n2 = entries.filter((e) => e.role === "demo").length;
-    const older = entries.filter((e) => e.role === "demo" && e.view.format === "older").length;
+  function caseLine(entries2, reference) {
+    const n2 = entries2.filter((e) => e.role === "demo").length;
+    const older = entries2.filter((e) => e.role === "demo" && e.view.format === "older").length;
     const demos = `${n2} demonstration${n2 === 1 ? "" : "s"}${older ? `, ${older} of them on an older build that the checks at the top do not read or count` : ""}`;
     return reference === "shown" ? `The reference instance, named in reference/testnet.json, is listed first, then ${demos}.` : `${reference === "not deployed" ? "The reference instance is not deployed yet: reference/testnet.json names no contract." : REFERENCE_NOT_LOADED} Listed: ${demos}.`;
   }
-  function renderPeople(entries, archive) {
-    const e = entries.find((x) => x.role === "reference");
+  function renderPeople(entries2, archive) {
+    const e = entries2.find((x) => x.role === "reference");
     if (!e) return null;
     const labels = referenceLabels(e, archive);
     const people = e.view.guardians.map((g) => {
@@ -8127,10 +8165,10 @@
       return note && name ? h("a", { href: note, rel: "noopener", target: "_blank" }, name) : null;
     });
     if (people.length !== 3 || people.some((p) => p === null)) return null;
-    return [h("strong", null, "Three people hold the reference key"), ": ", people[0], ", ", people[1], " and ", people[2], ". Each name opens a note signed with that guardian's key and posted from their own GitHub account.", secondKey(entries, e)];
+    return [h("strong", null, "Three people hold the reference key"), ": ", people[0], ", ", people[1], " and ", people[2], ". Each name opens a note signed with that guardian's key and posted from their own GitHub account.", secondKey(entries2, e)];
   }
-  function secondKey(entries, ref) {
-    const e = entries.find((x) => x.run?.people);
+  function secondKey(entries2, ref) {
+    const e = entries2.find((x) => x.run?.people);
     if (!e || !sameAccounts(e.view.guardians, ref.view.guardians) || e.view.registryHoldsGroupKey !== true) return null;
     const ws = e.view.warrants;
     return [
@@ -8140,14 +8178,14 @@
     ];
   }
   var sameAccounts = (a, b) => a.length === 3 && b.length === 3 && a.every((x) => b.some((y) => y.address === x.address));
-  function numbered(entries) {
-    const all = entries.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
+  function numbered(entries2) {
+    const all = entries2.flatMap((e, order) => e.view.warrants.map((w) => ({ e, order, w })));
     all.sort((a, b) => (a.w.openedAt ?? Infinity) - (b.w.openedAt ?? Infinity) || a.order - b.order || a.w.id - b.w.id);
     return all.map(({ e, w }, i) => ({ e, w, no: i + 1 }));
   }
-  function caseOrder(entries, firstRun) {
+  function caseOrder(entries2, firstRun) {
     const rank = (e) => e.role === "reference" ? 0 : e.run?.people ? 1 : e.contract === firstRun ? 2 : 3;
-    return entries.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || (b.e.run?.date ?? "").localeCompare(a.e.run?.date ?? "") || a.i - b.i).map((x) => x.e);
+    return entries2.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || (b.e.run?.date ?? "").localeCompare(a.e.run?.date ?? "") || a.i - b.i).map((x) => x.e);
   }
   function referenceLabels(e, archive) {
     const out = {};
@@ -8281,24 +8319,24 @@
     }
     return "The reference instance has no group key yet.";
   }
-  function heroTitle(entries) {
-    const list4 = numbered(entries);
-    const pick = list4.filter((x) => x.e.role === "reference").pop() ?? list4.pop();
+  function heroTitle(entries2) {
+    const list5 = numbered(entries2);
+    const pick = list5.filter((x) => x.e.role === "reference").pop() ?? list5.pop();
     if (!pick) return "The latest warrant";
     return `${pick.e.role === "reference" ? "The reference instance's latest warrant" : "A demonstration's warrant"}${pick.w.openedAt !== null ? `, opened ${utc2(pick.w.openedAt).slice(0, 10)}` : ""}`;
   }
-  function renderHero(entries, archive, reference) {
-    const ref = entries.find((e2) => e2.role === "reference") ?? null;
-    const list4 = numbered(entries);
+  function renderHero(entries2, archive, reference) {
+    const ref = entries2.find((e2) => e2.role === "reference") ?? null;
+    const list5 = numbered(entries2);
     const newest = (xs) => xs[xs.length - 1] ?? null;
-    const pickRef = newest(list4.filter((x) => x.e.role === "reference"));
-    const pick = pickRef ?? newest(list4);
+    const pickRef = newest(list5.filter((x) => x.e.role === "reference"));
+    const pick = pickRef ?? newest(list5);
     const rule = h("p", { class: "seal-rule" }, "Two of the three must deliver their parts to open one named transfer, and the chain records every step.");
-    const checked = entries.find((x) => x.role === "demo" && x.run?.refused && x.view.warrants.some((w2) => w2.checked && w2.openable));
+    const checked = entries2.find((x) => x.role === "demo" && x.run?.refused && x.view.warrants.some((w2) => w2.checked && w2.openable));
     const checkedLine = checked ? h("p", { class: "seal-key-line" }, "On a checked warrant, the contract refuses a wrong part as a guardian posts it, without seeing which transfer it opens. The refused part stays readable in the guardian's failed transaction. ", h("a", { href: `#refused-${checked.contract}` }, "See the refusals")) : null;
     const refLine = ref ? h("p", { class: "seal-key-line" }, keyLine(ref), " ", h("a", { href: `#case-${ref.contract}` }, "Open the reference case file")) : reference === "not deployed" ? h("p", { class: "seal-key-line" }, "The reference instance is not deployed yet: ", h("span", { class: "mono" }, "reference/testnet.json"), " names no contract.") : h("p", { class: "seal-key-line" }, REFERENCE_NOT_LOADED);
     if (!pick) {
-      return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
+      return h("div", { class: "reference-inner" }, h("p", { class: "seal-caption" }, archive || entries2.length ? "No warrant has been opened yet." : "No warrant could be loaded yet."), rule, refLine);
     }
     const { e, w } = pick;
     return h(
@@ -8330,11 +8368,11 @@
     const no = w.guardians.filter((g) => g.vote === "rejected").length;
     return `${yes} of 3 approved${no ? `, ${no} refused` : ""}`;
   }
-  function renderDocket(entries, archive) {
-    const list4 = numbered(entries);
-    if (list4.length === 0) return h("p", { class: "muted register-empty" }, archive || entries.length ? "No warrant has been opened on any listed instance yet." : "No warrant could be loaded: the archive did not arrive and the testnet was not read.");
-    const allDemo = list4.every((x) => x.e.role === "demo");
-    const rows = list4.map(
+  function renderDocket(entries2, archive) {
+    const list5 = numbered(entries2);
+    if (list5.length === 0) return h("p", { class: "muted register-empty" }, archive || entries2.length ? "No warrant has been opened on any listed instance yet." : "No warrant could be loaded: the archive did not arrive and the testnet was not read.");
+    const allDemo = list5.every((x) => x.e.role === "demo");
+    const rows = list5.map(
       ({ e, w }) => h(
         "li",
         { class: `docket-row state-${w.state.toLowerCase()}` },
@@ -8354,7 +8392,7 @@
     return h(
       "div",
       { class: "register-box" },
-      allDemo ? h("p", { class: "register-note" }, `All warrants below are demonstrations${entries.some((x) => x.run?.people) ? "" : ": three guardian accounts on one computer"}.`) : null,
+      allDemo ? h("p", { class: "register-note" }, `All warrants below are demonstrations${entries2.some((x) => x.run?.people) ? "" : ": three guardian accounts on one computer"}.`) : null,
       h("div", { class: "register-head", "aria-hidden": "true" }, h("span", null, "Warrant"), h("span", null, "Case"), h("span", null, "Votes"), h("span", null, "Opened"), h("span", null, "Outcome")),
       h("ol", { class: "register", "aria-label": "Every warrant on this page, the newest first; each numbered by its id on its own instance" }, rows)
     );
@@ -8421,13 +8459,13 @@
       if (c.agreement === "differs") {
         lines.push(h("p", { class: "agree agree-bad" }, stamp("Differs", "bad"), ` The live chain contradicts the archive on ${c.differences.length} point(s):`), h("ul", { class: "diffs" }, c.differences.map((d2) => h("li", null, d2))));
       } else {
-        const facts = c.factsCompared ? `${c.factsMatched} of ${c.factsCompared} permanent facts` : "no state (the instance entry cannot be read now)";
+        const facts2 = c.factsCompared ? `${c.factsMatched} of ${c.factsCompared} permanent facts` : "no state (the instance entry cannot be read now)";
         lines.push(
           h(
             "p",
             { class: "agree agree-ok" },
             stamp("Archive = chain", "ok"),
-            ` ${facts}${c.events.matched || !c.events.archiveOnly ? ` and ${c.events.matched} event(s)` : ""} read the same live as in the archive`,
+            ` ${facts2}${c.events.matched || !c.events.archiveOnly ? ` and ${c.events.matched} event(s)` : ""} read the same live as in the archive`,
             c.events.archiveOnly ? `; ${c.events.archiveOnly} event(s) are older than the RPC's 7 days and come from the repository's archive` : "",
             c.events.newSinceArchive ? `; ${c.events.newSinceArchive} event(s) are newer than the archive` : "",
             ".",
@@ -8960,6 +8998,228 @@
       answer
     );
     return { refresh: show };
+  }
+
+  // packages/tools/src/inspect.ts
+  var IDS = 200;
+  var list4 = (xs, or = "and") => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} ${or} ${xs.at(-1)}`;
+  var plural2 = (n2, one) => n2 === 1 ? one : `${one}s`;
+  function recognise(t, pins) {
+    const x = t.executable;
+    const wasm = wasmOf(x);
+    if (wasm !== null && pins.tokenWasm.includes(wasm)) return { recognised: "yes", how: `its code is byte for byte the OpenZeppelin v0.8.0 token of wasm/SHA256SUMS (sha256 ${wasm})` };
+    if (wasm !== null && t.auditor !== null && t.verifier !== null) {
+      return { recognised: "unknown", how: `it names an auditor registry and a proof verifier, as that token does, but its code (sha256 ${wasm}) is not one this repository knows` };
+    }
+    if (wasm !== null) return { recognised: "no", how: `its code (sha256 ${wasm}) is not that token's, and it names no auditor registry and proof verifier` };
+    if (x.kind === "not-live") return { recognised: "no", how: "no contract was found at this address on this network: never deployed here, or archived" };
+    if (x.kind === "stellar-asset") return { recognised: "no", how: `it is ${notPlainWasm(x)}` };
+    return { recognised: "unknown", how: `its code is ${notPlainWasm(x)}` };
+  }
+  async function inspectToken(token, port, pins) {
+    const ledger = await port.ledger();
+    const t = await port.token(token);
+    const r = { token, ledger, ...recognise(t, pins), registry: t.auditor, registryBuild: null, admin: null, roleAdmin: null, holders: [], keys: [], idsRead: 0, verdict: { kind: "unknown", text: "" } };
+    const say = (kind, text) => ({ ...r, verdict: { kind, text } });
+    const unsure = (why) => say("unknown", `could not tell who can replace the key that reads the transfers of this token: ${why}`);
+    if (r.recognised === "no") {
+      r.registry = null;
+      return say("not-a-token", t.executable.kind === "not-live" ? "there is no contract at this address on this network" : "this contract is not an OpenZeppelin confidential token");
+    }
+    if (t.auditor === null) return unsure(r.recognised === "yes" ? "its registry could not be read" : "its code is not known here");
+    const registry = t.auditor;
+    const { wasm } = await port.contract(registry);
+    r.registryBuild = wasm !== null && REGISTRY_BUILDS[wasm] || null;
+    if (r.registryBuild === null) return unsure(`its registry ${registry} runs code that is not known here`);
+    const access = await readRegistryAccess(registry, 0, port);
+    r.admin = access.admin;
+    r.roleAdmin = access.roleAdmin ?? null;
+    const contracts = { ...access.contracts };
+    const configured = Object.values(contracts).flatMap((c) => c.registry === registry && c.auditorId !== null ? [c.auditorId] : []);
+    r.idsRead = IDS;
+    const ids = [.../* @__PURE__ */ new Set([...Array.from({ length: IDS }, (_, i) => i), ...configured])];
+    const found = (await port.keys(registry, ids)).sort((a, b) => a.id - b.id);
+    const build = (c) => c && c.wasm !== null && c.registry !== null && c.auditorId !== null ? pins.builds.find((b) => b.sha256 === c.wasm) : void 0;
+    const powers = /* @__PURE__ */ new Map();
+    const add = (who, what) => powers.set(who, [...powers.get(who) ?? [], what]);
+    if (access.admin !== null) add(access.admin, "admin");
+    for (const m of access.managers) add(m, "manager");
+    for (const g of access.granters) add(g, `holder of the role ${access.roleAdmin}, which grants manager`);
+    const roleHolders = [...powers.keys()];
+    const writes = (who, id) => {
+      const c = contracts[who];
+      return !build(c) || c.registry === registry && c.auditorId === id;
+    };
+    for (const k of found) {
+      const bound = r.registryBuild === "#983" ? k.id === 0 ? access.bound : await readBound(registry, k.id, port) : null;
+      if (bound !== null) {
+        add(bound, `the only address that writes auditor id ${k.id}, bound to it for good`);
+        if (bound.startsWith("C")) contracts[bound] ??= await port.contract(bound);
+      }
+      r.keys.push({ ...k, bound, writers: bound !== null ? [bound] : roleHolders.filter((who) => writes(who, k.id)) });
+    }
+    for (const [address, roles] of powers) {
+      if (address.startsWith("G")) r.holders.push({ address, kind: "account", roles, ...port.account ? { signers: await port.account(address) } : {} });
+      else {
+        const c = contracts[address];
+        const b = build(c);
+        r.holders.push({ address, kind: "contract", roles, wasm: c?.wasm ?? null, ...b ? { build: b.name ?? b.sha256, auditorId: c.auditorId, ...b.supersededBy ? { supersededBy: b.supersededBy } : {} } : {} });
+      }
+    }
+    if (r.recognised !== "yes") return unsure("the token's own code is not known here");
+    if (r.keys.length === 0) return unsure(`no auditor key was found in its registry at ids 0 to ${IDS - 1}`);
+    const isAccount = (who) => who.startsWith("G");
+    const accounts = [...new Set(r.keys.flatMap((k) => k.writers.filter(isAccount)))];
+    const others = [...new Set(r.keys.flatMap((k) => k.writers.filter((w) => !isAccount(w))))];
+    const n2 = r.keys.length;
+    const one = "the key that reads every transfer of this token";
+    if (accounts.length > 0) {
+      const hit = r.keys.filter((k) => k.writers.some(isAccount)).length;
+      const what = n2 === 1 ? one : hit === n2 ? `any of the ${n2} auditor keys in the registry of this token` : `${hit} of the ${n2} auditor keys in the registry of this token`;
+      return say("accounts", `${accounts.length === 1 ? "one account" : `any of ${accounts.length} accounts`} can replace ${what}: ${list4(accounts.map((a) => a + quorumText(r.holders.find((h2) => h2.address === a)?.signers)), "or")}`);
+    }
+    const strange = others.filter((w) => !build(contracts[w]));
+    if (strange.length > 0) return unsure(`no account holds the power directly, but ${plural2(strange.length, "contract")} ${list4(strange)} can, and what ${strange.length === 1 ? "its" : "their"} code allows is not known here`);
+    if (r.roleAdmin !== null && r.keys.some((k) => k.bound === null)) return unsure(`the registry lets the role ${r.roleAdmin} appoint managers, and who can come to hold that role was not followed`);
+    const target = n2 === 1 ? one : `any of the ${n2} auditor keys in the registry of this token`;
+    if (others.length === 0) return say("nobody", `nobody can replace ${target}: no admin, no manager and no contract can write ${n2 === 1 ? "it" : "them"}`);
+    return say("contracts", `no account can replace ${target}; ${others.length === 1 ? `only contract ${others[0]} can` : n2 === 1 ? `only contracts ${list4(others)} can` : "only contracts can, each the key of its own auditor id"}`);
+  }
+  var quorumText = (s2) => s2 && !s2.weights.some((w) => w >= Math.max(1, s2.needs)) ? ` (${signersText(s2).slice(2)})` : "";
+  function signersText(s2) {
+    if (s2 === void 0) return "";
+    if (s2 === null) return "; not on the ledger now";
+    const live = s2.weights.filter((w) => w > 0);
+    const total = live.reduce((a, b) => a + b, 0);
+    const needs = Math.max(1, s2.needs);
+    if (total < needs) return "; its signers cannot reach the weight it asks for, so it cannot sign now";
+    if (live.some((w) => w >= needs)) return live.length === 1 ? "; one signer" : `; ${live.length} signers, and one of them is enough`;
+    return live.every((w) => w === 1) ? `; needs ${needs} of its ${live.length} signers` : `; ${live.length} signers, needs a weight of ${needs} of ${total}`;
+  }
+
+  // site/src/inspect.ts
+  var keyOf = (id) => ({ t: "vec", v: [sym("Key"), u32(id)] });
+  var entries = async (rpc, keys) => (await rpc("getLedgerEntries", { keys })).entries ?? [];
+  function inspectPort(rpc) {
+    return {
+      ...registryPort(rpc),
+      ledger: async () => (await latestLedger(rpc)).sequence,
+      token: async (id) => {
+        const c = await contractRead(rpc, id);
+        const named2 = (key) => {
+          const v = c.storage.get(key);
+          return v?.t === "address" ? v.v : null;
+        };
+        return { executable: c.executable, auditor: named2("Auditor"), verifier: named2("Verifier") };
+      },
+      keys: async (registry, ids) => {
+        const out = [];
+        for (let i = 0; i < ids.length; i += 200) {
+          const some = ids.slice(i, i + 200);
+          const asked = new Map(some.map((id) => [encodeScVal(keyOf(id)), id]));
+          for (const e of await entries(rpc, some.map((id) => contractDataKey(registry, keyOf(id))))) {
+            const d2 = decodeContractData(e.xdr);
+            const id = d2.contract === registry ? asked.get(encodeScVal(d2.key)) : void 0;
+            if (id === void 0 || d2.val.t !== "bytes") throw new Error("the RPC answered with an entry that is not an auditor key of this registry");
+            out.push({ id, key: toHex2(d2.val.v) });
+          }
+        }
+        return out;
+      },
+      account: async (id) => {
+        const e = (await entries(rpc, [accountKey(id)]))[0];
+        if (!e) return null;
+        const a = decodeAccount(e.xdr);
+        if (a.address !== id) throw new Error("the RPC answered with another account");
+        return { weights: a.weights, needs: a.thresholds[2] };
+      }
+    };
+  }
+  async function inspect(rpc, token) {
+    const port = inspectPort(rpc);
+    return inspectToken(token, { ...port, token: async (id) => {
+      const t = await port.token(id);
+      if (t.auditor) void askRegistryAhead(rpc, t.auditor);
+      return t;
+    } }, { tokenWasm: PAGE_TOKEN_PINS.tokenWasm, builds: PAGE_PINS });
+  }
+
+  // site/src/inspect-view.ts
+  var EXAMPLES = [
+    { label: "Try our reference token", token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO" },
+    { label: "Try a demo token of ours", token: "CABV7N2ATSCQUTLPJOBIKZN2ROD6YX6W7LDOT2QEPCWOIXBWCXWMTPWR" }
+  ];
+  var link = (id) => h("a", { class: "addr", href: id.startsWith("G") ? explorerAccount2(id) : explorerContract2(id), rel: "noopener", target: "_blank" }, h("span", { class: "mono" }, id));
+  var linked = (text) => text.split(/\b([CG][A-Z2-7]{55})\b/).map((part, i) => i % 2 ? link(part) : part);
+  var sentence = (text) => linked(`${text[0].toUpperCase()}${text.slice(1)}.`);
+  var TONE = { accounts: "tag-warn", contracts: "tag-ok", nobody: "tag-ok", unknown: "tag-neutral", "not-a-token": "tag-neutral" };
+  function facts(r) {
+    const asof = h("p", { class: "holder-asof" }, `Read from the testnet by your browser at ledger ${r.ledger}.`, r.keys.length ? " A replaced key reads the transfers made after the change; earlier ones stay readable with the key they were made under." : null);
+    if (r.recognised !== "yes") return [h("p", { class: "holder-unknown" }, sentence(r.how)), asof];
+    return [
+      r.registry ? h("p", { class: "holder-unknown" }, "Its auditor registry is ", link(r.registry), ".") : null,
+      asof,
+      r.keys.length ? h(
+        "details",
+        { class: "check-all" },
+        h("summary", null, r.keys.length === 1 ? "See the key and who can replace it" : `See the ${r.keys.length} keys and who can replace each`),
+        h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", k.writers.length ? k.writers.map((w, i) => [i ? ", " : null, link(w)]) : "nobody", ".")))
+      ) : null
+    ];
+  }
+  function mountInspect(body, rpc) {
+    let last = 0;
+    let running = Promise.resolve();
+    const input = h("input", { id: "inspect-token", name: "token", type: "text", class: "mono", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "inspect-hint" });
+    const status = h("p", { id: "inspect-status", class: "holder-status", role: "status", "aria-live": "polite" });
+    const answer = h("div", { id: "inspect-answer" });
+    const say = (tone, ...text) => replace(status, h("span", { class: tone }, text));
+    const ask = async () => {
+      const mine = last += 1;
+      const token = input.value.trim().toUpperCase();
+      const valid = isContractId(token);
+      input.setAttribute("aria-invalid", String(!valid));
+      replace(answer);
+      if (!valid) return say(null, isAccountId(token) ? "This is an account. A token is a contract, and its address starts with C." : "This is not a token's address: it has 56 characters, starts with C, and its last characters check the others.");
+      if (!rpc) return say(null, "This page was opened without the network, so it cannot read a token.");
+      say(null, "Reading the testnet...");
+      let r;
+      try {
+        r = await inspect(onceEach(rpc()), token);
+      } catch {
+        if (mine === last) say("tag-warn", "The testnet did not give a full answer, so nothing is said about this token. Try again in a minute.");
+        return;
+      }
+      if (mine !== last) return;
+      say(TONE[r.verdict.kind], sentence(r.verdict.text));
+      replace(answer, facts(r));
+    };
+    const start = () => void (running = ask());
+    replace(
+      body,
+      h(
+        "form",
+        { class: "holder-form", novalidate: true, onsubmit: (ev) => {
+          ev.preventDefault();
+          start();
+        } },
+        h("label", { for: "inspect-token" }, "Token address"),
+        h(
+          "div",
+          { class: "holder-ask" },
+          input,
+          h("button", { type: "submit", class: "btn" }, "Check it"),
+          EXAMPLES.map((x) => h("button", { type: "button", class: "btn btn-quiet", onclick: () => {
+            input.value = x.token;
+            start();
+          } }, x.label))
+        ),
+        h("p", { id: "inspect-hint", class: "holder-hint" }, "56 characters, starting with C. Your browser asks the Stellar testnet's public RPC about this address, and nobody else.")
+      ),
+      status,
+      answer
+    );
+    return { settled: () => running };
   }
 
   // site/src/merge.ts
@@ -9519,7 +9779,7 @@
     const people = runs.some((r) => r.people) ? archive?.people : void 0;
     const runOf = (contract) => runs.find((r) => r.contract === contract);
     const readOptionsFor = (role, contract, file) => role === "reference" && file ? referenceOptions(file) : people?.record.contract === contract ? referenceOptions(people.file) : readOptions(runOf(contract));
-    const entries = [];
+    const entries2 = [];
     const makeEntry = (role, contract, archived) => {
       const run = runOf(contract) ?? null;
       if (!archived) return null;
@@ -9542,15 +9802,15 @@
     };
     if (archive?.reference.record) {
       const e = makeEntry("reference", archive.reference.record.contract, archive.reference.record);
-      if (e) entries.push(e);
+      if (e) entries2.push(e);
     }
     for (const run of runs) {
       const e = makeEntry("demo", run.contract, (run.people ? people?.record : archive?.records[run.contract]) ?? null);
-      if (e) entries.push(e);
+      if (e) entries2.push(e);
     }
     let live = o.offline || !o.fetch ? { state: "off", reason: o.fetch ? "not read (the page was opened with ?offline). Showing the archive." : "this browser offers no fetch. Showing the archive." } : { state: "reading", detail: "starting" };
     const el = (id) => o.document.getElementById(id);
-    const ordered = () => caseOrder(entries, RUNS[0]?.contract ?? null);
+    const ordered = () => caseOrder(entries2, RUNS[0]?.contract ?? null);
     const hashNow = () => o.hash ? o.hash() : /#.*$/.exec(o.href)?.[0] ?? "";
     const reveal = () => {
       let id = hashNow().replace(/^#/, "");
@@ -9574,25 +9834,25 @@
     let holder = null;
     let drawn = false;
     const renderAll = () => {
-      const state = entries.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
+      const state = entries2.some((e) => e.role === "reference") ? "shown" : referenceFile && typeof referenceFile.contract !== "string" ? "not deployed" : "not loaded";
       const sources = el("sources");
       if (sources) replace(sources, renderSources(archive, live), archiveError ? `The archive could not be read: ${archiveError}.` : null);
       const summary = el("summary");
-      if (summary) replace(summary, registerLine(entries));
+      if (summary) replace(summary, registerLine(entries2));
       const casesLine = el("cases-line");
-      if (casesLine) replace(casesLine, caseLine(entries, state));
+      if (casesLine) replace(casesLine, caseLine(entries2, state));
       const people2 = el("people");
-      if (people2) replace(people2, renderPeople(entries, archive));
+      if (people2) replace(people2, renderPeople(entries2, archive));
       const title = el("reference-title");
-      if (title) replace(title, heroTitle(entries));
+      if (title) replace(title, heroTitle(entries2));
       const reference = el("reference-body");
       if (reference) {
         if (drawn) reference.setAttribute("class", "seal-still");
-        replace(reference, renderHero(entries, archive, state));
+        replace(reference, renderHero(entries2, archive, state));
       }
       drawn = true;
       const docket = el("docket-body");
-      if (docket) replace(docket, renderDocket(entries, archive));
+      if (docket) replace(docket, renderDocket(entries2, archive));
       const index = el("case-index");
       if (index) replace(index, renderCaseIndex(ordered()));
       const cases = el("cases");
@@ -9619,7 +9879,7 @@
       });
     });
     const recordedChecks = async () => {
-      const todo = entries.filter((e) => e.archived?.snapshot);
+      const todo = entries2.filter((e) => e.archived?.snapshot);
       for (const e of todo) e.recheckRunning = true;
       for (const e of todo) renderCaseOf(e);
       for (const e of todo) await checkEntry(e, () => recordedCheck(e.archived, pins));
@@ -9628,7 +9888,7 @@
     const displayed = (e) => displayedRecords.get(e.contract) ?? e.archived;
     const rereading = /* @__PURE__ */ new Set();
     const demoResult = (contract) => {
-      const e = entries.find((x) => x.contract === contract);
+      const e = entries2.find((x) => x.contract === contract);
       const name = runOf(contract)?.name ?? contract;
       if (e?.report) return { name, contract, report: e.report, ...e.liveError ? { why: `could not be read just now (${e.liveError})`, ...rereading.has(contract) ? { again: true } : {} } : {} };
       const format = e ? displayed(e)?.format : void 0;
@@ -9647,6 +9907,9 @@
     renderAll();
     const holderBody = el("holder-body");
     if (holderBody) holder = mountHolder(holderBody, { entries: ordered, record: displayed, archive });
+    const inspectBody = el("inspect-body");
+    const { fetch: ownFetch } = o;
+    if (inspectBody) mountInspect(inspectBody, o.offline || !ownFetch ? null : () => withDeadline(makeRpc({ fetch: ownFetch, attempts: 3, timeoutMs: limits.request, ...o.sleep ? { sleep: o.sleep } : {} }), limits.instance));
     const referenceReady = (async () => {
       if (o.offline || !o.fetch || !/^https?:/.test(o.href)) return;
       try {
@@ -9679,29 +9942,29 @@
       });
       if (live.state === "reading") check.demos([], runs.length, false);
     }
-    const page = { entries, live, archive, done: Promise.resolve(), checked: () => check?.settled() ?? Promise.resolve(), reveal };
+    const page = { entries: entries2, live, archive, done: Promise.resolve(), checked: () => check?.settled() ?? Promise.resolve(), reveal };
     const goLive = async (fetchImpl) => {
       const silent = !answered;
       const retry = rereading.size > 0;
       const rpc = onceEach(withDeadline(makeRpc({ fetch: fetchImpl, attempts: 3, timeoutMs: limits.request, ...o.sleep ? { sleep: o.sleep } : {} }), limits.all));
       const refContract = typeof referenceFile?.contract === "string" ? referenceFile.contract : null;
       const items = [...refContract ? [{ role: "reference", contract: refContract }] : [], ...runs.map((r) => ({ role: "demo", contract: r.contract }))].filter((i) => !retry || rereading.has(i.contract));
-      const firstLedgers = entries.filter((e) => items.some((i) => i.contract === e.contract)).map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
+      const firstLedgers = entries2.filter((e) => items.some((i) => i.contract === e.contract)).map((e) => e.archived ? eventsOf(e.archived)[0]?.ledger : void 0).filter((x) => x !== void 0);
       live = { state: "reading", detail: `${items.length} instance(s)` };
       renderAll();
       const used = new Map(items.map((i) => [i.contract, /* @__PURE__ */ new Set()]));
       const settled = [];
       let checking = Promise.resolve();
       const arrived = (item, got) => {
-        let e = entries.find((x) => x.contract === item.contract);
+        let e = entries2.find((x) => x.contract === item.contract);
         if (got instanceof Error) {
           if (e) e.liveError = got.message;
         } else {
           const opts = readOptionsFor(item.role, item.contract, referenceFile);
           if (!e) {
             e = { contract: item.contract, role: item.role, run: runOf(item.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(got, viewOptions(pins, opts)), sources: /* @__PURE__ */ new Map(), report: null, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
-            if (item.role === "reference") entries.unshift(e);
-            else entries.push(e);
+            if (item.role === "reference") entries2.unshift(e);
+            else entries2.push(e);
           }
           e.live = got;
           e.liveError = null;
@@ -9725,7 +9988,7 @@
       };
       void (async () => {
         for (const i of items) {
-          const s2 = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
+          const s2 = entries2.find((e) => e.contract === i.contract)?.archived?.snapshot;
           if (s2) await Promise.all([askAhead(rpc, s2, readOptionsFor(i.role, i.contract, referenceFile)), askRegistryAhead(rpc, s2.registry)]);
         }
       })();
@@ -9733,7 +9996,7 @@
         rpc,
         items.map((i) => {
           const opts = readOptionsFor(i.role, i.contract, referenceFile);
-          const kept = entries.find((e) => e.contract === i.contract)?.archived?.snapshot;
+          const kept = entries2.find((e) => e.contract === i.contract)?.archived?.snapshot;
           const start = () => {
             const own2 = withDeadline(rpc, limits.instance);
             return { rpc: own2, options: { ...opts, ...opts.token ? { transfers: transferSource(own2, opts.token, kept?.token === opts.token ? kept.transfers : [], (k) => used.get(i.contract).add(k)) } : {} } };
@@ -9748,7 +10011,7 @@
       ).catch(async (err) => {
         await checking;
         for (const i of items) {
-          const e = entries.find((x) => x.contract === i.contract);
+          const e = entries2.find((x) => x.contract === i.contract);
           if (e) e.liveError ??= err instanceof Error ? err.message : String(err);
         }
         throw err;
@@ -9766,7 +10029,7 @@
     };
     const tryAgain = async () => {
       await check?.settled();
-      for (const e of entries) if (e.liveError) rereading.add(e.contract);
+      for (const e of entries2) if (e.liveError) rereading.add(e.contract);
       if (rereading.size === 0 || !o.fetch) return;
       allDemos();
       try {

@@ -226,9 +226,9 @@ main { padding-bottom: 3rem; }
 .legend dd { margin: 0; max-width: 40em; }
 .legend .dot { width: 0.75rem; height: 0.75rem; align-self: center; }
 
-/* A holder's question (site/src/holder-view.ts). */
-#holder { scroll-margin-top: 1rem; }
-#holder-body { background: var(--sheet); border: 1px solid var(--ink); padding: 1.125rem; }
+/* A holder's question (site/src/holder-view.ts), and a token's (site/src/inspect-view.ts). */
+#holder, #inspect { scroll-margin-top: 1rem; }
+#holder-body, #inspect-body { background: var(--sheet); border: 1px solid var(--ink); padding: 1.125rem; }
 .holder-form label { display: block; font-weight: 600; margin-bottom: 0.375rem; }
 .holder-ask { display: flex; flex-wrap: wrap; gap: 0.625rem; }
 .holder-ask input { flex: 1 1 24rem; min-width: 0; font-size: 1rem; color: var(--ink); background: var(--sheet); border: 1px solid var(--ink-2); border-radius: 2px; padding: 0.55rem 0.625rem; }
@@ -236,6 +236,7 @@ main { padding-bottom: 3rem; }
 .holder-hint, .holder-asof { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--ink-2); max-width: var(--measure); }
 .holder-status { margin: 1rem 0 0; font-weight: 600; max-width: var(--measure); }
 .holder-status:empty { margin: 0; }
+#inspect-body .addr { overflow-wrap: anywhere; }
 .holder-list { list-style: none; margin: 1rem 0 0; padding: 0; }
 .holder-warrant { padding: 0.875rem 0 1rem; border-top: 1px solid var(--rule); }
 .holder-warrant h3 { font-size: 1.25rem; }
@@ -495,7 +496,7 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
         <p class="people" id="people"></p>
         <div class="check-panel" id="check-body"></div>
         <p class="hero-try"><a class="btn btn-quiet" href="#try">Open one transfer yourself</a> <a class="btn btn-quiet" href="#refused-CCYSFRUHWMO5GJ7ADFNJI6FDG4NRHI7WXF7P5SSZVYZYE7B3YU3P5E2Z">See the contract refuse a wrong part</a></p>
-        <nav class="hero-links" aria-label="Sections of this page"><a href="#holder">Did a warrant name you?</a> <a href="#attacks">27 attacks refused</a> <a href="#joint">Two keys to ask</a> <a href="#request">Ask by account</a> <a href="#machines">Three machines</a></nav>
+        <nav class="hero-links" aria-label="Sections of this page"><a href="#holder">Did a warrant name you?</a> <a href="#inspect">Check any token</a> <a href="#attacks">27 attacks refused</a> <a href="#joint">Two keys to ask</a> <a href="#request">Ask by account</a> <a href="#machines">Three machines</a></nav>
       </div>
       <section id="reference" aria-labelledby="reference-title">
         <h2 id="reference-title">The latest warrant</h2>
@@ -544,6 +545,15 @@ noscript p { background: var(--amber-wash); padding: 1rem; border: 1px solid var
       <p>Once a scope is revealed, at its notice date, it lists its transfers in public, and each transfer names its sender and its receiver. Give an account and the page looks for it in every revealed scope it holds. A scope still sealed says nothing about you either way, and the answer counts those apart. From a clone, <span class="mono">npm run holder -- G... --reference</span> asks the reference instance on the testnet.</p>
     </div>
     <div id="holder-body"><p>Reading the archive...</p></div>
+    </details>
+  </section>
+  <section id="inspect" aria-labelledby="inspect-title">
+    <details class="ev">
+    <summary><h2 id="inspect-title">Check any confidential token</h2> <span class="ev-line">Give a token's address, and the page says who can replace the key that reads its transfers.</span></summary>
+    <div class="section-head">
+      <p>Whoever can replace a token's auditor key can read the transfers made after the change. The page asks the testnet which registry the token uses, who administers it, and who may write its keys. It knows the code of OpenZeppelin's confidential token, v0.8.0; for other code it says that it could not tell. From a clone, <span class="mono cmd-inline">npm run inspect -- --token C...</span> gives the same answer, and <span class="mono cmd-inline">--network mainnet</span> asks the mainnet.</p>
+    </div>
+    <div id="inspect-body"><p>Loading...</p></div>
     </details>
   </section>
   <section id="attacks" aria-labelledby="attacks-title">

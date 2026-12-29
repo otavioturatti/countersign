@@ -540,6 +540,43 @@ export function decodeContractData(base64: string): { contract: string; key: ScV
   return { contract, key, durability, val };
 }
 
+/** LedgerKey of a classic account. */
+export function accountKey(address: string): string {
+  const k = decodeStrKey(address);
+  if (k.version !== VERSION.G) throw new Error(`not an account: ${address}`);
+  return toBase64(new XdrWriter().i32(0).i32(0).fixed(k.payload).bytes());
+}
+
+/** Who signs for an account, from its LedgerEntryData: the master key's weight and then each signer's, and the four threshold bytes. */
+export function decodeAccount(base64: string): { address: string; thresholds: number[]; weights: number[] } {
+  const r = new XdrReader(fromBase64(base64));
+  const type = r.i32();
+  if (type !== 0) throw new Error(`ledger entry type ${type} is not ACCOUNT`);
+  const publicKey = (): Uint8Array => {
+    const t = r.i32();
+    if (t !== 0) throw new Error(`unsupported public key type ${t}`);
+    return r.fixed(32);
+  };
+  const address = encodeStrKey(VERSION.G, publicKey());
+  r.i64(); // balance
+  r.i64(); // sequence number
+  r.u32(); // subentries
+  if (r.bool()) publicKey(); // inflation destination
+  r.u32(); // flags
+  r.varBytes(); // home domain
+  const thresholds = [...r.fixed(4)];
+  const weights = [thresholds[0]!];
+  const signers = r.u32();
+  for (let i = 0; i < signers; i += 1) {
+    const kind = r.i32();
+    if (kind < 0 || kind > 3) throw new Error(`unknown signer type ${kind}`);
+    r.fixed(32);
+    if (kind === 3) r.varBytes(); // the payload of a signed-payload signer
+    weights.push(r.u32());
+  }
+  return { address, thresholds, weights };
+}
+
 // ---------------------------------------------------------------- simulation envelope
 
 /** The source of simulated reads: the all-zero account (nothing is signed or sent). */

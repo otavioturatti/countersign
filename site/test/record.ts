@@ -4,9 +4,10 @@
  * proof of possession, one on an older build, and the reference instance as
  * the page's "Check it now" reads it. Read-only.
  *
- *   npx tsx site/test/record.ts [--reference | --registry | --reference-registry | --people | --no-admin]
+ *   npx tsx site/test/record.ts [--reference | --registry | --reference-registry | --people | --no-admin | --inspect]
  *     --people: the instance of reference/three-people.json only (rpc-three-people.json), once site:snapshot --people has it in the archive;
  *     --no-admin: the rehearsal of that one (rpc-no-admin.json), from reference/no-admin.json;
+ *     --inspect: the tokens the tests of "Check any confidential token" ask about (rpc-inspect.json);
  *     --reference: that one only; --registry: adds the reads of each registry's roles to the recordings there are;
  *     --reference-registry: reads again who holds the roles of the reference instance's registry, and keeps the
  *     rest of its recording (the RPC forgets the transfer in it after 7 days, and a contract's roles can change)
@@ -15,6 +16,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { inspect } from "../src/inspect.js";
+import { EXAMPLES } from "../src/inspect-view.js";
 import { liveCheck } from "../src/live-check.js";
 import { referenceOptions } from "../src/main.js";
 import { readInstance } from "../src/reader.js";
@@ -66,8 +69,20 @@ async function recordPeople(rpc: Rpc, name: string, file: Record<string, unknown
   process.stdout.write(`rpc-${name}.json: ${Object.keys(calls).length} calls\n`);
 }
 
+/** Our two example tokens, the reference registry (a contract, not a token) and an address with nothing on the testnet. */
+async function recordInspect(rpc: Rpc): Promise<void> {
+  const calls: Record<string, unknown> = {};
+  for (const token of [...EXAMPLES.map((x) => x.token), "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU", "CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4"]) {
+    const r = await inspect(recording(rpc, calls), token);
+    process.stdout.write(`${token}: ${r.verdict.text}\n`);
+  }
+  const rec: Recording = { note: "Soroban testnet RPC answers to the page's check of any token, recorded by site/test/record.ts; replayed by the site tests.", contract: EXAMPLES[0].token, recordedAt: new Date().toISOString(), calls };
+  writeFileSync(join(FIXTURES, "rpc-inspect.json"), `${JSON.stringify(rec, null, 1)}\n`);
+}
+
 async function main(): Promise<void> {
   const rpc = makeRpc();
+  if (process.argv.includes("--inspect")) return recordInspect(rpc);
   if (process.argv.includes("--people")) {
     const people = loadArchive()?.people;
     if (!people) throw new Error("the archive has no reference/three-people.json: run npm run site:snapshot -- --people");

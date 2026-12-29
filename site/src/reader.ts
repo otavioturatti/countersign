@@ -449,7 +449,7 @@ function keyName(k: ScVal): string {
 }
 
 /** A contract's instance as the token check reads it: what it runs, its instance storage by key name, its ExistingRoles (null when unread). */
-async function contractRead(rpc: Rpc, contract: string): Promise<{ executable: Executable; storage: Map<string, ScVal>; roles: string[] | null }> {
+export async function contractRead(rpc: Rpc, contract: string): Promise<{ executable: Executable; storage: Map<string, ScVal>; roles: string[] | null }> {
   const res = (await rpc("getLedgerEntries", { keys: [contractInstanceKey(contract)] })) as { entries?: { xdr: string }[] };
   const e = res.entries?.[0];
   if (!e) return { executable: { kind: "not-live" }, storage: new Map(), roles: null };
