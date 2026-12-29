@@ -52,13 +52,14 @@ The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-
 - **Violations on chain.** On an *ordinary warrant* (parts checked once published), a guardian that slips in another transfer is then recorded and suspended. A delivery nobody can publish escapes this.
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
 
-**Added on Dec 27 and 28, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each;** code and design are ours ([compared](docs/PRIOR_ART.md)):
+**Added from Dec 27 to 29, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each;** code and design are ours ([compared](docs/PRIOR_ART.md)):
 
 - **Parts checked as posted.** On a checked warrant, the contract refuses a wrong part ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check before voting, anyone after the reveal. A refused part suspends nobody and stays readable by the authority: alone it opens nothing, two guardians' can.
 - **Requests by account and period.** Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
 - **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Holder lookup.** `npm run holder -- <G...> --reference` lists the warrants naming a holder's transfers.
 - **History archives.** `npm run verify -- --reference --history` rechecks recorded transactions there.
+- **Token check.** `npm run inspect` says who can replace a token's auditor key.
 - **Attacks on testnet**, **a registry with no admin**: [table below](#what-runs-on-testnet-today).
 
 ## How it works
