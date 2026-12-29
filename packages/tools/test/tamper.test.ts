@@ -49,6 +49,29 @@ const TWICE: [string, RegExp][] = [
   ["confirmation", /dkg_confirmed/],
   ["transfer-ledger", /transfer/],
   ["extension", /notice_extended/],
+  ["authority-approvers", /authority_active event says \[/],
+  ["authority-approvers-removed", /authority_active event says \[/],
+  ["rotated", /key_set event/],
+  ["key-date", /generation 1/],
+  ["deploy-tx", /deployed/],
+  ["late-removed", /warrant_late event/],
+  ["late-date", /warrant_late event/],
+  ["late-after", /late after/],
+  ["extension-approvers", /notice_extended/],
+  ["extension-date", /notice_extended/],
+  ["violation-kind", /scope_violation event/],
+  ["violation-date", /scope_violation event/],
+  ["violation-count", /violations/],
+  ["suspended-in", /suspended/],
+  ["event-suspended", /guardian_suspended event/],
+  ["event-item-checked", /item_checked event/],
+  ["event-violations", /delivery_published event/],
+  ["tx-date", /closed at/],
+  ["ceremony-round", /dkg_round1 event/],
+  ["warrant-epoch", /key ceremony/],
+  ["event-auditor", /key_set event/],
+  ["event-approvers", /warrant_approved event/],
+  ["event-late", /warrant_late event/],
 ];
 
 test("each fact a record holds twice, altered in one place, is a contradiction on every record that has it", async (t) => {
@@ -152,6 +175,71 @@ test("a verifier that stops on an error has caught nothing: the change counts as
     const out: string[] = [];
     print(r, (l) => out.push(l));
     assert.match(out.join("\n"), /CRASHED +the guardians +1 +fixtures\/demo\/snapshot\.json: /);
-    assert.match(out.at(-1)!, /1 kinds of change, 0 caught; .*; 1 crashed the verifier$/);
+    assert.match(out.at(-1)!, /1 kinds of change, 0 caught; 0 missed among the kinds tried .*; 1 crashed the verifier$/);
+  }
+});
+
+/** A copy of the recorded demo in a file of its own, altered first. */
+const own = (name: string, alter: (s: Snapshot) => void): string => {
+  const s = read(DEMO);
+  alter(s);
+  const file = join(dir, name);
+  writeFileSync(file, JSON.stringify(s));
+  return file;
+};
+const tried = async (id: string, file: string) => (await tamper([file], CHANGES.filter((c) => c.id === id))).absent.map((a) => a.id);
+
+test("with a vote of every guardian there is nobody to lay a vote to: the change is not tried", async () => {
+  const file = own("three.json", (s) => (s.warrants[0]!.warrant.approvals = [2, 1, 3]));
+  assert.deepEqual(await tried("vote-changed", file), ["vote-changed"]);
+});
+
+test("a token with no code hash, and a change that leaves the copy as it was, are not tried", async () => {
+  const file = own("asset.json", (s) => (s.tokenWiring!.token = { kind: "stellar-asset" } as never));
+  assert.deepEqual(await tried("token-code", file), ["token-code"]);
+  const r = await tamper([DEMO], [{ id: "none", what: "nothing", apply: () => true }]);
+  assert.deepEqual([r.results.length, r.absent.length], [0, 1]);
+});
+
+const CHECKED = join(REPO_ROOT, "reference/checked-snapshot.json");
+const event = (s: Snapshot, name: string) => s.events.find((e) => e.name === name)!;
+const dataOf = (s: Snapshot, name: string) => event(s, name).data as Record<string, unknown>;
+/** The comparisons of src/record-checks.ts that no kind of npm run tamper exercises. */
+const OTHERS: [string, string, (s: Snapshot) => void, RegExp][] = [
+  ["the second round of the key ceremony", DEMO, (s) => void s.dkg[0]!.shared.pop(), /dkg_round2 event/],
+  ["the date of the key ceremony", DEMO, (s) => (s.dkg[0]!.updatedAt -= 5), /key ceremony/],
+  ["the epoch", DEMO, (s) => (s.epoch += 1), /epoch 2/],
+  ["the key said not to be in the registry", DEMO, (s) => (s.groupKey!.inRegistry = false), /key_set event/],
+  ["the ledger of the deployment", DEMO, (s) => (s.deployedLedger! -= 1), /deployed in ledger/],
+  ["an endorsement of the authority, in its event", DEMO, (s) => (dataOf(s, "authority_approval").guardian = 3), /authority_approval event/],
+  ["an event of an authority the record does not have", DEMO, (s) => (event(s, "authority_active").topics = ["GNOBODY"]), /authority GNOBODY/],
+  ["the transfer of a violation", DEMO, (s) => (s.warrants[0]!.violations[0]!.event.eventIndex += 1), /scope_violation event/],
+  ["the index in a suspension's event", DEMO, (s) => (event(s, "guardian_suspended").topics = [3]), /no guardian 3/],
+  ["a guardian that names a warrant and is not suspended", DEMO, (s) => (s.guardians[0]!.suspendedIn = 1), /is not suspended/],
+  ["the items of a published delivery, in its event", DEMO, (s) => (dataOf(s, "delivery_published").items = 5), /delivery_published event says 5/],
+  ["the size of the revealed scope, in its event", DEMO, (s) => (dataOf(s, "scope_revealed").items = 5), /scope_revealed event says 5/],
+  ["the deliveries not published, in the status", DEMO, (s) => (s.warrants[0]!.status.unpublished = [1]), /not published/],
+  ["the count of extensions, in the status", DEMO, (s) => (s.warrants[0]!.status.extensions = 0), /extension\(s\)/],
+  ["the warrant the status is of", DEMO, (s) => (s.warrants[0]!.status.id = 9), /status\(\) of warrant 9/],
+  ["the sunset date, in the status", DEMO, (s) => (s.warrants[0]!.status.sunsetAt = 1), /sunset/],
+  ["a LATE mark before the warrant was late", DEMO, (s) => ((s.events = s.events.filter((e) => e.name !== "warrant_late")), (s.warrants[0]!.warrant.lateFlaggedAt! -= 60)), /it was late after/],
+  ["a reveal date with no scope", DEMO, (s) => ((s.events = []), (s.warrants[0]!.scope = null)), /no revealed scope/],
+  ["a part the contract took", CHECKED, (s) => void s.warrants[0]!.checked!.parts[0]!.parts.pop(), /part_accepted event/],
+  ["the date of a false point", CHECKED, (s) => (s.warrants[1]!.checked!.faults[0]!.recordedAt -= 5), /point_checked event/],
+  ["the date of a refused part", CHECKED, (s) => (s.refused!.read!.parts[0]!.closedAt = "2026-12-01T00:00:00Z"), /closed at/],
+  ["the end of a generation of shares", DEMO, (s) => void s.generations!.push({ ...structuredClone(s.generations![0]!), generation: 2, reshare: 1, startedAt: 5 }), /generation 1 of the shares ended/],
+  ["the start of a later generation", DEMO, (s) => void (s.generations!.push({ ...structuredClone(s.generations![0]!), generation: 2, reshare: 1, startedAt: 5 }), s.events.push({ ...event(s, "key_set"), name: "reshare_completed", topics: [1], data: {} })), /reshare_completed event/],
+  ["the number of a generation", DEMO, (s) => (s.generations![0]!.generation = 2), /generation 2/],
+];
+
+test("every other fact compared between the record's two copies is a contradiction when one is altered", async (t) => {
+  for (const [what, file, alter, says] of OTHERS) {
+    await t.test(what, () => {
+      const s = read(file);
+      assert.deepEqual(recordContradictions(s), []);
+      alter(s);
+      const lines = recordContradictions(s).map((l) => l.text);
+      assert.ok(lines.some((l) => says.test(l)), lines.join(" | ") || "nothing");
+    });
   }
 });
