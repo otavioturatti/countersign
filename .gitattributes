@@ -2,3 +2,4 @@
 # Git for Windows would otherwise convert them to CRLF.
 * text=auto eol=lf
 *.wasm binary
+*.gif binary
