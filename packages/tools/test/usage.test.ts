@@ -44,7 +44,7 @@ const SENDERS: Record<string, string[][]> = {
 /** People's commands, with subcommands: their parsers are tested below. */
 const COMMANDS = ["guardian", "authority", "cosign", "operator"];
 /** They read, build or test; test:e2e runs the test files it names. */
-const NO_TRANSACTIONS = /^(test(:.+)?|coverage|typecheck|verify|holder|guardian-proofs|check-mainnet|judge|costs|report|archive|site:.+|prior-work-.+|market-reads|gate:mainnet)$/;
+const NO_TRANSACTIONS = /^(test(:.+)?|coverage|typecheck|verify|tamper|holder|guardian-proofs|check-mainnet|judge|costs|report|archive|site:.+|prior-work-.+|market-reads|gate:mainnet)$/;
 
 interface Ran {
   code: number | null;

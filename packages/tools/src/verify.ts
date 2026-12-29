@@ -9,7 +9,8 @@
  *   npm run verify -- --evidence <file>     an authority's evidence package against the chain
  *   npm run verify -- --reference           the reference instance with the three real guardians
  *   npm run verify -- --watch [seconds]     keep reading and print what changes (Ctrl+C stops)
- *   npm run verify -- --snapshot <file>     verify a recorded snapshot, no network (fixtures/demo)
+ *   npm run verify -- --snapshot <file>     verify a recorded snapshot, no network (fixtures/demo), and that what it
+ *                                           holds twice agrees (src/record-checks.ts; npm run tamper alters it)
  *   npm run verify -- --attacks [file]      the attacks of npm run attacks: each recorded transaction FAILED on testnet
  *                                           (default: contracts/warrant/evidence/testnet-attacks.json)
  *   npm run verify -- --attacks --history, --joint --history   every transaction of that record against the history
@@ -55,6 +56,7 @@ import { REPO_ROOT, contractWasmHash, demoDir } from "./infra.js";
 import { loadInstanceLog } from "./instance-log.js";
 import { jointLiveChecks, jointRecordChecks, jointRecordPath, jointTransactions, liveJointReader, readJointRecord, separateWasm, type JointReader } from "./joint-record.js";
 import { LiveReader, infoOf } from "./live.js";
+import { recordContradictions } from "./record-checks.js";
 import { registryLines, type AccessReader } from "./registry-access.js";
 import { partIds, requestChecks, requestTitle, requestsOf, statementChecks } from "./request-checks.js";
 import { readAccountHistory } from "./request-history.js";
@@ -555,6 +557,13 @@ export async function runVerify(a: VerifyArgs, d: VerifyDeps): Promise<number> {
   const registry: CheckLine[] = !setup ? [] : live ? await registryLines({ contract: s.contract }, buildsOf(d.root), d.registry) : [{ verdict: "info", text: "who can still replace the registry's key is not in a snapshot: npm run verify reads it from the network" }];
   const lines = verifySnapshot(s, a, out, pinnedBuilds(d.root), token, registry, ev?.warrant);
   lines.push(...(await requestSection(s, a, live !== undefined, d)));
+  // A recorded file can be altered: what it holds twice has to agree (live, both copies come from the network).
+  const own = live ? [] : recordContradictions(s);
+  if (own.length > 0) {
+    sectionHead(out, "The record against itself");
+    printLines(out, own);
+    lines.push(...own);
+  }
   if (live) lines.push(...(await historySection(live.info, live.reader, s, a.history ?? false, d)));
   let code = 0;
   if (ev && a.evidence) {
