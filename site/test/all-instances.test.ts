@@ -20,9 +20,10 @@ import { RUNS } from "../src/runs.js";
 import { loadArchive } from "../src/snapshot-cli.js";
 
 import { FakeDocument, type FakeElement } from "./fake-dom.js";
+import { withoutPeople } from "./people.js";
 import { callKey, loadRecording } from "./rpc-fixture.js";
 
-const archive = loadArchive()!;
+const archive = withoutPeople(loadArchive()!);
 const RECORDINGS = ["rpc-reference.json", "rpc-full-demo.json", "rpc-pop.json"].map(loadRecording);
 const [FULL, POP] = [RECORDINGS[1]!.contract, RECORDINGS[2]!.contract];
 const nameOf = (contract: string) => RUNS.find((r) => r.contract === contract)!.name;

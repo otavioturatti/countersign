@@ -232,7 +232,8 @@ them (`docs/ADOPTION.md`; `docs/ISSUERS.md` says why at least two seats should
 be within reach of the issuer's courts, and what that costs). The demo and the recorded runs use three accounts on
 one machine, except the key ceremonies, the two warrants and the guardian swap of the
 reference instance (three people, each on their own computer; two of them
-approved and delivered each warrant, and between the two the author's seat passed to a person from outside the project)
+approved and delivered each warrant, and between the two the author's seat passed to a person from outside the project),
+the key ceremony and the warrant of a second instance of the same three people ([EVIDENCE.md](EVIDENCE.md), section 30)
 and two public runs, each on three machines that GitHub operates;
 they show the protocol, not that separation.
 
@@ -387,9 +388,9 @@ another key on auditor id 21 and read the transfers made from then on. The 16 me
 contract can replace the key. Here they say that the 15 contracts cannot: each runs one of our
 builds, which writes only its own auditor id. The registry itself would accept a key for id 21 from any of them, so this rests on their code, which cannot be upgraded. A warning is not a failure: the command still exits 0. A recorded snapshot does not hold these roles.
 
-**On another instance too.** On Dec 28, 2026, on the instance of `reference/no-admin.json`, the operator gave up
+**On two other instances too.** On Dec 28, 2026, on the instance of `reference/no-admin.json`, the operator gave up
 the registry's manager role and then its admin, after the key ceremony ([EVIDENCE.md](EVIDENCE.md), section 28; scripted guardians
-on one computer). `npm run operator -- renounce` does it, and nobody can undo it. It refuses while anyone but contracts of our pinned
+on one computer), and on AFTER-PEOPLE{renounce-date} on the instance of `reference/three-people.json` (section 30; the reference instance's three guardians). `npm run operator -- renounce` does it, and nobody can undo it. It refuses while anyone but contracts of our pinned
 builds could still write the key afterwards, and also when the registry has a role that administers `manager`, with or without
 members: whoever comes to hold that role could grant `manager` with no admin left. `npm run verify` says "nobody but the
 quorum's contract can replace the registry's key" only after reading all of that from the network. `renounce` and

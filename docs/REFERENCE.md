@@ -21,7 +21,7 @@ the terms, and the limits in full.
 | A bad or silent DKG dealer is disqualified; the other two make the key | `src/test/dkg.rs`, `src/test/review.rs`, `complaint.test.ts`, `dkg-timeout.test.ts`, `dkg-deadlines.test.ts`; `npm run dkg-failures` on testnet ([docs/EVIDENCE.md](EVIDENCE.md)) | Works (on testnet: a complaint answered and decided, on `warrant-dec20` too, and both one-day deadlines called on Dec 17 and, on `warrant-dec20`, on Dec 22) |
 | The contract's Grumpkin arithmetic agrees with a reference library | `cargo test --release` in `contracts/warrant-diff` (against `ark-grumpkin`) | Works |
 | The contract refuses votes, deliveries, reveals, publications and key ceremony messages that break its rules | `npm run attacks -- --check`; `npm run verify -- --attacks`; 27 refused transactions on testnet on `warrant-dec27`, and 18 on `warrant-dec20` ([docs/EVIDENCE.md](EVIDENCE.md), section 24) | Works, for the attacks listed |
-| On a checked warrant the contract refuses a wrong part when a guardian posts it, and what it checks shows neither the transfers nor how many there are | `cargo test --release checked` in `contracts/warrant`; `npm run verify -- --instance reference/checked.json`; `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`; refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), 9 in section 24 and 8 in section 27) | Works; the reference instance runs the earlier build, where parts are checked once published |
+| On a checked warrant the contract refuses a wrong part when a guardian posts it, and what it checks shows neither the transfers nor how many there are | `cargo test --release checked` in `contracts/warrant`; `npm run verify -- --instance reference/checked.json`; `npm run attacks -- --check contracts/warrant/evidence/testnet-checked-dec27.json`; refused transactions on testnet ([docs/EVIDENCE.md](EVIDENCE.md), 9 in section 24 and 8 in section 27) | Works; the reference instance runs the earlier build, where parts are checked once published. On a second instance the same three people used it ([docs/EVIDENCE.md](EVIDENCE.md), section 30) |
 | An authority that needs a court's key, and a seat that needs two officers, cannot act on one key | `npm run verify -- --joint` reads the accounts' signers from the ledger ([docs/EVIDENCE.md](EVIDENCE.md), section 23) | Works; the refused attempts are in our record, not on the ledger |
 | A request by account and period names every transfer, and no other | `npm run verify -- --request --history` compares it with the RPC and with two history archives ([docs/EVIDENCE.md](EVIDENCE.md), section 25) | Works; the programs check it, not the contract; a guardian's review reads the RPC (about 7 days) or, with `--history`, two archives it trusts |
 | Three machines with three operating systems made and held the shares of one instance | `npm run machines -- check --history`; the job logs ([docs/EVIDENCE.md](EVIDENCE.md), section 26) | Works; the ledger shows three accounts, and that each was made on one machine is what the logs say |
@@ -61,6 +61,7 @@ npm run verify -- --instance reference/checked.json   # read-only: the recorded 
 npm run operator -- renounce --instance <file>   # after the key ceremony: gives up the operator's manager role and the registry's admin, for good (alone it shows a code and sends nothing; --confirm <code> does it; npm run operator -- grant comes before, if deploy could not grant the role). renounce and grant need the instance named, with --instance <file> or WARRANT_INSTANCE: they have no default
 npm run no-admin-run      # an instance whose registry only the quorum's contract can write, with fresh accounts on testnet, about 20 minutes (setup, renounce, open and finish run it step by step with three people's cards)
 npm run verify -- --instance reference/no-admin.json   # read-only: the recorded run of no-admin-run, with no warning (--snapshot reference/no-admin-snapshot.json: no network)
+npm run verify -- --instance reference/three-people.json   # read-only: the second instance of the reference instance's three guardians, on `warrant-dec27` (--snapshot reference/three-people-snapshot.json: no network)
 npm run machines -- local # three guardians and a coordinator as four processes that share only the testnet, with a checked warrant, about 12 minutes
 npm run machines -- check # read-only: the public run on three machines with a checked warrant, its guardians and the sender of each transaction (--offline, --history)
 npm run guardian-proofs   # each guardian's account signed its GitHub name, and posted it from there
@@ -81,7 +82,7 @@ stops there: it sends nothing and does not touch the network. `authority`, `oper
 option they do not know, before they touch the network, and suggest a close one when there is one: "unknown option --expire for open: did
 you mean --expires?".
 
-On Dec 28, 2026, `npm test` runs 1130 tests (1173 in the runner's count, with subtests) and `npm run test:repo` runs 69
+On Dec 28, 2026, `npm test` runs 1138 tests (1181 in the runner's count, with subtests) and `npm run test:repo` runs 72
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -216,7 +217,7 @@ to end on Dec 20, 2026 in the recorded `npm run demo -- --full`, contract
 | The contract checks a published delivery proof (`challenge_item`): valid, 250.6M of the 400M instruction limit | [637211be...](https://stellar.expert/explorer/testnet/tx/637211be18453716779c5b148c67ddcccbc470c2a96723b65d14d141b30f2457) |
 
 The key ceremony, the two warrants and the guardian swap of the reference instance ran between three people
-([Guardians](../README.md#guardians)); two public runs used three machines of one company; in every other run the three guardians were three accounts on one machine. Those show the
+([Guardians](../README.md#guardians)), and so did the key ceremony and the warrant of a second instance ([EVIDENCE.md](EVIDENCE.md), section 30); two public runs used three machines of one company; in every other run the three guardians were three accounts on one machine. Those show the
 protocol, not separate operators. The proof of possession, complaints and timeouts in the key ceremony, `OutOfScope`,
 `BadProof` and every earlier run, oldest first: [docs/EVIDENCE.md](EVIDENCE.md).
 
@@ -301,7 +302,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 ## Limits, stated plainly
 
 1. **Testnet only**, with a fictional authority; the legal profiles are
-   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies, the warrants and the guardian swap of the reference instance, and two public runs on three machines.
+   illustrative, not legal advice. Recorded runs used three accounts on one machine, except the key ceremonies, the warrants and the guardian swap of the reference instance, the key ceremony and the warrant of the second instance of the same three people, and two public runs on three machines.
 2. **An opening reveals more than the amount** (the sender's balance after the
    transfer and its blinding), and transfers made before adoption stay
    readable by the old key.
@@ -326,7 +327,7 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
    those circuits need one prover with the whole key (use mixed mode, whose choice of accounts needs a hook in the token). Only
    `Transfer` events are opened.
 9. **With the v0.8.0 registry, its admin can re-grant `manager`** unless it
-   renounces. On the reference instance it has: the author's account that deployed it was admin and `manager` of the registry until Dec 28, 2026, and gave up both ([EVIDENCE.md](EVIDENCE.md), section 29; [docs/THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). So it has on the instance of `reference/no-admin.json`, with scripted guardians on one computer (section 28). That cannot be undone, and with two shares lost no new key can take the place of the old one. On a registry whose admin has not, `npm run verify` warns. Our #983 registry prevents it, but it is our proposal ([offered on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
+   renounces. On the reference instance it has: the author's account that deployed it was admin and `manager` of the registry until Dec 28, 2026, and gave up both ([EVIDENCE.md](EVIDENCE.md), section 29; [docs/THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin"). So it has on the instance of `reference/no-admin.json`, with scripted guardians on one computer (section 28), and on the second instance of the reference instance's guardians, before any account registered (section 30). That cannot be undone, and with two shares lost no new key can take the place of the old one. On a registry whose admin has not, `npm run verify` warns. Our #983 registry prevents it, but it is our proposal ([offered on the issue](https://github.com/OpenZeppelin/stellar-contracts/issues/983#issuecomment-7744959826)
    on Dec 15, 2026; draft pull request [#1066](https://github.com/OpenZeppelin/stellar-contracts/pull/1066) since Dec 22, 2026, not reviewed yet: a maintainer answered that the review waits for the holidays; [upstream/openzeppelin-983](../upstream/openzeppelin-983/README.md)).
 10. **The OpenZeppelin stack.** Its diff audit of v0.8.0 covers, per Remura's
    reading, only part of the confidential code; proofs use the non-ZK
@@ -370,7 +371,7 @@ upstream/openzeppelin-983/ our patches for OpenZeppelin issue #983; wasm/oz-983/
 vendor/confidential-sdk/   brozorec/stellar-confidential-token-sdk at aad1706, MIT, not audited (VENDORED.md)
 wasm/                      the wasm of Remura's mainnet contracts, with SHA256SUMS; wasm/warrant/ the pinned build
 deployments/               every Countersign build we deployed, pinned to its commit
-fixtures/, reference/      a recorded demo run and archives; the reference instance and the runs with joint accounts
+fixtures/, reference/      a recorded demo run and archives; the reference instance, the second instance of its guardians, and the runs with joint accounts
 docs/                      REFERENCE, PROTOCOL, THREAT_MODEL, MARKET, PRIOR_ART, ADOPTION, ISSUERS, KEY_LIFECYCLE, COSTS, EVIDENCE, INTERNAL_REVIEW, report/, sep/
 ```
 

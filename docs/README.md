@@ -30,5 +30,5 @@ The rest is reference and record, not required reading.
 
 **Anyone repeating the runs**
 - [REFERENCE.md](REFERENCE.md): every command, and every claim with its check.
-- [EVIDENCE.md](EVIDENCE.md): every recorded testnet run.
+- [EVIDENCE.md](EVIDENCE.md): every recorded testnet run. Three people: the [reference instance](EVIDENCE.md#18-dec-22-the-key-ceremony-of-the-reference-instance-on-warrant-dec20) and their [second instance](EVIDENCE.md#same-three-people).
 - [report/](report/index.html): an offline sample of the audit report, for the demo of Dec 20.

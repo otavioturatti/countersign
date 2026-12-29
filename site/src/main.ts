@@ -24,7 +24,7 @@ import { accessLines, askRegistryAhead } from "./registry.js";
 import { renderAttacks, renderJoint, renderMachines, renderRequest } from "./recorded-view.js";
 import { caseOrder, renderCase, renderCaseIndex, renderDocket, renderHero, renderSources, caseLine, heroTitle, registerLine, renderPeople, type Entry, type LiveState, type ReferenceState, type Source } from "./render.js";
 import { makeRpc, withDeadline, within, type Rpc } from "./rpc.js";
-import { RUNS } from "./runs.js";
+import { RUNS, runsOf, type Run } from "./runs.js";
 import { mountTrial } from "./trial-view.js";
 
 /**
@@ -88,9 +88,7 @@ export function referenceOptions(file: Record<string, unknown>): ReadOptions {
   };
 }
 
-function readOptionsFor(role: "reference" | "demo", contract: string, file: Record<string, unknown> | null): ReadOptions {
-  if (role === "reference" && file) return referenceOptions(file);
-  const run = RUNS.find((r) => r.contract === contract);
+function readOptions(run: Run | undefined): ReadOptions {
   return {
     ...(run?.token ? { token: run.token } : {}),
     ...(run?.labels ? { labels: run.labels } : {}),
@@ -126,9 +124,15 @@ export function boot(o: BootOptions): Page {
   const pins: Pin[] = [...PAGE_PINS];
   let referenceFile: Record<string, unknown> | null = archive?.reference.file ?? null;
 
+  const runs = runsOf(archive?.people, pins);
+  const people = runs.some((r) => r.people) ? archive?.people : undefined;
+  const runOf = (contract: string) => runs.find((r) => r.contract === contract);
+  const readOptionsFor = (role: "reference" | "demo", contract: string, file: Record<string, unknown> | null): ReadOptions =>
+    role === "reference" && file ? referenceOptions(file) : people?.record.contract === contract ? referenceOptions(people.file) : readOptions(runOf(contract));
+
   const entries: Entry[] = [];
   const makeEntry = (role: "reference" | "demo", contract: string, archived: InstanceRecord | null): Entry | null => {
-    const run = RUNS.find((r) => r.contract === contract) ?? null;
+    const run = runOf(contract) ?? null;
     if (!archived) return null;
     const opts = readOptionsFor(role, contract, referenceFile);
     return {
@@ -151,8 +155,8 @@ export function boot(o: BootOptions): Page {
     const e = makeEntry("reference", archive.reference.record.contract, archive.reference.record);
     if (e) entries.push(e);
   }
-  for (const run of RUNS) {
-    const e = makeEntry("demo", run.contract, archive?.records[run.contract] ?? null);
+  for (const run of runs) {
+    const e = makeEntry("demo", run.contract, (run.people ? people?.record : archive?.records[run.contract]) ?? null);
     if (e) entries.push(e);
   }
 
@@ -249,13 +253,13 @@ export function boot(o: BootOptions): Page {
   /** What the second line says of a demonstration. */
   const demoResult = (contract: string): DemoResult => {
     const e = entries.find((x) => x.contract === contract);
-    const name = RUNS.find((r) => r.contract === contract)?.name ?? contract;
+    const name = runOf(contract)?.name ?? contract;
     if (e?.report) return { name, contract, report: e.report, ...(e.liveError ? { why: `could not be read just now (${e.liveError})`, ...(rereading.has(contract) ? { again: true } : {}) } : {}) };
     const format = e ? displayed(e)?.format : undefined;
     const why = format === "older" ? "an older build, whose state has other shapes than these checks read; the case file shows its trail" : e?.liveError ?? (e ? "its state could not be read" : "the archive did not load and the testnet was not read");
     return { name, contract, report: null, why };
   };
-  const allDemos = () => check?.demos(RUNS.map((r) => demoResult(r.contract)), RUNS.length, true);
+  const allDemos = () => check?.demos(runs.map((r) => demoResult(r.contract)), runs.length, true);
 
   // Three sections come from records built into the page: they need neither the archive nor the network, and never change.
   const attacksBody = el("attacks-body");
@@ -303,7 +307,7 @@ export function boot(o: BootOptions): Page {
       recorded: () => recordedCheck(recorded(), pins),
       ...(o.fetch && !o.offline ? { pressed: () => void (page.done = page.done.then(tryAgain)) } : {}),
     });
-    if (live.state === "reading") check.demos([], RUNS.length, false);
+    if (live.state === "reading") check.demos([], runs.length, false);
   }
   const page: Page = { entries, live, archive, done: Promise.resolve(), checked: () => check?.settled() ?? Promise.resolve(), reveal };
 
@@ -313,7 +317,7 @@ export function boot(o: BootOptions): Page {
     const retry = rereading.size > 0;
     const rpc: Rpc = onceEach(withDeadline(makeRpc({ fetch: fetchImpl, attempts: 3, timeoutMs: limits.request, ...(o.sleep ? { sleep: o.sleep } : {}) }), limits.all));
     const refContract = typeof referenceFile?.contract === "string" ? referenceFile.contract : null;
-    const items: { role: "reference" | "demo"; contract: string }[] = [...(refContract ? [{ role: "reference" as const, contract: refContract }] : []), ...RUNS.map((r) => ({ role: "demo" as const, contract: r.contract }))].filter((i) => !retry || rereading.has(i.contract));
+    const items: { role: "reference" | "demo"; contract: string }[] = [...(refContract ? [{ role: "reference" as const, contract: refContract }] : []), ...runs.map((r) => ({ role: "demo" as const, contract: r.contract }))].filter((i) => !retry || rereading.has(i.contract));
     const firstLedgers = entries.filter((e) => items.some((i) => i.contract === e.contract)).map((e) => (e.archived ? eventsOf(e.archived)[0]?.ledger : undefined)).filter((x): x is number => x !== undefined);
     live = { state: "reading", detail: `${items.length} instance(s)` };
     renderAll();
@@ -329,7 +333,7 @@ export function boot(o: BootOptions): Page {
       } else {
         const opts = readOptionsFor(item.role, item.contract, referenceFile);
         if (!e) {
-          e = { contract: item.contract, role: item.role, run: RUNS.find((x) => x.contract === item.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(got, viewOptions(pins, opts)), sources: new Map(), report: null, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
+          e = { contract: item.contract, role: item.role, run: runOf(item.contract) ?? null, archived: null, live: null, liveError: null, comparison: null, view: instanceView(got, viewOptions(pins, opts)), sources: new Map(), report: null, recheck: null, recheckTransfersFromArchive: false, recheckRunning: false };
           if (item.role === "reference") entries.unshift(e);
           else entries.push(e);
         }
@@ -350,7 +354,7 @@ export function boot(o: BootOptions): Page {
         if (item.role !== "demo") return;
         if (retry) return allDemos();
         settled.push(demoResult(item.contract));
-        if (settled.length < RUNS.length) check?.demos(settled, RUNS.length, false);
+        if (settled.length < runs.length) check?.demos(settled, runs.length, false);
       });
     };
     // While the shared scan of events runs, the state of each instance is asked for, one instance after the other; the reads below find the answers.
