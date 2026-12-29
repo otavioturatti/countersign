@@ -1,15 +1,15 @@
 # Countersign
 
-A confidential token on Stellar hides every amount, but one auditor key reads them all. **Countersign holds that key 2 of 3 among guardians: when a court orders a transfer revealed, two of them open that one, and the others stay closed.**
+A confidential token on Stellar hides every amount, but one auditor key reads them all. **Countersign holds that key 2 of 3 among guardians: when a court orders a transfer revealed, two open that one, and the others stay closed.**
 
 **Try it in a minute, nothing to install:**
 
 1. **[Open one transfer yourself](https://otavioturatti.github.io/countersign/#try).** As the court, name one of four made-up transfers; then approve as any two guardians. That amount opens; the others stay closed. Real cryptography, no chain.
 2. **[Check the 2-of-3 key on testnet](https://otavioturatti.github.io/countersign/).** The page runs 50 checks in your browser. On Dec 29, 2026: 50 ok.
 
-[Video](https://youtu.be/Ag-ulg66l1Q) (2:37). [Ten-minute reading path](docs/README.md).
+[Video](https://youtu.be/Ag-ulg66l1Q) (2:37). [Ten-minute read](docs/README.md).
 
-**Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) shows three accounts; each holder posted a signed proof. That each used their own computer is the author's report; the ledger cannot show it. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author ([who they are](#guardians)). The same three accounts hold a [second instance](docs/EVIDENCE.md#same-three-people), whose contract checked every part as posted. Neither registry has an admin; the first had one, the author's account, until Dec 28.
+**Three people hold the key.** The testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX) shows three accounts; each holder posted a signed proof. That each used their own computer is the author's report, not the ledger's. The author's seat then [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author ([who they are](#guardians)). The same three accounts hold a [second instance](docs/EVIDENCE.md#same-three-people), whose contract checked every part as posted. Neither registry has an admin; the first had one, the author's account, until Dec 28.
 
 **Limits.** Testnet only, fictional authority, no external audit ([more](#limits-stated-plainly)). No single instance shows everything:
 
@@ -108,7 +108,7 @@ The demo of Dec 20, 2026, on `warrant-dec20`, with contracts byte-identical to R
 
 ## Guardians
 
-The [reference instance](reference/testnet.json) is held by three different people, each running [`npm run guardian`](packages/guardian/README.md) with their own testnet account and, the author reports, on their own computer: Sec.Esp, an outsider the author invited, and kristen and Arthur, two friends of the author. They wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
+The [reference instance](reference/testnet.json) is held by three different people, each running [`npm run guardian`](packages/guardian/README.md) with their own testnet account and, the author reports, on their own computer: Sec.Esp, an outsider the author invited; kristen and Arthur, friends of the author. They wrote no code for Countersign and are not team members; this is a solo entry. Each posted a signed proof for this instance from their GitHub account ([issue 1](https://github.com/otavioturatti/countersign/issues/1), checked by `npm run guardian-proofs`). That proves neither separate computers nor that they are strangers.
 
 **No account can replace the key.** The author's, admin and manager of its registry until Dec 28, 2026, gave up both roles for good ([3eb22b87...](https://stellar.expert/explorer/testnet/tx/3eb22b8730bd695e9963deeafb52eb6389a7fd3a6c1f2b9cf60287d1264b39a1), [cd086e8d...](https://stellar.expert/explorer/testnet/tx/cd086e8dc30e4f8d354757159615d2cec353889d7d9bea6b9d10b249db7a6947)). With two shares lost, nothing recovers it.
 
