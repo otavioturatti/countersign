@@ -18,7 +18,7 @@ import { liveDeps, parseVerifyArgs, runVerify } from "../src/verify.js";
 const DEMO = join(REPO_ROOT, "fixtures/demo/snapshot.json");
 const CHECKED_DEMO = join(REPO_ROOT, "contracts/warrant/evidence/testnet-demo-checked-dec27-snapshot.json");
 const read = (f: string): Snapshot => parseSnapshot(readFileSync(f, "utf8"), f);
-const all = [...defaultRecords(), CHECKED_DEMO, DEMO];
+const all = [...defaultRecords(), CHECKED_DEMO];
 const dir = mkdtempSync(join(tmpdir(), "tamper-test-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -97,7 +97,7 @@ test("npm run tamper on the recorded demo: the record passes, every change it ca
   assert.equal(r.controls[0]!.evidence, "fixtures/demo/evidence.json");
   assert.deepEqual(r.results.filter((x) => !x.beyond && !x.caught).map((x) => x.id), []);
   assert.deepEqual(r.results.filter((x) => x.beyond && x.caught).map((x) => x.id), [], "listed as beyond the record, and caught");
-  for (const x of r.results.filter((y) => y.caught)) assert.ok(x.trials.every((t) => t.fails.length > 0 && !t.fails[0]!.startsWith("verify stops")), `${x.id}: a check says it, not a crash`);
+  for (const x of r.results.filter((y) => y.caught)) assert.ok(x.trials.every((t) => t.fails.length > 0 && t.crashed === undefined), `${x.id}: a check says it, not a crash`);
   assert.equal(exitCode(r), 0);
   const c = counts(r);
   assert.equal(c.kinds, c.caught + c.beyond);
@@ -130,4 +130,28 @@ test("the reports of several records become one: a kind is caught only when it i
 test("an evidence package is used only for its own instance", () => {
   assert.equal(evidenceOf("C".padEnd(56, "A")), null);
   assert.match(evidenceOf(read(DEMO).contract)!, /fixtures.demo.evidence\.json$/);
+});
+
+test("the default records together have every kind of fact that npm run tamper alters", () => {
+  assert.ok(defaultRecords().includes(DEMO), "the recorded demo has a violation, a suspension and an extension");
+  const copies = defaultRecords().map((f) => () => ({ s: read(f), ev: JSON.parse(readFileSync(join(REPO_ROOT, "fixtures/demo/evidence.json"), "utf8")) }));
+  assert.deepEqual(CHANGES.filter((c) => !copies.some((copy) => c.apply(copy()))).map((c) => c.id), []);
+});
+
+test("a verifier that stops on an error has caught nothing: the change counts as crashed, and the command fails", async () => {
+  const breaks = (beyond?: string) => ({ id: "state", what: "the guardians", ...(beyond ? { beyond } : {}), apply: ({ s }: { s: Snapshot }) => ((s.guardians = null as never), true) });
+  for (const change of [breaks(), breaks("why")]) {
+    const r = await tamper([DEMO], [change]);
+    assert.equal(r.controls[0]!.code, 0);
+    assert.equal(r.results[0]!.caught, false);
+    assert.match(r.results[0]!.trials[0]!.crashed!, /null/);
+    for (const x of [r, merge([r])]) {
+      assert.deepEqual(counts(x), { kinds: 1, caught: 0, missed: 0, beyond: 0, crashed: 1 });
+      assert.equal(exitCode(x), 1);
+    }
+    const out: string[] = [];
+    print(r, (l) => out.push(l));
+    assert.match(out.join("\n"), /CRASHED +the guardians +1 +fixtures\/demo\/snapshot\.json: /);
+    assert.match(out.at(-1)!, /1 kinds of change, 0 caught; .*; 1 crashed the verifier$/);
+  }
 });

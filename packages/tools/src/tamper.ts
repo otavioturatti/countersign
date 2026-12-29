@@ -1,7 +1,8 @@
 /**
  * npm run tamper: if someone alters a published record, does the verifier notice?
  *
- *   npm run tamper                       each recorded instance of reference/*-snapshot.json, altered one fact at a time
+ *   npm run tamper                       each recorded instance of reference/*-snapshot.json and the recorded demo
+ *                                        (fixtures/demo/snapshot.json), altered one fact at a time
  *   npm run tamper -- --snapshot <file>  the same for one recorded snapshot
  *   npm run tamper -- --json             the results as JSON
  *
@@ -11,8 +12,11 @@
  * a file alone cannot show are listed apart, with the reason. No network, no key, no transaction; the records are
  * only read. Changes are fixed, not random: two runs give the same result.
  *
- * Exit code 0 when every untouched record passes and every change the file can contradict makes verify exit 1;
- * 1 when one does not; 2 on bad usage or an unreadable file.
+ * A change counts as caught only when a check of verify fails on it. A verifier that stops on an error has caught
+ * nothing: that is counted apart, as crashed.
+ *
+ * Exit code 0 when every untouched record passes, every change the file can contradict makes verify exit 1 and
+ * none crashes it; 1 otherwise; 2 on bad usage or an unreadable file.
  */
 
 import { spawn } from "node:child_process";
@@ -180,8 +184,10 @@ export const CHANGES: Change[] = [
 export interface Said {
   /** The exit code of npm run verify. */
   code: number;
-  /** Its FAIL lines, or the error that stopped it. */
+  /** Its FAIL lines. */
   fails: string[];
+  /** The error that stopped it before a verdict. */
+  crashed?: string;
 }
 
 /** npm run verify -- --snapshot on a copy, with the package when there is one. */
@@ -200,7 +206,7 @@ async function verifyCopy(c: Copy, dir: string): Promise<Said> {
     });
     return { code, fails: out.flatMap((l) => /^ +\S*FAIL\S* +(.*)$/.exec(l)?.[1] ?? []) };
   } catch (err) {
-    return { code: 1, fails: [`verify stops: ${errorMessage(err)}`] };
+    return { code: 1, fails: [], crashed: errorMessage(err) };
   }
 }
 
@@ -213,7 +219,7 @@ export interface Result {
   beyond?: string;
   /** One for each record that has such a fact. */
   trials: Trial[];
-  /** verify exited 1 in every one of them. */
+  /** A check of verify failed (exit 1) in every one of them, and none stopped it on an error. */
   caught: boolean;
 }
 export interface Report {
@@ -230,14 +236,17 @@ export function evidenceOf(contract: string, root = REPO_ROOT): string | null {
   return files.find((f) => existsSync(f) && (JSON.parse(readFileSync(f, "utf8")) as { contract?: unknown }).contract === contract) ?? null;
 }
 
-export const defaultRecords = (root = REPO_ROOT): string[] =>
-  readdirSync(join(root, "reference"))
+/** The recorded instances of reference/, and the recorded demo: it has the violation, the suspension and the extension the others lack. */
+export const defaultRecords = (root = REPO_ROOT): string[] => [
+  ...readdirSync(join(root, "reference"))
     .filter((f) => f.endsWith("-snapshot.json"))
     .sort()
-    .map((f) => join(root, "reference", f));
+    .map((f) => join(root, "reference", f)),
+  join(root, "fixtures/demo/snapshot.json"),
+];
 
-/** Every change on every record. */
-export async function tamper(files: string[]): Promise<Report> {
+/** Every change on every record; `changes` for the tests. */
+export async function tamper(files: string[], changes: Change[] = CHANGES): Promise<Report> {
   const dir = mkdtempSync(join(tmpdir(), "countersign-tamper-"));
   try {
     const records = files.map((f) => {
@@ -250,14 +259,14 @@ export async function tamper(files: string[]): Promise<Report> {
     for (const r of records) controls.push({ record: r.name, evidence: r.evidence && relative(REPO_ROOT, r.evidence).replaceAll("\\", "/"), ...(await verifyCopy(r.copy(), dir)) });
     const results: Result[] = [];
     const absent: Report["absent"] = [];
-    for (const { id, what, beyond, apply } of CHANGES) {
+    for (const { id, what, beyond, apply } of changes) {
       const trials: Trial[] = [];
       for (const r of records) {
         const c = r.copy();
         if (apply(c)) trials.push({ record: r.name, ...(await verifyCopy(c, dir)) });
       }
       if (trials.length === 0) absent.push({ id, what });
-      else results.push({ id, what, ...(beyond ? { beyond } : {}), trials, caught: trials.every((t) => t.code === 1) });
+      else results.push({ id, what, ...(beyond ? { beyond } : {}), trials, caught: trials.every((t) => t.code === 1 && t.crashed === undefined) });
     }
     return { controls, results, absent };
   } finally {
@@ -299,8 +308,10 @@ async function inProcesses(files: string[]): Promise<Report> {
 
 // ---------------------------------------------------------------- what it prints
 
-/** 0: every untouched record passes and every change the file can contradict is caught. */
-export const exitCode = (r: Report): number => (r.controls.every((c) => c.code === 0) && r.results.every((x) => x.beyond !== undefined || x.caught) ? 0 : 1);
+const crashOf = (x: Result): Trial | undefined => x.trials.find((t) => t.crashed !== undefined);
+
+/** 0: every untouched record passes, every change the file can contradict is caught, and none crashes verify. */
+export const exitCode = (r: Report): number => (r.controls.every((c) => c.code === 0) && r.results.every((x) => !crashOf(x) && (x.beyond !== undefined || x.caught)) ? 0 : 1);
 
 export interface Counts {
   kinds: number;
@@ -309,15 +320,17 @@ export interface Counts {
   missed: number;
   /** Changes the file alone cannot contradict that verify did not catch. */
   beyond: number;
+  /** Changes that stopped verify on an error in some record: neither caught nor missed. */
+  crashed: number;
 }
 export function counts({ results }: Report): Counts {
-  const left = results.filter((x) => !x.caught);
-  return { kinds: results.length, caught: results.length - left.length, missed: left.filter((x) => !x.beyond).length, beyond: left.filter((x) => x.beyond).length };
+  const left = results.filter((x) => !x.caught && !crashOf(x));
+  return { kinds: results.length, caught: results.filter((x) => x.caught).length, missed: left.filter((x) => !x.beyond).length, beyond: left.filter((x) => x.beyond).length, crashed: results.filter(crashOf).length };
 }
 
 export function summaryText(r: Report): string {
   const c = counts(r);
-  return `${c.kinds} kinds of change, ${c.caught} caught; ${c.missed} missed that the record can contradict; ${c.beyond} that the record alone cannot contradict`;
+  return `${c.kinds} kinds of change, ${c.caught} caught; ${c.missed} missed that the record can contradict; ${c.beyond} that the record alone cannot contradict; ${c.crashed} crashed the verifier`;
 }
 
 const WIDTH = 110;
@@ -328,19 +341,25 @@ export function print(r: Report, out: Sink): void {
   out(bold("Countersign: a published record, altered one fact at a time") + dim(" (no network, the records are only read)"));
   out("");
   out(bold("Untouched records (the control: npm run verify must pass)"));
-  for (const c of r.controls) out(`  ${c.code === 0 ? green("passes") : red(`exit ${c.code}`)}  ${c.record}${c.evidence ? ` with ${c.evidence}` : ""}${c.fails[0] ? `: ${cut(c.fails[0])}` : ""}`);
+  for (const c of r.controls) out(`  ${c.code === 0 ? green("passes") : red(`exit ${c.code}`)}  ${c.record}${c.evidence ? ` with ${c.evidence}` : ""}${(c.crashed ?? c.fails[0]) ? `: ${cut((c.crashed ?? c.fails[0])!)}` : ""}`);
   out("");
   out(bold("Altered copies: what was changed, in how many records, and the check that fails"));
-  for (const x of r.results.filter((y) => !y.beyond)) {
+  for (const x of r.results.filter((y) => !y.beyond && !crashOf(y))) {
     const passed = x.trials.filter((t) => t.code !== 1);
     const where = passed.length > 0 ? `verify exits ${passed.map((t) => `${t.code} on ${t.record}`).join(", ")}` : cut(x.trials[0]!.fails[0] ?? "");
     out(`  ${x.caught ? green("caught") : red("MISSED")}  ${x.what.padEnd(wide)}  ${x.trials.length}  ${where}`);
   }
   out("");
   out(bold("Changes the record alone cannot contradict: npm run verify without --snapshot reads the network"));
-  for (const x of r.results.filter((y) => y.beyond)) {
+  for (const x of r.results.filter((y) => y.beyond && !crashOf(y))) {
     const codes = [...new Set(x.trials.map((t) => t.code))].sort().join(" or ");
     out(`  ${x.caught ? green("caught".padEnd(11)) : yellow(`exit ${codes}`.padEnd(11))}  ${x.what.padEnd(wide)}  ${x.trials.length}  ${x.beyond}`);
+  }
+  const crashes = r.results.flatMap((x) => (crashOf(x) ? [{ x, t: crashOf(x)! }] : []));
+  if (crashes.length > 0) {
+    out("");
+    out(bold("Changes that stopped npm run verify on an error: no check found them"));
+    for (const { x, t } of crashes) out(`  ${red("CRASHED")}  ${x.what.padEnd(wide)}  ${x.trials.length}  ${t.record}: ${cut(t.crashed!)}`);
   }
   if (r.absent.length > 0) {
     out("");
