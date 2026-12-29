@@ -15,7 +15,7 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 
 Testnet only, fictional authority, no external audit: [limits, stated plainly](#limits-stated-plainly).
 
-**Who it is for.** Issuers of tokenized funds and bonds, held through banks and brokers ([why not just ask them](docs/MARKET.md#why-not-ask-the-intermediary)), that do not want, or may not have, sight of balances. Someone must hold the auditor key, and an issuer that holds it can only promise not to look. With Countersign, the ledger shows that three guardians made the key and two must act, not that two never collude: together they could open everything. We propose US$24,000 to 102,000 a year, assuming ten court orders ([itemized](docs/MARKET.md#what-a-year-costs)), plus [network fees](docs/COSTS.md): a hypothesis. No issuer has validated it or adopted Countersign.
+**Who it is for.** Issuers of tokenized funds and bonds, held through banks and brokers ([why not just ask them](docs/MARKET.md#why-not-ask-the-intermediary)), that do not want, or may not have, sight of balances. Someone must hold the auditor key, and an issuer that holds it can only promise not to look. The ledger shows that three guardians made the key and two must act, not that two never collude: together they could open everything. We propose US$24,000 to 102,000 a year, assuming ten court orders ([itemized](docs/MARKET.md#what-a-year-costs)), plus [network fees](docs/COSTS.md): a hypothesis. No issuer has validated it or adopted Countersign.
 
 ## Run it from a clone
 
@@ -25,12 +25,13 @@ Node 22.12+, npm and git; no wallet.
 git clone https://github.com/otavioturatti/countersign.git && cd countersign
 npm ci
 npm run judge             # 1-2 minutes, no network: rechecks recorded runs
-npm run demo              # ~8 minutes, on testnet, with a cheating guardian
+npm run tamper            # ~1 minute, no network: alters recorded facts; verify catches 48 kinds of 57
+npm run demo              # ~8 minutes, testnet, a cheating guardian
 npm run verify -- --reference   # the three people's instance
 npm run inspect -- --token <C...>   # who can replace a confidential token's auditor key
 ```
 
-`npm test` runs 1155 tests (1212 with subtests, ten skipped on Windows), `npm run test:repo` runs 72 repository checks, `cargo test --release` 150 contract tests. [Commands](docs/REFERENCE.md).
+`npm test` runs 1163 tests (1240 with subtests, ten skipped on Windows), `npm run test:repo` runs 72 repository checks, `cargo test --release` 150 contract tests. [Commands](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27, 2026, as commands and folders still are. [Another entry](docs/PRIOR_ART.md#the-other-warrant) has that name and goal.
 
@@ -41,7 +42,7 @@ Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27,
 
 **Why now.** Transfers made before adoption [stay readable by the old key](docs/MARKET.md#why-now-in-full): adopt before the first. SDF's meeting notes summarize Alex Voto's view (senior product manager of privacy, [Aug 6, 2026](https://developers.stellar.org/meetings/2026/08/06)): the key should "only answer scoped requests when a regulator compels one". Today's market is small: Remura's pilot, the only public mainnet deployment we found, had two confidential transfers on Dec 11, 2026.
 
-**Evidence that the question is real.** This shows the problem, not demand. At least [seven other projects](docs/MARKET.md#the-same-key-in-other-projects-built-this-month) built on Stellar this month put OpenZeppelin's confidential token under one auditor key; another, on other technology, writes that ["choosing who holds that key matters"](https://github.com/JaDi03/terna/blob/76e2cc2539bc1fad9177fb29e3e1370d02f83fef/README.md#L217). Supply side: Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one holder, and that GCSI is available as a guardian: an offer, not a contract. [What counts against us](docs/MARKET.md).
+**Evidence that the question is real.** This shows the problem, not demand. At least [seven other projects](docs/MARKET.md#the-same-key-in-other-projects-built-this-month) built on Stellar this month put OpenZeppelin's confidential token under one auditor key; another, on other technology, writes that ["choosing who holds that key matters"](https://github.com/JaDi03/terna/blob/76e2cc2539bc1fad9177fb29e3e1370d02f83fef/README.md#L217). Leonardo Grilo, owner of [GCSI](https://www.gcsi.com.br), [commented in public](https://www.linkedin.com/feed/update/urn:li:ugcPost:7541551269056970752?commentUrn=urn%3Ali%3Acomment%3A%28ugcPost%3A7541551269056970752%2C7542563013699014656%29) that shared custody "makes much more sense" than one holder, and that GCSI is available as a guardian: an offer, not a contract. [What counts against us](docs/MARKET.md).
 
 ## What is new
 
@@ -50,7 +51,7 @@ The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-
 - **Up to eight transfers under one seal.** Since Dec 27, on a *checked warrant* (the contract checks each guardian's part when posted, over blinded points), even their number stays sealed until a notice date.
 - **Three people, and a seat that changed hands, same key.** The contract checks each newcomer's proof.
 - **Violations on chain.** On an *ordinary warrant* (parts checked once published), a guardian that slips in another transfer is then recorded and suspended. A delivery nobody can publish escapes this.
-- **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), and a [second use](examples/sealed-records/README.md).
+- **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), a [second use](examples/sealed-records/README.md).
 
 **Added from Dec 27 to 29, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each;** code and design are ours ([compared](docs/PRIOR_ART.md)):
 
@@ -59,7 +60,7 @@ The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-
 - **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Holder lookup.** `npm run holder -- <G...> --reference` lists the warrants naming a holder's transfers.
 - **History archives.** `npm run verify -- --reference --history` rechecks recorded transactions there.
-- **Token check.** `npm run inspect` says who can replace a token's auditor key.
+- **Token check, tamper test.** `npm run inspect`, `npm run tamper`: [above](#run-it-from-a-clone).
 - **Attacks on testnet**, **a registry with no admin**: [table below](#what-runs-on-testnet-today).
 
 ## How it works
@@ -71,7 +72,7 @@ sequenceDiagram
     participant R as OpenZeppelin registry
     participant A as Authority
     participant X as Anyone
-    Note over G,W: Key ceremony, once
+    Note over G,W: Key ceremony
     G->>W: post_dkg, post_dkg_shares, confirm_dkg
     W->>R: rotate_key: group key
     Note over A,W: One warrant
@@ -88,7 +89,7 @@ sequenceDiagram
 
 **What an opening reveals:** the amount, the sender's balance after the transfer and the blinding factors.
 
-**What the violations deter:** an official delivery that hands over more than the warrant names (`WrongPoint`). Leaks by side channel are undetectable.
+**What the violations deter:** an official delivery that exceeds the warrant (`WrongPoint`). Leaks by side channel are undetectable.
 
 [What is proven](docs/PROTOCOL.md), [what is not](docs/THREAT_MODEL.md).
 
@@ -140,7 +141,7 @@ On Dec 22 and 23, 2026, the author, kristen and Arthur [made the key](https://st
 
 ## Prior work and pre-existing code
 
-All code and documentation dates from Dec 15, 2026 on, inside the event's build period. Not ours: the confidential-token SDK, vendored unmodified from `brozorec/stellar-confidential-token-sdk` (MIT, a personal repository marked not audited); the OpenZeppelin v0.8.0 wasm, read from Remura's mainnet contracts; what [REUSE.md](REUSE.md) lists.
+All code and documentation dates from Dec 15, 2026, inside the event's build period. Not ours: the confidential-token SDK, vendored unmodified from `brozorec/stellar-confidential-token-sdk` (MIT, a personal repository marked not audited); the OpenZeppelin v0.8.0 wasm, read from Remura's mainnet contracts; what [REUSE.md](REUSE.md) lists.
 
 Built with an AI coding assistant (Claude), directed and reviewed by the author.
 

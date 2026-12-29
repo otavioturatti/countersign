@@ -351,10 +351,10 @@ test("the README opens with the new name, the people and the customer, and says 
   const other = section("docs/PRIOR_ART.md", "Another entry with the same goal");
   assert.doesNotMatch(other, /built separately/i, "say the order of the facts instead");
   assert.match(other, /It already had its own version of each/);
-  for (const h of ["826083f", "befacfa", "c9fdbfc", "d31f573", "2e6e5ae", "1cd6e7c", "ccf57d1", "77a9b47"]) assert.ok(other.includes(h), `docs/PRIOR_ART.md must cite ${h}, added after reading the other entry`);
-  // Eight, not five: the attacks and the registry with no admin had an equivalent there too (reader of Dec 28, 2026), and so did npm run inspect.
-  for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.doesNotMatch(flat(doc), /\bfive (more )?(pieces|things)\b/i, `${doc}: eight pieces were added after reading the other entry, not five`);
-  assert.match(other, /added the eight pieces in this table/);
+  for (const h of ["826083f", "befacfa", "c9fdbfc", "d31f573", "2e6e5ae", "1cd6e7c", "ccf57d1", "77a9b47", "873bd98"]) assert.ok(other.includes(h), `docs/PRIOR_ART.md must cite ${h}, added after reading the other entry`);
+  // Nine, not five: the attacks and the registry with no admin had an equivalent there too (reader of Dec 28, 2026), and so did npm run inspect and npm run tamper.
+  for (const doc of ["README.md", "docs/PRIOR_ART.md"]) assert.doesNotMatch(flat(doc), /\bfive (more )?(pieces|things)\b/i, `${doc}: nine pieces were added after reading the other entry, not five`);
+  assert.match(other, /added the nine pieces in this table/);
   assert.match(other, /Dec 15, 2026 at 14:27/);
   assert.doesNotMatch(other, /a day apart|Dec 16, \[`c4cbd26`\]/, "the first commit of the other entry is of Dec 15, 22:47, Brasília time");
   assert.match(section("README.md", "Guardians"), /The author's, admin and manager of its registry until [A-Z][a-z]{2} \d+, 2026, gave up both roles for good[\s\S]*With two shares lost, nothing recovers it\./);
