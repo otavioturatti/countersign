@@ -6,7 +6,8 @@
  *   npm run tamper -- --snapshot <file>  the same for one recorded snapshot
  *   npm run tamper -- --json             the results as JSON
  *
- * For each kind of change it writes an altered copy of the record to a temporary folder, runs npm run verify --
+ * The kinds of change are a chosen list (CHANGES below), not every field of a record: a change of another kind may
+ * pass. For each kind it writes an altered copy of the record to a temporary folder, runs npm run verify --
  * --snapshot on the copy (with --evidence when the repository has an evidence package of that instance, which gives
  * the opened amount), and reports what verify said. The untouched record is the control: it must pass. The changes
  * a file alone cannot show are listed apart, with the reason. No network, no key, no transaction; the records are
@@ -15,7 +16,7 @@
  * A change counts as caught only when a check of verify fails on it. A verifier that stops on an error has caught
  * nothing: that is counted apart, as crashed.
  *
- * Exit code 0 when every untouched record passes, every change the file can contradict makes verify exit 1 and
+ * Exit code 0 when every untouched record passes, every change tried that the file can contradict makes verify exit 1 and
  * none crashes it; 1 otherwise; 2 on bad usage or an unreadable file.
  */
 
@@ -63,19 +64,27 @@ const on = <T>(x: T | null | undefined, f: (x: T) => void): boolean => {
 };
 const approved = (s: Snapshot): WarrantJson | undefined => s.warrants.find((w) => w.warrant.decision === "Approved" && w.scope !== null);
 const rejected = (s: Snapshot): WarrantJson | undefined => s.warrants.find((w) => w.warrant.decision === "Rejected");
-const outsider = (votes: readonly number[]): number => [1, 2, 3].find((g) => !votes.includes(g))!;
+/** A guardian that is not among the votes; undefined when all three voted. */
+const outsider = (votes: readonly number[]): number | undefined => [1, 2, 3].find((g) => !votes.includes(g));
+/** Lays the first of these votes to a guardian that did not cast one; false when there is none. */
+const swapVoter = (votes: number[] | undefined): boolean => on(votes?.length ? outsider(votes) : undefined, (g) => (votes![0] = g));
+const late = (s: Snapshot): WarrantJson | undefined => s.warrants.find((w) => w.warrant.lateFlaggedAt !== null);
+const violated = (s: Snapshot): WarrantJson | undefined => s.warrants.find((w) => w.violations.length > 0);
 const eventOf = (s: Snapshot, name: string, topic?: unknown): EventJson | undefined => s.events.find((e) => e.name === name && (topic === undefined || e.topics[0] === topic));
 const data = (e: EventJson): Record<string, unknown> => e.data as Record<string, unknown>;
 
 /**
- * One change for each kind of fact in a record. A point is replaced by another valid point of the same record, never
+ * The kinds of change tried, one fact at a time: a chosen list, not every field of a record. A point is replaced by another valid point of the same record, never
  * by bytes that do not decode: the copy has to look right.
  */
 export const CHANGES: Change[] = [
   // Setup.
   { id: "contract", what: "the contract's address", apply: ({ s }) => on(s.tokenWiring?.verifier, (v) => (s.contract = v)) },
   { id: "code", what: "the hash of the contract's code", apply: ({ s }) => on(s.wasmSha256, (h) => (s.wasmSha256 = nudge(h))) },
-  { id: "token-code", what: "the hash of the token's code", apply: ({ s }) => on(s.tokenWiring?.token, (t) => ("sha256" in t ? void Object.assign(t, { sha256: nudge(String(t.sha256)) }) : undefined)) },
+  { id: "token-code", what: "the hash of the token's code", apply: ({ s }) => {
+      const t = s.tokenWiring?.token;
+      return on(t && "sha256" in t ? t : undefined, (x) => (x.sha256 = nudge(x.sha256)));
+    } },
   { id: "guardian", what: "a guardian replaced by another account", apply: ({ s }) => on(s.guardians[0], (g) => (g.address = s.authorities[0]!.address)) },
   { id: "dealing", what: "a guardian's commitment in the key ceremony", apply: ({ s }) => on(s.dkg.at(-1)?.dealings[0], (d) => ([d.a0, d.a1] = [d.a1, d.a0])) },
   { id: "possession-proof", what: "a guardian's proof in the key ceremony", apply: ({ s }) => on(s.dkg.at(-1)?.dealings[0], (d) => (d.pok = nudge(d.pok))) },
@@ -83,19 +92,31 @@ export const CHANGES: Change[] = [
   { id: "verification-key", what: "a guardian's public share of the key", apply: ({ s }) => on(s.groupKey, (g) => (g.verification[0] = g.verification[1]!)) },
   { id: "registry-key", what: "the key in the registry", apply: ({ s }) => on(s.groupKey, (g) => (s.registryKey = g.verification[0]!)) },
   { id: "authority-key", what: "the authority's key", apply: ({ s }) => on(s.authorities[0], (a) => (a.key = s.groupKey!.key)) },
+  { id: "ceremony-round", what: "who took part in the key ceremony's first round", apply: ({ s }) => on(s.dkg.at(-1), (d) => void d.posted.pop()) },
   { id: "confirmation", what: "who confirmed the key", apply: ({ s }) => on(s.dkg.at(-1), (d) => void d.confirmed.pop()) },
   { id: "authority-state", what: "the authority's registration, active to pending", apply: ({ s }) => on(s.authorities.find((a) => a.state === "Active"), (a) => (a.state = "Pending")) },
+  { id: "authority-approvers", what: "who endorsed the authority", apply: ({ s }) => swapVoter(s.authorities.find((a) => a.state === "Active")?.approvals) },
+  { id: "authority-approvers-removed", what: "the endorsements of the authority removed", apply: ({ s }) => on(s.authorities.find((a) => a.state === "Active"), (a) => (a.approvals = [])) },
+  { id: "rotated", what: "whether the registry had a key before", apply: ({ s }) => on(s.groupKey, (g) => (g.rotated = !g.rotated)) },
+  { id: "key-date", what: "the date the key was made", apply: ({ s }) => on(s.generations?.[0], (g) => (g.startedAt -= 60)) },
+  { id: "deploy-tx", what: "the transaction that deployed the contract", apply: ({ s }) => (s.txs.length === 0 ? false : on(s.deployTx, (h) => (s.deployTx = nudge(h)))) },
   { id: "taken-at", what: "the date the record was taken", apply: ({ s }) => on(s.takenAt, (t) => (s.takenAt = new Date(Date.parse(t) - 86_400_000).toISOString())) },
   // The warrant and its votes.
-  { id: "vote-changed", what: "an approval laid to another guardian", apply: ({ s }) => on(approved(s), ({ warrant: w }) => (w.approvals = [outsider(w.approvals), ...w.approvals.slice(1)])) },
+  { id: "vote-changed", what: "an approval laid to another guardian", apply: ({ s }) => swapVoter(approved(s)?.warrant.approvals) },
   { id: "vote-removed", what: "an approval removed", apply: ({ s }) => on(approved(s), ({ warrant: w }) => void w.approvals.pop()) },
-  { id: "rejection-changed", what: "a rejection laid to another guardian", apply: ({ s }) => on(rejected(s), ({ warrant: w }) => (w.rejections = [outsider(w.rejections), ...w.rejections.slice(1)])) },
+  { id: "rejection-changed", what: "a rejection laid to another guardian", apply: ({ s }) => swapVoter(rejected(s)?.warrant.rejections) },
   { id: "decision", what: "the decision, approved to rejected", apply: ({ s }) => on(approved(s), ({ warrant: w }) => (w.decision = "Rejected")) },
   { id: "state", what: "the final state", apply: ({ s }) => on(approved(s), (w) => (w.status.state = "Revealed")) },
   { id: "opened-at", what: "the date the warrant was opened", apply: ({ s }) => on(approved(s), ({ warrant: w }) => (w.openedAt -= 60)) },
   { id: "expires-at", what: "the warrant's deadline for deliveries", apply: ({ s }) => on(approved(s), ({ warrant: w }) => (w.expiresAt += 5)) },
   { id: "notice-at", what: "the notice date", apply: ({ s }) => on(approved(s), ({ warrant: w }) => (w.noticeAt -= 5)) },
   { id: "extension", what: "the date an extension moved the notice to", apply: ({ s }) => on(s.warrants.find((w) => w.extensions.length > 0)?.extensions[0], (x) => (x.newNoticeAt -= 5)) },
+  { id: "late-removed", what: "the LATE mark removed", apply: ({ s }) => on(late(s), ({ warrant: w }) => (w.lateFlaggedAt = null)) },
+  { id: "late-date", what: "the date of the LATE mark", apply: ({ s }) => on(late(s), ({ warrant: w }) => (w.lateFlaggedAt! -= 60)) },
+  { id: "late-after", what: "the date after which the warrant is late", apply: ({ s }) => on(s.warrants.find((w) => w.status.lateAfter !== null), (w) => (w.status.lateAfter! += 60)) },
+  { id: "extension-approvers", what: "who approved an extension", apply: ({ s }) => swapVoter(s.warrants.find((w) => w.extensions.length > 0)?.extensions[0]!.approvers) },
+  { id: "extension-date", what: "the date an extension was approved", apply: ({ s }) => on(s.warrants.find((w) => w.extensions.length > 0)?.extensions[0], (x) => (x.recordedAt -= 60)) },
+  { id: "warrant-epoch", what: "the key ceremony a warrant belongs to", apply: ({ s }) => on(approved(s), ({ warrant: w }) => (w.epoch += 1)) },
   { id: "warrant-removed", what: "a whole warrant removed", apply: ({ s }) => on(s.warrants.at(-1), () => void s.warrants.pop()) },
   { id: "warrant-authority", what: "the authority that asked", apply: ({ s }) => on(approved(s), ({ warrant: w }) => (w.authority = s.guardians[0]!.address)) },
   // The order and the scope.
@@ -141,7 +162,11 @@ export const CHANGES: Change[] = [
   },
   // Violations.
   { id: "violation-added", what: "a violation the contract did not record", apply: ({ s }) => on(approved(s), (w) => void w.violations.push({ guardian: w.warrant.approvals[0]!, kind: "OutOfScope", event: { txHash: "00".repeat(32), eventIndex: 0 }, slot: 0, recordedAt: w.scope!.revealedAt })) },
-  { id: "violation-removed", what: "a recorded violation removed", apply: ({ s }) => on(s.warrants.find((w) => w.violations.length > 0), (w) => void w.violations.pop()) },
+  { id: "violation-removed", what: "a recorded violation removed", apply: ({ s }) => on(violated(s), (w) => void w.violations.pop()) },
+  { id: "violation-kind", what: "the kind of a recorded violation", apply: ({ s }) => on(violated(s)?.violations[0], (v) => (v.kind = v.kind === "BadProof" ? "WrongPoint" : "BadProof")) },
+  { id: "violation-date", what: "the date of a recorded violation", apply: ({ s }) => on(violated(s)?.violations[0], (v) => (v.recordedAt -= 60)) },
+  { id: "violation-count", what: "the count of violations in the warrant's status", apply: ({ s }) => on(violated(s), (w) => (w.status.violations = 0)) },
+  { id: "suspended-in", what: "the warrant a guardian was suspended in", apply: ({ s }) => on(s.guardians.find((g) => g.suspended), (g) => (g.suspendedIn = 7)) },
   { id: "suspension", what: "the suspension of a violator lifted", apply: ({ s }) => on(s.guardians.find((g) => g.suspended), (g) => (g.suspended = false)) },
   { id: "suspended-added", what: "a guardian shown as suspended that is not", apply: ({ s }) => on(s.guardians.find((g) => !g.suspended), (g) => ([g.suspended, g.suspendedIn] = [true, 1])) },
   { id: "fault-removed", what: "a false point of the authority's, recorded, removed", apply: ({ s }) => on(s.warrants.find((w) => (w.checked?.faults.length ?? 0) > 0), (w) => void w.checked!.faults.pop()) },
@@ -149,6 +174,13 @@ export const CHANGES: Change[] = [
   { id: "event-tx", what: "the transaction hash of an event", apply: ({ s }) => (s.txs.length === 0 ? false : on(eventOf(s, "warrant_vote"), (e) => (e.txHash = nudge(e.txHash)))) },
   { id: "event-vote", what: "a vote in the event log, yes to no", apply: ({ s }) => on(s.events.find((e) => e.name === "warrant_vote" && data(e).approve === true), (e) => (data(e).approve = false)) },
   { id: "event-key", what: "the key in the event log", apply: ({ s }) => on(eventOf(s, "key_set"), (e) => (data(e).key = s.groupKey!.verification[0]!)) },
+  { id: "event-auditor", what: "the registry entry the key was written to, in the event log", apply: ({ s }) => on(eventOf(s, "key_set"), (e) => (data(e).auditor_id = Number(data(e).auditor_id) + 1)) },
+  { id: "event-approvers", what: "who approved the warrant, in the event log", apply: ({ s }) => on(eventOf(s, "warrant_approved"), (e) => void (data(e).approvers as number[]).pop()) },
+  { id: "event-late", what: "the notice date in the event of the LATE mark", apply: ({ s }) => on(eventOf(s, "warrant_late"), (e) => (data(e).notice_at = Number(data(e).notice_at) - 60)) },
+  { id: "event-suspended", what: "the guardian a suspension names in the event log", apply: ({ s }) => on(eventOf(s, "guardian_suspended"), (e) => (data(e).address = s.guardians.find((g) => !g.suspended)!.address)) },
+  { id: "event-item-checked", what: "the verdict on a challenged item in the event log", apply: ({ s }) => on(eventOf(s, "item_checked"), (e) => (data(e).valid = data(e).valid !== true)) },
+  { id: "event-violations", what: "the count of violations in the event log", apply: ({ s }) => on(eventOf(s, "delivery_published"), (e) => (data(e).violations = Number(data(e).violations) + 3)) },
+  { id: "tx-date", what: "the date of a transaction, moved before earlier ones", apply: ({ s }) => on(s.txs.filter((t) => t.closedAt !== undefined).at(-1), (t) => (t.closedAt = new Date(Date.parse(t.closedAt!) - 86_400_000).toISOString())) },
   // The opening, with the evidence package.
   { id: "amount", what: "the opened amount, in the evidence package", apply: ({ ev }) => on(ev, (e) => (e.amount = String(BigInt(e.amount) + 1n))) },
   { id: "amount-commitment", what: "the commitment to the amount that was opened", apply: ({ s, ev }) => on(ev && s.transfers.find((t) => t.event.txHash === ev.event.txHash), (t) => (t.cTransfer = s.groupKey!.key)) },
@@ -158,6 +190,7 @@ export const CHANGES: Change[] = [
   { id: "transfer-removed", what: "a transfer named by the warrant left out", beyond: "verify says that it was NOT checked and exits 3: it may be older than what the RPC keeps", apply: ({ s }) => on(approved(s), (w) => (s.transfers = s.transfers.filter((t) => t.event.txHash !== w.scope!.items[0]!.event.txHash))) },
   { id: "refused-removed", what: "a refused part left out", beyond: "the contract keeps no trace of a refusal: the list is Horizon's word", apply: ({ s }) => on(s.refused?.read?.parts.at(-1), () => void s.refused!.read!.parts.pop()) },
   { id: "unopened-amount", what: "the commitment to an amount nobody opened", beyond: "nothing else in the file depends on it", apply: ({ s, ev }) => on(s.transfers.find((t) => t.event.txHash !== ev?.event.txHash), (t) => (t.cTransfer = s.groupKey!.key)) },
+  { id: "auditor-amount", what: "the encrypted amount of a transfer", beyond: "only the holders of the key can read it: nothing public in the file opens it", apply: ({ s }) => on(s.transfers[0], ({ transfer: t }) => (t.vAudS = nudge(t.vAudS))) },
   { id: "sender", what: "the sender of a transfer", beyond: "only the network has it, except where the record holds a request by account and period", apply: ({ s }) => on(s.transfers[0], (t) => (t.transfer.from = s.guardians[0]!.address)) },
   { id: "fee", what: "the fee of a transaction", beyond: "only the network has it", apply: ({ s }) => on(s.txs[0], (t) => (t.feeCharged = String(BigInt(t.feeCharged) + 1n))) },
   { id: "label", what: "the name shown for a guardian", beyond: "a name is the instance file's, not the chain's", apply: ({ s }) => on(s.guardians.find((g) => g.label), (g) => (g.label = "someone else")) },
@@ -263,7 +296,8 @@ export async function tamper(files: string[], changes: Change[] = CHANGES): Prom
       const trials: Trial[] = [];
       for (const r of records) {
         const c = r.copy();
-        if (apply(c)) trials.push({ record: r.name, ...(await verifyCopy(c, dir)) });
+        // A copy left as it was would count as a change tried.
+        if (apply(c) && JSON.stringify(c) !== JSON.stringify(r.copy())) trials.push({ record: r.name, ...(await verifyCopy(c, dir)) });
       }
       if (trials.length === 0) absent.push({ id, what });
       else results.push({ id, what, ...(beyond ? { beyond } : {}), trials, caught: trials.every((t) => t.code === 1 && t.crashed === undefined) });
@@ -330,7 +364,7 @@ export function counts({ results }: Report): Counts {
 
 export function summaryText(r: Report): string {
   const c = counts(r);
-  return `${c.kinds} kinds of change, ${c.caught} caught; ${c.missed} missed that the record can contradict; ${c.beyond} that the record alone cannot contradict; ${c.crashed} crashed the verifier`;
+  return `${c.kinds} kinds of change, ${c.caught} caught; ${c.missed} missed among the kinds tried that the record can contradict; ${c.beyond} that the record alone cannot contradict; ${c.crashed} crashed the verifier`;
 }
 
 const WIDTH = 110;
@@ -363,7 +397,7 @@ export function print(r: Report, out: Sink): void {
   }
   if (r.absent.length > 0) {
     out("");
-    out(dim(`Not tried, no such fact in ${r.controls.length === 1 ? "this record" : "these records"}: ${r.absent.map((a) => a.what).join("; ")}`));
+    out(dim(`Not tried, nothing to alter in ${r.controls.length === 1 ? "this record" : "these records"}: ${r.absent.map((a) => a.what).join("; ")}`));
   }
   out("");
   out(summaryText(r));
