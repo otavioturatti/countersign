@@ -9097,15 +9097,17 @@
   function judge(r) {
     const holder = (a) => r.holders.find((h2) => h2.address === a);
     const isAccount = (a) => holder(a)?.kind === "account";
+    const mute = (a) => isAccount(a) && cannotSign(holder(a)?.signers) !== null;
+    const signs = (a) => isAccount(a) && !mute(a);
     const strange = (a) => !isAccount(a) && (holder(a)?.ownKey ?? "unread") === "unread";
     const openRole = (k) => r.roleAdmin !== null && k.bound === null;
-    const fate = (k) => k.writers.some(isAccount) ? "accounts" : k.writers.some((w) => holder(w)?.ownKey === "confirmed") ? "anyone" : k.writers.some(strange) || openRole(k) ? "unknown" : k.writers.length ? "contracts" : "nobody";
+    const fate = (k) => k.writers.some(signs) ? "accounts" : k.writers.some((w) => holder(w)?.ownKey === "confirmed") ? "anyone" : k.writers.some((w) => strange(w) || mute(w)) || openRole(k) ? "unknown" : k.writers.length ? "contracts" : "nobody";
     const named2 = (addresses, or = "and") => `${plural2(addresses.length, "contract")} ${list4(addresses.map((a) => `${a}${holder(a)?.supersededBy ? " (a superseded build)" : ""}`), or)}`;
     const from = (ks, pick) => [...new Set(ks.flatMap((k) => k.writers.filter(pick)))];
     const clause = (kind2, ks, what, alone) => {
       switch (kind2) {
         case "accounts": {
-          const who = from(ks, isAccount);
+          const who = from(ks, signs);
           return `${who.length === 1 ? "one account" : `any of ${who.length} accounts`} can replace ${what}: ${list4(who.map((a) => a + quorumText(holder(a)?.signers)), "or")}`;
         }
         case "anyone":
@@ -9121,7 +9123,12 @@
         }
         case "unknown": {
           const who = from(ks, strange);
+          const silent = from(ks, mute);
+          const pending2 = from(ks, (w) => holder(w)?.ownKey === "not-made");
+          if (silent.length === 1 && who.length + pending2.length === 0 && !ks.some(openRole)) return `the only account with the right to replace ${what} ${cannotSign(holder(silent[0]).signers)}: ${silent[0]}`;
           const why = [
+            ...silent.map((a) => `account ${a} has the right and ${cannotSign(holder(a).signers)}`),
+            silent.length && pending2.length ? `${named2(pending2, "or")} can write it once, when its guardians complete a key` : "",
             who.length ? `${named2(who)} may write it, and what ${who.length === 1 ? "its" : "their"} code allows is not judged here` : "",
             ks.some(openRole) ? `the role ${r.roleAdmin} may appoint managers, and who can come to hold it was not followed` : ""
           ].filter(Boolean);
@@ -9139,6 +9146,11 @@
     const some = (ks) => ks.length > 3 ? String(ks.length) : `${plural2(ks.length, "id")} ${list4(ks.map((k) => String(k.id)))}`;
     return { kind, text: `of the ${n2} auditor keys found in this token's registry (${ids}), ${groups.map((g) => clause(g.kind, g.ks, some(g.ks), false)).join("; ")}` };
   }
+  function cannotSign(s2) {
+    if (s2 === void 0) return null;
+    if (s2 === null) return "is not on the ledger, and cannot sign until someone creates it";
+    return s2.weights.reduce((a, b) => a + b, 0) < Math.max(1, s2.needs) ? "cannot sign now, because its signers cannot reach the weight it asks for" : null;
+  }
   var quorumText = (s2) => s2 && !s2.weights.some((w) => w >= Math.max(1, s2.needs)) ? ` (${signersText(s2).slice(2)})` : "";
   function signersText(s2) {
     if (s2 === void 0) return "";
@@ -9146,7 +9158,7 @@
     const live = s2.weights.filter((w) => w > 0);
     const total = live.reduce((a, b) => a + b, 0);
     const needs = Math.max(1, s2.needs);
-    if (total < needs) return "; its signers cannot reach the weight it asks for, so it cannot sign now";
+    if (cannotSign(s2) !== null) return "; its signers cannot reach the weight it asks for, so it cannot sign now";
     if (live.some((w) => w >= needs)) return live.length === 1 ? "; one signer" : `; ${live.length} signers, and one of them is enough`;
     return live.every((w) => w === 1) ? `; needs ${needs} of its ${live.length} signers` : `; ${live.length} signers, needs a weight of ${needs} of ${total}`;
   }
@@ -9207,9 +9219,10 @@
   var linked = (text) => text.split(/\b([CG][A-Z2-7]{55})\b/).map((part, i) => i % 2 ? link(part) : part);
   var sentence = (text) => linked(`${text[0].toUpperCase()}${text.slice(1)}.`);
   var TONE = { accounts: "tag-warn", anyone: "tag-warn", contracts: "tag-ok", nobody: "tag-ok", unknown: "tag-neutral", "not-a-token": "tag-neutral" };
-  var links = (xs) => xs.length ? xs.map((x, i) => [i ? ", " : null, link(x)]) : "nobody";
+  var links = (xs, note = () => null) => xs.length ? xs.map((x, i) => [i ? ", " : null, link(x), note(x)]) : "nobody";
   function facts(r) {
     const asof = h("p", { class: "holder-asof" }, `Read from the testnet by your browser at ledger ${r.ledger}.`, r.keys.length ? " A replaced key reads the transfers made after the change; earlier ones stay readable with the key they were made under." : null);
+    const mute = (a) => cannotSign(r.holders.find((x) => x.address === a)?.signers) !== null ? " (cannot sign now)" : null;
     if (r.recognised !== "yes") return [h("p", { class: "holder-unknown" }, sentence(r.how)), asof];
     return [
       r.registry ? h("p", { class: "holder-unknown" }, "Its auditor registry is ", link(r.registry), ".") : null,
@@ -9218,7 +9231,7 @@
         "details",
         { class: "check-all" },
         h("summary", null, r.keys.length === 1 ? "See the key and who can replace it" : `See the ${r.keys.length} keys and who can replace each`),
-        h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", links(k.writers), k.spent.length ? ["; already written once by ", links(k.spent)] : null, ".")))
+        h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", links(k.writers, mute), k.spent.length ? ["; already written once by ", links(k.spent)] : null, ".")))
       ) : null
     ];
   }
