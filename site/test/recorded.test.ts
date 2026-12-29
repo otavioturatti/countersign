@@ -240,7 +240,10 @@ test("the joint accounts' section states its limits", () => {
   assert.match(t, /npm run verify -- --joint --history/);
 });
 
-test("the three machines' section states its limits", () => {
+test("the register says which instances the same three people hold, and the three machines' section states its limits", () => {
+  const register = text(section("docket"));
+  assert.match(register, /The reference instance is held by three different people, and the second instance by the same three accounts/);
+  assert.doesNotMatch(register, /Only the reference instance/);
   const t = text(section("machines"));
   assert.match(t, /three accounts, not three machines/);
   assert.match(t, /GitHub keeps them for a limited time/);
