@@ -71,7 +71,7 @@ Dec 16, at 00:15, [`7c571d7`](https://github.com/OoJae/warrant/commit/7c571d7)).
 </details>
 
 <details>
-<summary>Table: what is there and not here (9 rows)</summary>
+<summary>Table: what is there and not here (6 rows)</summary>
 
 **There, and not here:**
 
@@ -83,9 +83,6 @@ Dec 16, at 00:15, [`7c571d7`](https://github.com/OoJae/warrant/commit/7c571d7)).
 | Size of the group | 2 to 16 custodians and the threshold, chosen at deployment; its runs use 2 of 3 | Always 2 of 3 |
 | Notice that waits for no party | In a further contract, a sealed warrant's opening is encrypted to a future drand round, after which anyone can give the notice | At the notice date the authority or a guardian must reveal the scope; if nobody does, anyone can record it as late |
 | Around the core | Eleven further contracts, run together on testnet: several judges, passkeys, holder consent, a court file with objections and vetoes, a seat that waits for that file, cases of several transfers, bonds and fees for custodians, freeze orders, a board for the ceremony's shares, one council for several issuers, and warrants for transfers made under the old key | One contract, and a [second use](../examples/sealed-records/README.md) of it |
-| Reading any token on the mainnet | [`make inspect`](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L426) reports who controls the auditor key of any token of this kind, on testnet or mainnet, in a terminal or on its page, and [`make census`](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L431) lists the tokens in recent use | `npm run check-mainnet` reads one deployment, Remura's |
-| Answers for AI agents | [A read-only MCP server](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L480) with ten tools, which holds no key and cannot send a transaction | None |
-| A command that tests the verifier | [`make tamper`](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L273) changes the published records one kind of line at a time and expects the verification to fail; it lists the lines the ledger cannot contradict | No such command. Some tests alter a record and expect `npm run verify` to fail, not line by line |
 
 </details>
 
