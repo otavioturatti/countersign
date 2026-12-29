@@ -121,8 +121,8 @@ test("the key is described as designed never to be assembled, and what is ours i
   // The order of Dec 27, 2026: what came after reading the other entry is under a label that says so, below what is ours.
   const label = ours.indexOf("after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each");
   assert.ok(label > 0, "README.md, What is new, must say what was added after reading the other entry");
-  for (const s of ["Up to eight transfers under one seal", "Three people, and a seat that changed hands", "Violations on chain"]) assert.ok(ours.includes(s) && ours.indexOf(s) < label, `${s} comes before that label`);
-  for (const s of ["Parts checked as posted", "Requests by account and period", "Joint accounts", "Holder lookup", "History archives"]) assert.ok(ours.indexOf(s) > label, `${s} comes after that label`);
+  for (const s of ["Up to eight transfers under one seal", "Three people, and a seat that changed hands", "Three machines, in public", "Violations on chain"]) assert.ok(ours.includes(s) && ours.indexOf(s) < label, `${s} comes before that label`);
+  for (const s of ["we added nine pieces", "parts checked as posted", "requests by account and period", "joint accounts"]) assert.ok(ours.indexOf(s) > label, `${s} comes after that label`);
   assert.doesNotMatch(ours, /\b(first|novel|unique)\b/i, "README.md, What is new, claims to be first");
 });
 

@@ -48,20 +48,13 @@ Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27,
 
 The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-come-from). What this project contributes is the protocol around it, for OpenZeppelin's unchanged Confidential Tokens:
 
+- **Three people, and a seat that changed hands, same key.** Different people hold the shares, and the contract checks each newcomer's proof.
+- **Three machines, in public.** Linux, macOS and Windows each made and held one share, all following one script ([run](docs/EVIDENCE.md#26-dec-27-three-guardians-on-three-operating-systems-in-public)).
 - **Up to eight transfers under one seal.** Since Dec 27, on a *checked warrant* (the contract checks each guardian's part when posted, over blinded points), even their number stays sealed until a notice date.
-- **Three people, and a seat that changed hands, same key.** The contract checks each newcomer's proof.
 - **Violations on chain.** On an *ordinary warrant* (parts checked once published), a guardian that slips in another transfer is then recorded and suspended. A delivery nobody can publish escapes this.
 - **Reusable.** A draft [Stellar Ecosystem Proposal](docs/sep/sep-draft-quorum-auditor-key.md), a [second use](examples/sealed-records/README.md).
 
-**Added from Dec 27 to 29, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each;** code and design are ours ([compared](docs/PRIOR_ART.md)):
-
-- **Parts checked as posted.** On a checked warrant, the contract refuses a wrong part ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted)). It [cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet) if a point belongs to the order: guardians check before voting, anyone after the reveal. A refused part suspends nobody and stays readable by the authority: alone it opens nothing, two guardians' can.
-- **Requests by account and period.** Guardians check that nothing is missing ([about 7 days back](docs/ISSUERS.md#orders-name-an-account-and-a-period)); then [anyone can](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants).
-- **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
-- **Holder lookup.** `npm run holder -- <G...> --reference` lists the warrants naming a holder's transfers.
-- **History archives.** `npm run verify -- --reference --history` rechecks recorded transactions there.
-- **Token check, tamper test.** `npm run inspect`, `npm run tamper`: [above](#run-it-from-a-clone).
-- **Attacks on testnet**, **a registry with no admin**: [table below](#what-runs-on-testnet-today).
+From Dec 27 to 29, after reading [another entry](docs/PRIOR_ART.md#the-other-warrant) that already had its own version of each, we added nine pieces in our own code, among them parts checked as posted ([run](docs/EVIDENCE.md#27-dec-27-parts-checked-by-the-contract-when-they-are-posted), [what the check cannot tell](docs/PROTOCOL.md#16-checked-deliveries-implemented-run-on-testnet)), requests by account and period ([how far back](docs/ISSUERS.md#orders-name-an-account-and-a-period), [run](docs/EVIDENCE.md#25-dec-27-a-request-by-account-and-period-in-two-warrants)) and joint accounts ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)): [all nine, compared](docs/PRIOR_ART.md).
 
 ## How it works
 
