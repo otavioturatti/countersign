@@ -85,7 +85,7 @@ stops there: it sends nothing and does not touch the network. `authority`, `oper
 option they do not know, before they touch the network, and suggest a close one when there is one: "unknown option --expire for open: did
 you mean --expires?".
 
-On Dec 29, 2026, `npm test` runs 1163 tests (1240 in the runner's count, with subtests) and `npm run test:repo` runs 72
+On Dec 29, 2026, `npm test` runs 1166 tests (1249 in the runner's count, with subtests) and `npm run test:repo` runs 72
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -108,7 +108,7 @@ does not know it says that it could not tell, and exits 3. Who knows a key's sec
 
 **Altered records.** `npm run tamper` tests the verifier on altered copies of the recorded files. It showed that `npm run verify -- --snapshot` let
 changes pass when the file held the right value a second time. Since Dec 29 verify also compares the recorded state with the recorded events; without that
-comparison, 19 of the 57 kinds pass. The 9 it still cannot contradict from the file, such as an event left out, a transfer's sender, a fee or a transaction hash changed everywhere, are listed with
+comparison, 20 of the 60 kinds pass. The 9 it still cannot contradict from the file, such as an event left out, a transfer's sender, a fee or a transaction hash changed everywhere, are listed with
 the reason: for those, run verify without `--snapshot`, which reads the network while the RPC still has the data.
 
 **A request by account and period.** `npm run authority -- request` takes an account and a period (UTC; the end is not
