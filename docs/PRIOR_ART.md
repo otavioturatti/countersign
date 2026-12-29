@@ -21,7 +21,7 @@ Another entry to Stellar Hacks: Full Orbit has the same goal:
 [OoJae/warrant](https://github.com/OoJae/warrant), threshold custody of the auditor key of
 OpenZeppelin's Confidential Tokens. It is named Warrant, as this project was until Dec 27, 2026.
 We read its repository on Dec 27, 2026, at commit
-[`636ecac`](https://github.com/OoJae/warrant/tree/636ecacf8f99ead097fa0f7c68fb0f6188bdf263) of Dec 26, and did not run it.
+[`636ecac`](https://github.com/OoJae/warrant/tree/636ecacf8f99ead097fa0f7c68fb0f6188bdf263) of Dec 26, and did not run it. On Dec 29 its main branch was still at that commit.
 What we say below that it has comes from that commit, and the dates from its public history; "not there" means that we did not find it.
 
 **What came before we read it, and what came after.** Dates and hours in this part are Brasília time (UTC-3), for both projects.
@@ -33,8 +33,8 @@ notice date, and the recorded violation that suspends a guardian (all in [`153b7
 the replacement of a guardian with the same key ([`1f95f88`](https://github.com/otavioturatti/countersign/commit/1f95f88), Dec 17); the draft pull request to OpenZeppelin (Dec 22); and the ceremony
 between three people and the seat that passed from one to another (Dec 22 and 23).
 
-*After: Dec 27 and 28.* Our history mentions it from Dec 27, 12:40 ([`83d4df1`](https://github.com/otavioturatti/countersign/commit/83d4df1)). We then set out to close differences it had shown us, and
-added the seven pieces in this table. **It already had its own version of each.** The design and the code here are ours: we copied no code from it.
+*After: Dec 27 to 29.* Our history mentions it from Dec 27, 12:40 ([`83d4df1`](https://github.com/otavioturatti/countersign/commit/83d4df1)). We then set out to close differences it had shown us, and
+added the seven pieces in this table: their code on Dec 27, the reference instance's registry left without an admin on Dec 28, and the second instance of the same three people, which uses two of them, on Dec 28 and 29. **It already had its own version of each.** The design and the code here are ours: we copied no code from it.
 
 | Added here after reading it | What it already had | What differs here |
 |---|---|---|
@@ -49,12 +49,12 @@ added the seven pieces in this table. **It already had its own version of each.*
 On Dec 15 our contract's skeleton also checked each part at delivery, with the transfer in the open ([`60c8019`](https://github.com/otavioturatti/countersign/commit/60c8019)). The contract that replaced it
 that same day sealed the deliveries and checked them only after publication, and that is how it stayed until Dec 27.
 
-Two more pieces are of those two days, and we found no equivalent of them there: the public run on three machines (Dec 27, 15:18,
+Two more pieces are of Dec 27, and we found no equivalent of them there: the public run on three machines (Dec 27, 15:18,
 [`d43f838`](https://github.com/otavioturatti/countersign/commit/d43f838)), and the list of refused parts in `npm run verify` (Dec 27, 23:43, [`6e64918`](https://github.com/otavioturatti/countersign/commit/6e64918)).
 
 **In both.** The key is split among three custodians in a ceremony checked on chain, and two of them open a named
 transfer. The token is unmodified. A warrant's scope can stay sealed until a notice deadline, and a missed deadline goes on record (here since Dec 15, there since
-Dec 16, at 00:15, [`7c571d7`](https://github.com/OoJae/warrant/commit/7c571d7)). The custodians can change while the key stays (here since Dec 17, there since Dec 21). Since Dec 27, also the seven pieces above, which it had before us.
+Dec 16, at 00:15, [`7c571d7`](https://github.com/OoJae/warrant/commit/7c571d7)). The custodians can change while the key stays (here since Dec 17, there since Dec 21). The seven pieces above, which it had before us, are here too: their code since Dec 27, and the registry with no admin on the reference instance since Dec 28.
 
 <details>
 <summary>Table: what is here and not there (4 rows)</summary>
@@ -71,7 +71,7 @@ Dec 16, at 00:15, [`7c571d7`](https://github.com/OoJae/warrant/commit/7c571d7)).
 </details>
 
 <details>
-<summary>Table: what is there and not here (6 rows)</summary>
+<summary>Table: what is there and not here (9 rows)</summary>
 
 **There, and not here:**
 
@@ -83,11 +83,14 @@ Dec 16, at 00:15, [`7c571d7`](https://github.com/OoJae/warrant/commit/7c571d7)).
 | Size of the group | 2 to 16 custodians and the threshold, chosen at deployment; its runs use 2 of 3 | Always 2 of 3 |
 | Notice that waits for no party | In a further contract, a sealed warrant's opening is encrypted to a future drand round, after which anyone can give the notice | At the notice date the authority or a guardian must reveal the scope; if nobody does, anyone can record it as late |
 | Around the core | Eleven further contracts, run together on testnet: several judges, passkeys, holder consent, a court file with objections and vetoes, a seat that waits for that file, cases of several transfers, bonds and fees for custodians, freeze orders, a board for the ceremony's shares, one council for several issuers, and warrants for transfers made under the old key | One contract, and a [second use](../examples/sealed-records/README.md) of it |
+| Reading any token on the mainnet | [`make inspect`](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L426) reports who controls the auditor key of any token of this kind, on testnet or mainnet, in a terminal or on its page, and [`make census`](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L431) lists the tokens in recent use | `npm run check-mainnet` reads one deployment, Remura's |
+| Answers for AI agents | [A read-only MCP server](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L480) with ten tools, which holds no key and cannot send a transaction | None |
+| A command that tests the verifier | [`make tamper`](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L273) changes the published records one kind of line at a time and expects the verification to fail; it lists the lines the ledger cannot contradict | No such command. Some tests alter a record and expect `npm run verify` to fail, not line by line |
 
 </details>
 
 <details>
-<summary>Table: what is in both, done differently, and who had it earlier (12 rows)</summary>
+<summary>Table: what is in both, done differently, and who had it earlier (13 rows)</summary>
 
 **In both, done differently:**
 
@@ -103,6 +106,7 @@ Dec 16, at 00:15, [`7c571d7`](https://github.com/OoJae/warrant/commit/7c571d7)).
 | Who can replace the key in the registry | OoJae/warrant | In its recorded run, the council of custodians becomes the registry's admin and only manager | On the reference instance, only the contract can since Dec 28, 2026, when the author's account, until then admin and manager, gave up both roles ([EVIDENCE.md](EVIDENCE.md), section 29). The same on the instance of `reference/no-admin.json` (scripted guardians, one computer; section 28) and on that of `reference/three-people.json` (the reference instance's three guardians; section 30). On instances with our registry fix, as in the runs on three machines, only the contract can ([THREAT_MODEL.md](THREAT_MODEL.md), "Registry admin") |
 | A bad share in the key ceremony | This repository | Its README says "The testnet ceremony has no complaint round"; a further contract, its dealing board, adds one, which ran on testnet | The contract takes complaints and disqualifies a dealer whose share does not check out; complaints ran on testnet ([EVIDENCE.md](EVIDENCE.md), sections 12 and 13) |
 | A seat held by an organisation | OoJae/warrant | A contract enforces the rule: groups of members, each with its own threshold, must approve before the seat's share is accepted | A Stellar account with several officers, any two of three in our run. The network's signature check enforces it, not our contract, and our guardian command has no hand-off between officers. In both projects one machine holds the seat's share |
+| A file that proves what was opened | This repository (Dec 15, [`52965ee`](https://github.com/otavioturatti/countersign/commit/52965ee); there since Dec 20, [`5eab50e`](https://github.com/OoJae/warrant/commit/5eab50e)) | [A disclosure certificate](https://github.com/OoJae/warrant/blob/636ecacf8f99ead097fa0f7c68fb0f6188bdf263/README.md#L611), checked with no network and then against the chain. One form carries the amount and its blinding; the full one also proves that the point that decrypts comes from the custodians' shares, and shows the sender's balance | The authority's evidence package: the amount and its blinding, checked by `npm run verify` against the transfer and the guardians' parts, in full only after the notice date. It has no proof of the decrypting point |
 | Attacks sent to the testnet, each a failed transaction with the contract's error code | OoJae/warrant | 31 in two published runs: 13 on the core contracts and 18 on the further ones | 27 in one run, on our one contract, 18 of them also on its earlier build ([EVIDENCE.md](EVIDENCE.md), section 24), and eight refused calls in the run with checked warrants (section 27) |
 | After the RPC forgets a run | The history archives: OoJae/warrant. The archive of events: here, since Dec 16 | Reads every transaction from the network's history archives | Reads an archive of events kept in this repository. The recorded transactions of the reference instance, of the attacks and of the runs with joint accounts (ledger and outcome, and the call where recorded) are also checked against two of the network's history archives; their events are not |
 

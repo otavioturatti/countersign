@@ -49,7 +49,7 @@ Two words used below:
   in [examples/gate](../examples/gate/README.md) to check, before building the
   rest, that the idea works on the real OpenZeppelin contracts.
 
-In every run below but sections 15, 18, 19, 21, 22 and 26, the three guardians were three accounts on one machine:
+In every run below but sections 15, 18, 19, 21, 22, 26 and 30, the three guardians were three accounts on one machine:
 driven by one script in the gate runs and in `npm run demo:pop`, and
 separate processes with separate state folders in the guardian command runs
 (sections 2, 6, 7, 8, 11 to 14, 16 and 17) and in `npm run demo`; in

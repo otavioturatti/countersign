@@ -2284,10 +2284,11 @@ R of the proof of possession
   the reference instance, on auditor id 21, whose key three people made, each
   on their own computer. Those runs, with their addresses and transactions,
   are in the repository's `docs/EVIDENCE.md` and `docs/REFERENCE.md`.
-- Status: testnet only. In every recorded run but two groups, the three
+- Status: testnet only. In every recorded run but three groups, the three
   guardians were three accounts on one machine, so the runs show the protocol, not
-  independent operators. The two are the key ceremonies, the warrants and the guardian swap of the
-  reference instance, whose three guardians are three people on their own computers, and two
+  independent operators. The three are the key ceremonies, the warrants and the guardian swap of the
+  reference instance, whose three guardians are three people on their own computers, the key ceremony and the warrant of a
+  second instance held by the same three accounts, and two
   public runs on three machines of one company. No
   external audit.
 
