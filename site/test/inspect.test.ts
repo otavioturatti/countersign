@@ -22,7 +22,8 @@ import { FakeDocument, type FakeElement } from "./fake-dom.js";
 import { loadRecording, replay } from "./rpc-fixture.js";
 
 const recorded = replay(loadRecording("rpc-inspect.json"));
-const [REFERENCE, DEMO] = EXAMPLES.map((x) => x.token) as [string, string];
+const [PEOPLE, DEMO] = EXAMPLES.map((x) => x.token) as [string, string];
+const REFERENCE = "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO";
 const NOT_A_TOKEN = "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU";
 const NOTHING_THERE = "CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4";
 const instance = (name: string) => JSON.parse(readFileSync(join(REPO_ROOT, `reference/${name}.json`), "utf8")) as { contract: string; token: string };
@@ -55,7 +56,7 @@ test("the section is in the page, with a label, a hint and a live region, and th
   const html = readFileSync(PAGE_PATH, "utf8");
   assert.match(html, /<section id="inspect" aria-labelledby="inspect-title">/);
   assert.match(html, /<a href="#inspect">/);
-  assert.deepEqual([REFERENCE, DEMO], [instance("testnet").token, instance("checked").token]);
+  assert.deepEqual([PEOPLE, DEMO, REFERENCE], [instance("three-people").token, instance("checked").token, instance("testnet").token]);
   const { body, input, status } = open(recorded);
   assert.equal(body.all().find((e) => e.tagName === "label")!.getAttribute("for"), input.id);
   assert.ok(body.all().some((e) => e.id === input.getAttribute("aria-describedby")));
@@ -64,19 +65,27 @@ test("the section is in the page, with a label, a hint and a live region, and th
 
 test("each example answers in one click with the command's verdict and links to the addresses", async () => {
   const s = open(recorded);
-  const [reference, demo] = s.body.all().filter((e) => e.tagName === "button" && e.getAttribute("type") === "button");
-  reference!.click();
+  const [people, demo] = s.body.all().filter((e) => e.tagName === "button" && e.getAttribute("type") === "button");
+  people!.click();
   await s.view.settled();
-  assert.equal(s.input.value, REFERENCE);
-  assert.equal(s.status().textContent, "No account can replace any of the 13 auditor keys in the registry of this token; only contracts can, each the key of its own auditor id.");
-  assert.ok(hrefs(s.answer()).includes(`https://stellar.expert/explorer/testnet/contract/${instance("testnet").contract}`));
+  assert.equal(s.input.value, PEOPLE);
+  const { contract } = instance("three-people");
+  assert.equal(s.status().textContent, `Nobody can replace the key that reads this token's transfers: no account may write it, and contract ${contract}, which may, writes a key only once and already has (the only key found at ids 0 to 199).`);
+  assert.deepEqual(hrefs(s.status()), [`https://stellar.expert/explorer/testnet/contract/${contract}`]);
   demo!.click();
   await s.view.settled();
   const verdict = (await inspect(recorded, DEMO)).verdict.text;
   assert.equal(s.status().textContent, `O${verdict.slice(1)}.`);
-  assert.match(s.status().textContent, /^One account can replace the key that reads every transfer of this token: G\w{55}\.$/);
+  assert.match(s.status().textContent, /^One account can replace the key that reads this token's transfers: G\w{55} \(the only key found at ids 0 to 199\)\.$/);
   assert.match(hrefs(s.status())[0]!, /^https:\/\/stellar\.expert\/explorer\/testnet\/account\/G\w{55}$/);
   assert.match(s.answer().textContent, /ledger \d+/);
+});
+
+test("a registry with several keys gets a verdict true of each, and no word on who controls a contract that is not an instance build", async () => {
+  const s = open(recorded);
+  await s.ask(REFERENCE);
+  assert.match(s.status().textContent, /^Of the 13 auditor keys found in this token's registry \(ids 0 to 199\), nobody can replace 11; .*; could not tell for id 2: contract CDQSZRJL\w+ may write it/);
+  assert.ok(hrefs(s.answer()).includes(`https://stellar.expert/explorer/testnet/contract/${instance("testnet").contract}`));
 });
 
 test("a contract that is not this kind of token, and an address with nothing there, are said in plain words", async () => {

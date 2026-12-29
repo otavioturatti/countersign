@@ -6895,12 +6895,12 @@
   }
   var ACCESS_NOT_RECORDED = { verdict: "info", text: "who can still replace the registry's key is not in the archive: only a live read says" };
   var withoutTransfers = (s2, keys) => ({ ...s2, transfers: s2.transfers.filter((t) => !keys.has(eventKey(t.event))) });
-  function marked(s2, pins, onChain2, links) {
+  function marked(s2, pins, onChain2, links2) {
     const id = (l) => `${l.verdict} ${l.text}`;
     const linesOf = (x) => checkGroups(x, pins).map((g) => new Set(g.lines.map(id)));
     const bare = onChain2 ? linesOf(onChain2) : null;
     const texts = textLines(s2);
-    const known = links && links.events.length > s2.events.length ? checkGroups(links, pins).flatMap((g) => g.lines.map((l) => [`${g.title} ${id(l)}`, l.tx])) : [];
+    const known = links2 && links2.events.length > s2.events.length ? checkGroups(links2, pins).flatMap((g) => g.lines.map((l) => [`${g.title} ${id(l)}`, l.tx])) : [];
     const txOf = new Map(known.filter(([, tx2]) => tx2 !== void 0));
     return checkGroups(s2, pins).map((g, i) => ({
       title: g.title,
@@ -9039,51 +9039,105 @@
     r.idsRead = IDS;
     const ids = [.../* @__PURE__ */ new Set([...Array.from({ length: IDS }, (_, i) => i), ...configured])];
     const found = (await port.keys(registry, ids)).sort((a, b) => a.id - b.id);
-    const build = (c) => c && c.wasm !== null && c.registry !== null && c.auditorId !== null ? pins.builds.find((b) => b.sha256 === c.wasm) : void 0;
+    const pinned = (c) => c && c.wasm !== null && c.registry !== null && c.auditorId !== null ? pins.builds.find((b) => b.sha256 === c.wasm) : void 0;
+    const isInstance = (b) => b !== void 0 && (b.role ?? "instance") === "instance";
     const powers = /* @__PURE__ */ new Map();
     const add = (who, what) => powers.set(who, [...powers.get(who) ?? [], what]);
     if (access.admin !== null) add(access.admin, "admin");
     for (const m of access.managers) add(m, "manager");
     for (const g of access.granters) add(g, `holder of the role ${access.roleAdmin}, which grants manager`);
     const roleHolders = [...powers.keys()];
-    const writes = (who, id) => {
-      const c = contracts[who];
-      return !build(c) || c.registry === registry && c.auditorId === id;
-    };
     for (const k of found) {
       const bound = r.registryBuild === "#983" ? k.id === 0 ? access.bound : await readBound(registry, k.id, port) : null;
       if (bound !== null) {
         add(bound, `the only address that writes auditor id ${k.id}, bound to it for good`);
         if (bound.startsWith("C")) contracts[bound] ??= await port.contract(bound);
       }
-      r.keys.push({ ...k, bound, writers: bound !== null ? [bound] : roleHolders.filter((who) => writes(who, k.id)) });
+      r.keys.push({ ...k, bound, writers: [], spent: [] });
+    }
+    const own2 = Object.fromEntries(
+      await Promise.all(Object.entries(contracts).filter(([, c]) => isInstance(pinned(c))).map(async ([id]) => [id, await ownKey(id, port)]))
+    );
+    const writes = (who, id) => {
+      const c = contracts[who];
+      return !pinned(c) || c.registry === registry && c.auditorId === id;
+    };
+    for (const k of r.keys) {
+      const holders = k.bound !== null ? [k.bound] : roleHolders.filter((who) => writes(who, k.id));
+      k.writers = holders.filter((who) => own2[who] !== "written");
+      k.spent = holders.filter((who) => own2[who] === "written");
     }
     for (const [address, roles] of powers) {
       if (address.startsWith("G")) r.holders.push({ address, kind: "account", roles, ...port.account ? { signers: await port.account(address) } : {} });
       else {
         const c = contracts[address];
-        const b = build(c);
-        r.holders.push({ address, kind: "contract", roles, wasm: c?.wasm ?? null, ...b ? { build: b.name ?? b.sha256, auditorId: c.auditorId, ...b.supersededBy ? { supersededBy: b.supersededBy } : {} } : {} });
+        const b = pinned(c);
+        const name = b && (b.name ?? b.sha256);
+        r.holders.push({ address, kind: "contract", roles, wasm: c?.wasm ?? null, ...b ? { auditorId: c.auditorId, ...isInstance(b) ? { build: name, ownKey: own2[address] } : { notInstance: name }, ...b.supersededBy ? { supersededBy: b.supersededBy } : {} } : {} });
       }
     }
     if (r.recognised !== "yes") return unsure("the token's own code is not known here");
-    if (r.keys.length === 0) return unsure(`no auditor key was found in its registry at ids 0 to ${IDS - 1}`);
-    const isAccount = (who) => who.startsWith("G");
-    const accounts = [...new Set(r.keys.flatMap((k) => k.writers.filter(isAccount)))];
-    const others = [...new Set(r.keys.flatMap((k) => k.writers.filter((w) => !isAccount(w))))];
-    const n2 = r.keys.length;
-    const one = "the key that reads every transfer of this token";
-    if (accounts.length > 0) {
-      const hit = r.keys.filter((k) => k.writers.some(isAccount)).length;
-      const what = n2 === 1 ? one : hit === n2 ? `any of the ${n2} auditor keys in the registry of this token` : `${hit} of the ${n2} auditor keys in the registry of this token`;
-      return say("accounts", `${accounts.length === 1 ? "one account" : `any of ${accounts.length} accounts`} can replace ${what}: ${list4(accounts.map((a) => a + quorumText(r.holders.find((h2) => h2.address === a)?.signers)), "or")}`);
+    if (r.keys.length === 0) return unsure(`no auditor key was found in its registry at ${idsText(r)}`);
+    return { ...r, verdict: judge(r) };
+  }
+  async function ownKey(contract, port) {
+    try {
+      const k = await port.call(contract, "group_key", []);
+      return k?.in_registry === true ? "written" : k?.in_registry === false ? "confirmed" : "unread";
+    } catch (err) {
+      if (err instanceof ContractError && err.code === 5) return "not-made";
+      if (err instanceof ContractError || err instanceof SimulationError) return "unread";
+      throw err;
     }
-    const strange = others.filter((w) => !build(contracts[w]));
-    if (strange.length > 0) return unsure(`no account holds the power directly, but ${plural2(strange.length, "contract")} ${list4(strange)} can, and what ${strange.length === 1 ? "its" : "their"} code allows is not known here`);
-    if (r.roleAdmin !== null && r.keys.some((k) => k.bound === null)) return unsure(`the registry lets the role ${r.roleAdmin} appoint managers, and who can come to hold that role was not followed`);
-    const target = n2 === 1 ? one : `any of the ${n2} auditor keys in the registry of this token`;
-    if (others.length === 0) return say("nobody", `nobody can replace ${target}: no admin, no manager and no contract can write ${n2 === 1 ? "it" : "them"}`);
-    return say("contracts", `no account can replace ${target}; ${others.length === 1 ? `only contract ${others[0]} can` : n2 === 1 ? `only contracts ${list4(others)} can` : "only contracts can, each the key of its own auditor id"}`);
+  }
+  var idsText = (r) => {
+    const more = [...new Set(r.holders.flatMap((h2) => h2.auditorId !== void 0 && h2.auditorId >= r.idsRead ? [h2.auditorId] : []))].sort((a, b) => a - b);
+    return `ids 0 to ${r.idsRead - 1}${more.length ? ` and ${list4(more.map(String))}` : ""}`;
+  };
+  function judge(r) {
+    const holder = (a) => r.holders.find((h2) => h2.address === a);
+    const isAccount = (a) => holder(a)?.kind === "account";
+    const strange = (a) => !isAccount(a) && (holder(a)?.ownKey ?? "unread") === "unread";
+    const openRole = (k) => r.roleAdmin !== null && k.bound === null;
+    const fate = (k) => k.writers.some(isAccount) ? "accounts" : k.writers.some((w) => holder(w)?.ownKey === "confirmed") ? "anyone" : k.writers.some(strange) || openRole(k) ? "unknown" : k.writers.length ? "contracts" : "nobody";
+    const named2 = (addresses, or = "and") => `${plural2(addresses.length, "contract")} ${list4(addresses.map((a) => `${a}${holder(a)?.supersededBy ? " (a superseded build)" : ""}`), or)}`;
+    const from = (ks, pick) => [...new Set(ks.flatMap((k) => k.writers.filter(pick)))];
+    const clause = (kind2, ks, what, alone) => {
+      switch (kind2) {
+        case "accounts": {
+          const who = from(ks, isAccount);
+          return `${who.length === 1 ? "one account" : `any of ${who.length} accounts`} can replace ${what}: ${list4(who.map((a) => a + quorumText(holder(a)?.signers)), "or")}`;
+        }
+        case "anyone":
+          return `anyone can make ${named2(from(ks, (w) => holder(w)?.ownKey === "confirmed"), "or")} replace ${what} with the key its guardians confirmed`;
+        case "nobody": {
+          const spent = [...new Set(ks.flatMap((k) => k.spent))];
+          const why = spent.length === 0 ? "no admin, no manager and no contract may write it" : spent.length === 1 ? `no account may write it, and contract ${spent[0]}, which may, writes a key only once and already has` : "no account may write one, and each contract that may writes a key only once and already has";
+          return `nobody can replace ${what}${alone ? `: ${why}` : ""}`;
+        }
+        case "contracts": {
+          const who = from(ks, () => true);
+          return `only ${named2(who, "or")} can replace ${what}, once, when its guardians complete a key`;
+        }
+        case "unknown": {
+          const who = from(ks, strange);
+          const why = [
+            who.length ? `${named2(who)} may write it, and what ${who.length === 1 ? "its" : "their"} code allows is not judged here` : "",
+            ks.some(openRole) ? `the role ${r.roleAdmin} may appoint managers, and who can come to hold it was not followed` : ""
+          ].filter(Boolean);
+          return `could not tell ${alone ? `who can replace ${what}` : `for ${what}`}: ${why.join("; ")}`;
+        }
+      }
+    };
+    const groups = ["accounts", "anyone", "nobody", "contracts", "unknown"].map((kind2) => ({ kind: kind2, ks: r.keys.filter((k) => fate(k) === kind2) })).filter((g) => g.ks.length > 0);
+    const kind = ["accounts", "anyone", "unknown", "contracts", "nobody"].find((k) => groups.some((g) => g.kind === k));
+    const n2 = r.keys.length;
+    const ids = idsText(r);
+    if (groups.length === 1) {
+      return { kind, text: n2 === 1 ? `${clause(kind, r.keys, "the key that reads this token's transfers", true)} (the only key found at ${ids})` : clause(kind, r.keys, `any of the ${n2} auditor keys found in this token's registry (${ids})`, true) };
+    }
+    const some = (ks) => ks.length > 3 ? String(ks.length) : `${plural2(ks.length, "id")} ${list4(ks.map((k) => String(k.id)))}`;
+    return { kind, text: `of the ${n2} auditor keys found in this token's registry (${ids}), ${groups.map((g) => clause(g.kind, g.ks, some(g.ks), false)).join("; ")}` };
   }
   var quorumText = (s2) => s2 && !s2.weights.some((w) => w >= Math.max(1, s2.needs)) ? ` (${signersText(s2).slice(2)})` : "";
   function signersText(s2) {
@@ -9146,13 +9200,14 @@
 
   // site/src/inspect-view.ts
   var EXAMPLES = [
-    { label: "Try our reference token", token: "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO" },
+    { label: "Try a key three people hold", token: "CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX" },
     { label: "Try a demo token of ours", token: "CABV7N2ATSCQUTLPJOBIKZN2ROD6YX6W7LDOT2QEPCWOIXBWCXWMTPWR" }
   ];
   var link = (id) => h("a", { class: "addr", href: id.startsWith("G") ? explorerAccount2(id) : explorerContract2(id), rel: "noopener", target: "_blank" }, h("span", { class: "mono" }, id));
   var linked = (text) => text.split(/\b([CG][A-Z2-7]{55})\b/).map((part, i) => i % 2 ? link(part) : part);
   var sentence = (text) => linked(`${text[0].toUpperCase()}${text.slice(1)}.`);
-  var TONE = { accounts: "tag-warn", contracts: "tag-ok", nobody: "tag-ok", unknown: "tag-neutral", "not-a-token": "tag-neutral" };
+  var TONE = { accounts: "tag-warn", anyone: "tag-warn", contracts: "tag-ok", nobody: "tag-ok", unknown: "tag-neutral", "not-a-token": "tag-neutral" };
+  var links = (xs) => xs.length ? xs.map((x, i) => [i ? ", " : null, link(x)]) : "nobody";
   function facts(r) {
     const asof = h("p", { class: "holder-asof" }, `Read from the testnet by your browser at ledger ${r.ledger}.`, r.keys.length ? " A replaced key reads the transfers made after the change; earlier ones stay readable with the key they were made under." : null);
     if (r.recognised !== "yes") return [h("p", { class: "holder-unknown" }, sentence(r.how)), asof];
@@ -9163,7 +9218,7 @@
         "details",
         { class: "check-all" },
         h("summary", null, r.keys.length === 1 ? "See the key and who can replace it" : `See the ${r.keys.length} keys and who can replace each`),
-        h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", k.writers.length ? k.writers.map((w, i) => [i ? ", " : null, link(w)]) : "nobody", ".")))
+        h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", links(k.writers), k.spent.length ? ["; already written once by ", links(k.spent)] : null, ".")))
       ) : null
     ];
   }

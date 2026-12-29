@@ -69,10 +69,10 @@ async function recordPeople(rpc: Rpc, name: string, file: Record<string, unknown
   process.stdout.write(`rpc-${name}.json: ${Object.keys(calls).length} calls\n`);
 }
 
-/** Our two example tokens, the reference registry (a contract, not a token) and an address with nothing on the testnet. */
+/** Our two example tokens, the reference token, the reference registry (a contract, not a token) and an address with nothing on the testnet. */
 async function recordInspect(rpc: Rpc): Promise<void> {
   const calls: Record<string, unknown> = {};
-  for (const token of [...EXAMPLES.map((x) => x.token), "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU", "CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4"]) {
+  for (const token of [...EXAMPLES.map((x) => x.token), "CCHZWMJRU6TCJ3GJ7OQCZLOIEDQAZ6T6ILRAEPMR5ERSVI56RGSMJHLO", "CBO4FRGILGP5BN3IQN2ZHARIPWLK2QUFNHQNDWMK7PWTOLFIKSPN5VJU", "CBMEYDHUGZRLMDI5H6URYGZ2XNBBQDQG7C6Z3JXYRMTADX6F24RXVDW4"]) {
     const r = await inspect(recording(rpc, calls), token);
     process.stdout.write(`${token}: ${r.verdict.text}\n`);
   }
