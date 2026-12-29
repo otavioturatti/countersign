@@ -69,6 +69,7 @@ npm test                  # every package, the page and the example, no network
 npm run typecheck
 npm run doctor            # read-only: Node, testnet RPC, whether the ledgers are full, Friendbot, our verifier, and the time to live (TTL) of every contract the demo uses
 npm run check-mainnet     # read-only: Remura's mainnet contracts, who controls their auditor key, the adoption plan
+npm run inspect -- --token <C...>   # read-only: who can replace the auditor key of any confidential token, in one line (--network mainnet, --json)
 npm run report            # writes warrant-report.html, one file that opens offline
 npm run archive           # read-only: saves the token's events, and the reference instance's transactions, beyond the RPC's 7-day window (run it daily)
 npm run costs             # read-only: recomputes the recorded testnet fees and estimates the mainnet ones

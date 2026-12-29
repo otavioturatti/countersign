@@ -1,6 +1,6 @@
 /**
  * Limits of the judge's tools, as tests: testnet hosts only (mainnet read in
- * check-mainnet and costs alone, and they never sign), no secret printed, no share
+ * check-mainnet, inspect and costs alone, and they never sign), no secret printed, no share
  * arithmetic outside the dishonest demo guardian, secrets written mode 600.
  */
 
@@ -29,7 +29,7 @@ after(() => {
 
 const SRC = "packages/tools/src";
 /** The only tools that talk to the mainnet: they read and simulate, and never sign or send. */
-const MAINNET_READERS = [`${SRC}/check-mainnet.ts`, `${SRC}/costs-cli.ts`];
+const MAINNET_READERS = [`${SRC}/check-mainnet.ts`, `${SRC}/costs-cli.ts`, `${SRC}/inspect-cli.ts`];
 const MAINNET_HOSTS = ["mainnet.sorobanrpc.com", "horizon.stellar.org"];
 
 function files(dir: string): string[] {
@@ -51,7 +51,7 @@ const GITHUB_HOSTS = ["github.com", "api.github.com"];
 const HISTORY_READER = `${SRC}/history.ts`;
 const HISTORY_HOSTS = ["history.stellar.org"];
 
-test("tools: URLs are testnet hosts and explorer links; mainnet hosts only in check-mainnet and costs, GitHub only in guardian-proofs, the history archives only in history", () => {
+test("tools: URLs are testnet hosts and explorer links; mainnet hosts only in check-mainnet, inspect and costs, GitHub only in guardian-proofs, the history archives only in history", () => {
   const allowed = new Set([...FETCH_HOSTS, ...LINK_HOSTS]);
   for (const f of files(SRC)) {
     for (const m of text(f).matchAll(/https?:\/\/([a-zA-Z0-9.-]+)/g)) {
@@ -63,7 +63,7 @@ test("tools: URLs are testnet hosts and explorer links; mainnet hosts only in ch
   assert.doesNotMatch(text(HISTORY_READER), /Keypair|\.sign\(|authorization|method:/, `${HISTORY_READER} only reads`);
 });
 
-test("tools: the mainnet passphrase appears only in check-mainnet and costs, which never sign or send", () => {
+test("tools: the mainnet passphrase appears only in check-mainnet, inspect and costs, which never sign or send", () => {
   for (const f of files(SRC)) {
     if (text(f).includes("Public Global Stellar Network")) assert.ok(MAINNET_READERS.includes(f), f);
   }

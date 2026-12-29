@@ -6674,15 +6674,24 @@
     b8b247677b7d8148a4f82fabebf787eb0a43f995373adb6cc6e9d3564952c137: "v0.8.0",
     "26551acce3d4dfcbe8273dcb8a00867d141e954ba14e21d461d64d6430af5185": "#983"
   };
-  var liveRegistryPort = {
-    call: async (contract, fn, args) => scValToNative(await simulateRead(contract, fn, args)),
+  var registryPortAt = (server) => ({
+    call: async (contract, fn, args) => scValToNative(await simulateRead(contract, fn, args, server())),
     contract: async (id) => {
-      const c = await readContractInstance(rpcServer(), id);
+      const c = await readContractInstance(server(), id);
       const config = c.storage.get("Config");
       const v = config ? scValToNative(config) : null;
       return { wasm: wasmOf(c.executable), registry: typeof v?.registry === "string" ? v.registry : null, auditorId: typeof v?.auditor_id === "number" ? v.auditor_id : null };
     }
-  };
+  });
+  var liveRegistryPort = registryPortAt(() => rpcServer());
+  async function readBound(registry, auditorId, port) {
+    try {
+      return await port.call(registry, "get_auditor", [u32(auditorId)]) ?? null;
+    } catch (err) {
+      if (!(err instanceof ContractError || err instanceof SimulationError)) throw err;
+      return null;
+    }
+  }
   async function readRegistryAccess(registry, auditorId, port = liveRegistryPort) {
     const role = (name) => xdr.ScVal.scvSymbol(name);
     const members = async (name) => {
@@ -6697,14 +6706,7 @@
     const managers = await members("manager");
     const over = await port.call(registry, "get_role_admin", [role("manager")]);
     const granters = over ? await members(over) : [];
-    let bound = null;
-    if (wasm !== null && REGISTRY_BUILDS[wasm] === "#983") {
-      try {
-        bound = await port.call(registry, "get_auditor", [u32(auditorId)]) ?? null;
-      } catch (err) {
-        if (!(err instanceof ContractError || err instanceof SimulationError)) throw err;
-      }
-    }
+    const bound = wasm !== null && REGISTRY_BUILDS[wasm] === "#983" ? await readBound(registry, auditorId, port) : null;
     const contracts = {};
     for (const id of /* @__PURE__ */ new Set([admin, ...managers, ...granters])) if (id?.startsWith("C")) contracts[id] = await port.contract(id);
     return { registry, auditorId, wasm, admin: admin ?? null, managers, roleAdmin: over ?? null, granters, bound, contracts };

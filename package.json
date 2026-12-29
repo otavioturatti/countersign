@@ -44,6 +44,7 @@
     "guardian-proofs": "tsx packages/tools/src/guardian-proofs.ts",
     "doctor": "tsx packages/tools/src/doctor.ts",
     "check-mainnet": "tsx packages/tools/src/check-mainnet.ts",
+    "inspect": "tsx packages/tools/src/inspect-cli.ts",
     "judge": "tsx packages/tools/src/judge.ts",
     "costs": "tsx packages/tools/src/costs-cli.ts",
     "report": "tsx packages/tools/src/report-cli.ts",
