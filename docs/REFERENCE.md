@@ -25,6 +25,7 @@ the terms, and the limits in full.
 | An authority that needs a court's key, and a seat that needs two officers, cannot act on one key | `npm run verify -- --joint` reads the accounts' signers from the ledger ([docs/EVIDENCE.md](EVIDENCE.md), section 23) | Works; the refused attempts are in our record, not on the ledger |
 | A request by account and period names every transfer, and no other | `npm run verify -- --request --history` compares it with the RPC and with two history archives ([docs/EVIDENCE.md](EVIDENCE.md), section 25) | Works; the programs check it, not the contract; a guardian's review reads the RPC (about 7 days) or, with `--history`, two archives it trusts |
 | Three machines with three operating systems made and held the shares of one instance | `npm run machines -- check --history`; the job logs ([docs/EVIDENCE.md](EVIDENCE.md), section 26) | Works; the ledger shows three accounts, and that each was made on one machine is what the logs say |
+| Who can replace the auditor key of a confidential token | `npm run inspect -- --token <C...>`, or "Check any confidential token" on the page | Works for OpenZeppelin's v0.8.0 token; for other code it says that it could not tell |
 | Nobody ever held the whole key | **Not provable from outside.** The protocol never needs it, but nothing public can show that it was never assembled | Stated, not proven |
 
 ## Commands
@@ -83,7 +84,7 @@ stops there: it sends nothing and does not touch the network. `authority`, `oper
 option they do not know, before they touch the network, and suggest a close one when there is one: "unknown option --expire for open: did
 you mean --expires?".
 
-On Dec 28, 2026, `npm test` runs 1138 tests (1181 in the runner's count, with subtests) and `npm run test:repo` runs 72
+On Dec 29, 2026, `npm test` runs 1155 tests (1212 in the runner's count, with subtests) and `npm run test:repo` runs 72
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -98,6 +99,11 @@ transfer they sent or received: state, authority, dates, approvals, deliveries, 
 the same question from the data it holds. Only revealed scopes can answer. Sealed or unrevealed scopes, and transfers
 that could not be read, are reported apart, never as a no. Without network, the command answers from the archive and
 names the ledger it stops at; `--recorded` skips the network.
+
+**Any token's auditor key.** `npm run inspect -- --token <C...>` reads one confidential token, on the testnet or with `--network mainnet`, and
+ends with one line that says who can replace the auditor keys in its registry. The page's "Check any confidential token" does the same on the testnet.
+Limits: it looks for keys under ids 0 to 199 and the ids the registry's contracts are configured with, and does not see which id each account uses. For code it
+does not know it says that it could not tell, and exits 3. Who knows a key's secret today is not visible on the network.
 
 **A request by account and period.** `npm run authority -- request` takes an account and a period (UTC; the end is not
 included), finds on the network every confidential transfer of the token that the account sent or received, and opens
@@ -367,7 +373,7 @@ packages/core/             DKG, proofs, threshold combination, encrypted deliver
 packages/chain/            client of the Countersign contract, transactions, host allowlist, in-memory contract
 packages/guardian/         npm run guardian, the command each guardian runs on their own computer
 packages/cli/              npm run authority, npm run cosign and npm run operator
-packages/tools/            npm run demo, demo:joint, verify, holder, doctor, check-mainnet, report, archive and costs
+packages/tools/            npm run demo, demo:joint, verify, holder, inspect, doctor, check-mainnet, report, archive and costs
 examples/gate/, gate/      the gate runs of Dec 15, with their logs and deployment records; examples/pop/: npm run demo:pop
 examples/sealed-records/   npm run example:records: a sealed register opened one record per warrant
 site/, scripts/            the transparency page, which checks the testnet live, and its archive; the build check, npm run prior-work-check and prior-work-prize
