@@ -25,13 +25,13 @@ Node 22.12+, npm and git; no wallet.
 git clone https://github.com/otavioturatti/countersign.git && cd countersign
 npm ci
 npm run judge             # 1-2 minutes, no network: rechecks recorded runs
-npm run tamper            # ~1 minute, no network: alters recorded facts; verify catches 51 kinds of 60
+npm run tamper            # ~1 minute, no network: alters recorded facts; verify catches 74 of the 84 kinds it tries
 npm run demo              # ~8 minutes, testnet, a cheating guardian
 npm run verify -- --reference   # the three people's instance
 npm run inspect -- --token <C...>   # who can replace a confidential token's auditor key
 ```
 
-`npm test` runs 1166 tests (1249 with subtests, ten skipped on Windows), `npm run test:repo` runs 72 repository checks, `cargo test --release` 150 contract tests. [Commands](docs/REFERENCE.md).
+`npm test` runs 1170 tests (1303 with subtests, ten skipped on Windows), `npm run test:repo` runs 72 repository checks, `cargo test --release` 150 contract tests. [Commands](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27, 2026, as commands and folders still are. [Another entry](docs/PRIOR_ART.md#the-other-warrant) has that name and goal.
 

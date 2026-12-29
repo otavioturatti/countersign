@@ -41,7 +41,7 @@ npm run verify            # read-only: recomputes the setup and every warrant of
 npm run verify -- --reference   # the same for the instance held by three people
 npm run guardian -- review <id> --history   # a guardian: a request whose period the RPC no longer covers, read from the history archives (approve takes it too)
 npm run verify -- --reference --history   # and its recorded transactions against the network's history archives (about 52 MB)
-npm run tamper            # no network, 1 to 3 minutes: alters the records of `reference/*-snapshot.json` and `fixtures/demo/snapshot.json` one fact at a time and runs verify on each copy: 60 kinds of change, 51 caught, 9 listed that a file alone cannot contradict (-- --snapshot <file>, --json)
+npm run tamper            # no network, 1 to 3 minutes: alters the records of `reference/*-snapshot.json` and `fixtures/demo/snapshot.json` one fact at a time and runs verify on each copy: 84 chosen kinds of change, 74 caught, 10 listed that a file alone cannot contradict (-- --snapshot <file>, --json)
 npm run holder -- <G...> --reference   # read-only: which warrants name a transfer this account sent or received
 npm run attacks           # sends 27 attacks to a fresh testnet instance, each refused by the contract, about 15 minutes
 npm run attacks -- --check   # no network: the committed record of that run against itself
@@ -85,7 +85,7 @@ stops there: it sends nothing and does not touch the network. `authority`, `oper
 option they do not know, before they touch the network, and suggest a close one when there is one: "unknown option --expire for open: did
 you mean --expires?".
 
-On Dec 29, 2026, `npm test` runs 1166 tests (1249 in the runner's count, with subtests) and `npm run test:repo` runs 72
+On Dec 29, 2026, `npm test` runs 1170 tests (1303 in the runner's count, with subtests) and `npm run test:repo` runs 72
 repository checks; a few skip where they need another system's keystore, Unix file modes or a network download (5 on Linux, 10 on Windows).
 `cargo test --release` runs 150 contract tests and ignores 8 (the seven cost runs in wasm and the vector writer).
 Measured times by system: [docs/EVIDENCE.md](EVIDENCE.md), sections 10 and 20; macOS was not tried by hand.
@@ -107,8 +107,8 @@ Limits: it looks for keys under ids 0 to 199 and the ids the registry's contract
 does not know it says that it could not tell, and exits 3. Who knows a key's secret today is not visible on the network.
 
 **Altered records.** `npm run tamper` tests the verifier on altered copies of the recorded files. It showed that `npm run verify -- --snapshot` let
-changes pass when the file held the right value a second time. Since Dec 29 verify also compares the recorded state with the recorded events; without that
-comparison, 20 of the 60 kinds pass. The 9 it still cannot contradict from the file, such as an event left out, a transfer's sender, a fee or a transaction hash changed everywhere, are listed with
+changes pass when the file held the right value a second time. Since Dec 29 verify also compares facts of the recorded state with the recorded events; without that
+comparison, 42 of the 74 kinds it now catches would pass. The 84 are a chosen list, not a proof: other changes can still pass, such as an event's name or the votes of an extension. The 10 it cannot contradict from the file, such as an event left out, a transfer's sender, a fee or a transaction hash changed everywhere, are listed with
 the reason: for those, run verify without `--snapshot`, which reads the network while the RPC still has the data.
 
 **A request by account and period.** `npm run authority -- request` takes an account and a period (UTC; the end is not
