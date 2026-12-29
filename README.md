@@ -128,8 +128,9 @@ The [reference instance](reference/testnet.json) is held by three different peop
 3. **A guardian that left keeps an old share**, which still works with another old one ([docs/KEY_LIFECYCLE.md](docs/KEY_LIFECYCLE.md)).
 4. **No clawback or continuous monitoring** under a Countersign key.
 5. **With the v0.8.0 registry, its admin can take the key back** unless it renounces, for good. Our [fix](upstream/openzeppelin-983/README.md) is an unreviewed [draft pull request](https://github.com/OpenZeppelin/stellar-contracts/pull/1066).
+6. **OpenZeppelin is [redesigning the token](docs/REFERENCE.md#bn254).**
 
-[All 15, in full](docs/REFERENCE.md#limits-stated-plainly).
+[All 16, in full](docs/REFERENCE.md#limits-stated-plainly).
 
 ## Prior work and pre-existing code
 

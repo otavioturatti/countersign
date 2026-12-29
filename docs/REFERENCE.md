@@ -353,6 +353,9 @@ what PowerShell does to `--`. Testnet only: nothing asks for money or a wallet.
 15. **An open legal question in the European Union.** From July 10, 2027, article 79 of Regulation (EU) 2024/1624 prohibits
     crypto-asset service providers from keeping accounts that allow "the anonymisation or increased obfuscation of transactions".
     Whether a token with hidden amounts falls under it, we do not know; a lawyer should answer it first ([docs/MARKET.md](MARKET.md#eu-2027)).
+16. <a id="bn254"></a>**The token we build on is being redesigned.** After the Ethereum Foundation warned on Dec 6, 2026 that the BN254 curve should be treated as insecure,
+    OpenZeppelin [wrote](https://www.openzeppelin.com/news/bn254-warning-what-to-do-next) that its Stellar Confidential Token uses that curve and is being redesigned, and that no practical attack is public.
+    Countersign would have to follow that redesign. Our own contract computes on another curve, Grumpkin, defined over BN254's scalar field, and verifies no BN254 proof itself; no cryptographer has reviewed what the warning means for it.
 
 ## Repository
 

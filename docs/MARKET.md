@@ -94,9 +94,9 @@ added there: it is every account by rotating id 0, or new accounts only, under a
 
 ## The same key in other projects built this month
 
-On Dec 28, 2026 we read ten other projects built on Stellar this month where one auditor key opens
+On Dec 28 and 29, 2026 we read ten other projects built on Stellar this month where one auditor key opens
 everything sealed to it, in its scope. Seven use OpenZeppelin's confidential token. We found none that splits the key. Each link goes to the line we read, at the commit
-we read; the words here are ours, but for one quote. Eight of the ten name this event in their repository, its description or their video; for overnight and private-payday we did not confirm a link to it. We searched public READMEs, so there may be more.
+we read; the words here are ours, but for one quote. Eight of the ten name this event in their repository, its description or their video; for confi-trade and private-payday we did not confirm a link to it. One more repository, read on Dec 28, was no longer online on Dec 29 and is not counted. We searched public READMEs, so there may be more.
 
 **On OpenZeppelin's confidential token:**
 
@@ -107,7 +107,7 @@ we read; the words here are ours, but for one quote. Eight of the ten name this 
 | [ledgerline](https://github.com/growthmindsetgg/ledgerline/blob/69e6490d0bb8f02bd69e3879e2ca857b45366b36/docs/ARCHITECTURE.md#L46) | One company's token | The owner, whose browser makes it, and the auditor, who gets a copy | Yes: [a leaked key](https://github.com/growthmindsetgg/ledgerline/blob/69e6490d0bb8f02bd69e3879e2ca857b45366b36/docs/SECURITY.md#L61) is in its security notes |
 | [Opal](https://github.com/eugenennamdi/Opal/blob/dbaf7ab0e529e4e2eff14b8931050f36832419d0/README.md#L68) | The demo's payroll | The auditor | Not that we saw |
 | [Hushfold](https://github.com/Shanks-btc/Hushfold/blob/cf1f4549ec39f896136d22f07f9976a7009c98dd/README.md#L230) | Accounts that keep the default auditor | Its operator; a company can register a key of its own instead | In part: the company's own key is the way out |
-| [overnight](https://github.com/kamalbuilds/overnight/blob/e430977deeb8f26d3b3be7af3aea0bc5b2451006/DESK.md#L75) | The sealed trades that name that auditor | The auditor named at registration; the contract does not choose it | Not that we saw |
+| [confi-trade](https://github.com/0xVida/confi-trade/blob/e63af94fdb0963b490fc643255297a6d652bf552/README.md#L94) | Every transfer of its two test tokens, whose auditor contract holds [one fixed key](https://github.com/0xVida/confi-trade/blob/e63af94fdb0963b490fc643255297a6d652bf552/contracts/confi-auditor/src/lib.rs#L20) | The auditor; in the demo, its server | Not as a risk; it says threshold decryption, for example 2 of 3, could replace the single key |
 | [private-payday](https://github.com/sarinr/private-payday/blob/1b047a3329c7cf93145616f047b0e5b402f52d3f/docs/PRIVACY.md#L19) | One company's vault; a worker can register a key of their own | The company's auditor | It asks for the key to be kept secret |
 
 **The same pattern, on other technology:**
