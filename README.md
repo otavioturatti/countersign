@@ -56,7 +56,7 @@ The cryptography is standard and [cited](docs/PRIOR_ART.md#where-the-techniques-
 - **Joint accounts.** The authority can need a requester's and a court's key; a seat, two officers ([run](docs/EVIDENCE.md#23-dec-27-a-two-key-authority-and-an-organisations-seat)).
 - **Holder lookup.** `npm run holder -- <G...> --reference` lists the warrants naming a holder's transfers.
 - **History archives.** `npm run verify -- --reference --history` rechecks recorded transactions there.
-- **Attacks on testnet**, **a registry with no admin**: above.
+- **Attacks on testnet**, **a registry with no admin**: [table below](#what-runs-on-testnet-today).
 
 ## How it works
 
