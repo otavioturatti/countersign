@@ -4,7 +4,7 @@
  * verdict is the one of npm run inspect, word for word (inspect.ts).
  */
 
-import type { Inspection } from "../../packages/tools/src/inspect.js";
+import { cannotSign, type Inspection } from "../../packages/tools/src/inspect.js";
 
 import { h, replace, type Child } from "./dom.js";
 import { inspect } from "./inspect.js";
@@ -26,10 +26,11 @@ const sentence = (text: string): Child[] => linked(`${text[0]!.toUpperCase()}${t
 
 const TONE: Record<Inspection["verdict"]["kind"], string> = { accounts: "tag-warn", anyone: "tag-warn", contracts: "tag-ok", nobody: "tag-ok", unknown: "tag-neutral", "not-a-token": "tag-neutral" };
 
-const links = (xs: string[]): Child => (xs.length ? xs.map((x, i) => [i ? ", " : null, link(x)]) : "nobody");
+const links = (xs: string[], note: (x: string) => Child = () => null): Child => (xs.length ? xs.map((x, i) => [i ? ", " : null, link(x), note(x)]) : "nobody");
 
 function facts(r: Inspection): Child[] {
   const asof = h("p", { class: "holder-asof" }, `Read from the testnet by your browser at ledger ${r.ledger}.`, r.keys.length ? " A replaced key reads the transfers made after the change; earlier ones stay readable with the key they were made under." : null);
+  const mute = (a: string): Child => (cannotSign(r.holders.find((x) => x.address === a)?.signers) !== null ? " (cannot sign now)" : null);
   if (r.recognised !== "yes") return [h("p", { class: "holder-unknown" }, sentence(r.how)), asof];
   return [
     r.registry ? h("p", { class: "holder-unknown" }, "Its auditor registry is ", link(r.registry), ".") : null,
@@ -39,7 +40,7 @@ function facts(r: Inspection): Child[] {
           "details",
           { class: "check-all" },
           h("summary", null, r.keys.length === 1 ? "See the key and who can replace it" : `See the ${r.keys.length} keys and who can replace each`),
-          h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", links(k.writers), k.spent.length ? ["; already written once by ", links(k.spent)] : null, "."))),
+          h("ul", { class: "demo-list" }, r.keys.map((k) => h("li", { class: "demo-result" }, `Auditor id ${k.id}, key `, h("span", { class: "mono" }, `${k.key.slice(0, 16)}...`), ": ", links(k.writers, mute), k.spent.length ? ["; already written once by ", links(k.spent)] : null, "."))),
         )
       : null,
   ];

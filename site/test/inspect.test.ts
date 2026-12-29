@@ -88,6 +88,14 @@ test("a registry with several keys gets a verdict true of each, and no word on w
   assert.ok(hrefs(s.answer()).includes(`https://stellar.expert/explorer/testnet/contract/${instance("testnet").contract}`));
 });
 
+test("an account with the right that is not on the ledger is said not to be there, in the sentence and in the list", async () => {
+  const admin = "GCUF53MTL6YIMSN26F3PFFEDP3GQW37T67OQUBTBWMJFWM2H2GRYF7ED";
+  const s = open(async (method, params) => (method === "getLedgerEntries" && (params!.keys as string[])[0] === accountKey(admin) ? { entries: [] } : recorded(method, params)));
+  await s.ask(DEMO);
+  assert.equal(s.status().textContent, `The only account with the right to replace the key that reads this token's transfers is not on the ledger, and cannot sign until someone creates it: ${admin} (the only key found at ids 0 to 199).`);
+  assert.match(s.answer().textContent, new RegExp(`${admin} \\(cannot sign now\\)`));
+});
+
 test("a contract that is not this kind of token, and an address with nothing there, are said in plain words", async () => {
   const s = open(recorded);
   await s.ask(NOT_A_TOKEN);

@@ -174,6 +174,25 @@ test("inspect: what no deployed token shows", async (t) => {
       assert.equal(inspectionLines(r, "testnet").at(-1), `verdict: ${r.verdict.text}`);
     });
   }
+  await t.test("an account whose signers cannot reach its threshold holds the right and cannot use it now", async () => {
+    const r = await ask({ admin: "GONE", signers: { weights: [0], needs: 1 } });
+    assert.equal(r.verdict.text, "the only account with the right to replace the key that reads this token's transfers cannot sign now, because its signers cannot reach the weight it asks for: GONE (the only key found at ids 0 to 199)");
+    assert.equal(exitCode(r), 3);
+    assert.ok(inspectionLines(r, "testnet").includes("    can be replaced by: GONE (cannot sign now)"));
+  });
+  await t.test("an account that is not on the ledger is said not to be there", async () => {
+    const r = await ask({ admin: "GONE", signers: null });
+    assert.equal(r.verdict.text, "the only account with the right to replace the key that reads this token's transfers is not on the ledger, and cannot sign until someone creates it: GONE (the only key found at ids 0 to 199)");
+    assert.equal(exitCode(r), 3);
+  });
+  await t.test("next to an account that cannot sign, whoever else can write the key is still named", async () => {
+    const mixed = await inspectToken("CTOKEN", { ...port({ admin: "GONE", roles: { manager: ["GTWO"] } }), account: async (id) => (id === "GONE" ? null : { weights: [1], needs: 1 }) }, PINS);
+    assert.match(mixed.verdict.text, /^one account can replace the key .*: GTWO \(the only key/);
+    assert.equal(exitCode(mixed), 0);
+    const pending = await ask({ admin: "GONE", signers: null, roles: { manager: [OURS] }, written: null });
+    assert.match(pending.verdict.text, /^could not tell .*: account GONE has the right and is not on the ledger, and cannot sign until someone creates it; contract COURS can write it once, when its guardians complete a key/);
+    assert.equal(exitCode(pending), 3);
+  });
   await t.test("how an account signs", async () => {
     const line = async (signers: Signers | null) => inspectionLines(await ask({ admin: "GONE", signers }), "testnet").find((l) => l.startsWith("  admin: "))!;
     assert.match(await line({ weights: [1, 1], needs: 1 }), /2 signers, and one of them is enough/);

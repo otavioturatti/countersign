@@ -228,17 +228,20 @@ type Fate = Exclude<VerdictKind, "not-a-token">;
 function judge(r: Inspection): Inspection["verdict"] {
   const holder = (a: string) => r.holders.find((h) => h.address === a);
   const isAccount = (a: string) => holder(a)?.kind === "account";
+  /** Accounts with the right that no signature can speak for now. That can change, so they are neither "can" nor "nobody". */
+  const mute = (a: string) => isAccount(a) && cannotSign(holder(a)?.signers) !== null;
+  const signs = (a: string) => isAccount(a) && !mute(a);
   const strange = (a: string) => !isAccount(a) && (holder(a)?.ownKey ?? "unread") === "unread";
   const openRole = (k: KeyFound) => r.roleAdmin !== null && k.bound === null;
   const fate = (k: KeyFound): Fate =>
-    k.writers.some(isAccount) ? "accounts" : k.writers.some((w) => holder(w)?.ownKey === "confirmed") ? "anyone" : k.writers.some(strange) || openRole(k) ? "unknown" : k.writers.length ? "contracts" : "nobody";
+    k.writers.some(signs) ? "accounts" : k.writers.some((w) => holder(w)?.ownKey === "confirmed") ? "anyone" : k.writers.some((w) => strange(w) || mute(w)) || openRole(k) ? "unknown" : k.writers.length ? "contracts" : "nobody";
   const named = (addresses: string[], or = "and"): string => `${plural(addresses.length, "contract")} ${list(addresses.map((a) => `${a}${holder(a)?.supersededBy ? " (a superseded build)" : ""}`), or)}`;
   const from = (ks: KeyFound[], pick: (a: string) => boolean) => [...new Set(ks.flatMap((k) => k.writers.filter(pick)))];
   /** `alone`: the sentence is about every key found, so there is room for the reason. */
   const clause = (kind: Fate, ks: KeyFound[], what: string, alone: boolean): string => {
     switch (kind) {
       case "accounts": {
-        const who = from(ks, isAccount);
+        const who = from(ks, signs);
         return `${who.length === 1 ? "one account" : `any of ${who.length} accounts`} can replace ${what}: ${list(who.map((a) => a + quorumText(holder(a)?.signers)), "or")}`;
       }
       case "anyone":
@@ -254,7 +257,12 @@ function judge(r: Inspection): Inspection["verdict"] {
       }
       case "unknown": {
         const who = from(ks, strange);
+        const silent = from(ks, mute);
+        const pending = from(ks, (w) => holder(w)?.ownKey === "not-made");
+        if (silent.length === 1 && who.length + pending.length === 0 && !ks.some(openRole)) return `the only account with the right to replace ${what} ${cannotSign(holder(silent[0]!)!.signers)}: ${silent[0]}`;
         const why = [
+          ...silent.map((a) => `account ${a} has the right and ${cannotSign(holder(a)!.signers)}`),
+          silent.length && pending.length ? `${named(pending, "or")} can write it once, when its guardians complete a key` : "",
           who.length ? `${named(who)} may write it, and what ${who.length === 1 ? "its" : "their"} code allows is not judged here` : "",
           ks.some(openRole) ? `the role ${r.roleAdmin} may appoint managers, and who can come to hold it was not followed` : "",
         ].filter(Boolean);
@@ -274,6 +282,13 @@ function judge(r: Inspection): Inspection["verdict"] {
   return { kind, text: `of the ${n} auditor keys found in this token's registry (${ids}), ${groups.map((g) => clause(g.kind, g.ks, some(g.ks), false)).join("; ")}` };
 }
 
+/** Why an account cannot authorize anything now; null when it can, or when its signers were not read. */
+export function cannotSign(s: Signers | null | undefined): string | null {
+  if (s === undefined) return null;
+  if (s === null) return "is not on the ledger, and cannot sign until someone creates it";
+  return s.weights.reduce((a, b) => a + b, 0) < Math.max(1, s.needs) ? "cannot sign now, because its signers cannot reach the weight it asks for" : null;
+}
+
 /** For an account that no single key signs for: what it needs, so that the verdict does not pass it off as one person. */
 const quorumText = (s: Signers | null | undefined): string => (s && !s.weights.some((w) => w >= Math.max(1, s.needs)) ? ` (${signersText(s).slice(2)})` : "");
 
@@ -284,7 +299,7 @@ function signersText(s: Signers | null | undefined): string {
   const live = s.weights.filter((w) => w > 0);
   const total = live.reduce((a, b) => a + b, 0);
   const needs = Math.max(1, s.needs);
-  if (total < needs) return "; its signers cannot reach the weight it asks for, so it cannot sign now";
+  if (cannotSign(s) !== null) return "; its signers cannot reach the weight it asks for, so it cannot sign now";
   if (live.some((w) => w >= needs)) return live.length === 1 ? "; one signer" : `; ${live.length} signers, and one of them is enough`;
   return live.every((w) => w === 1) ? `; needs ${needs} of its ${live.length} signers` : `; ${live.length} signers, needs a weight of ${needs} of ${total}`;
 }
@@ -310,7 +325,8 @@ export function inspectionLines(r: Inspection, network: string): string[] {
   if (r.idsRead > 0) {
     out.push("", `auditor keys in the registry (${idsText(r)} looked at; each account of the token picks its id when it registers):`);
     if (r.keys.length === 0) out.push("  none");
-    for (const k of r.keys) out.push(`  id ${k.id}: ${k.key}`, `    can be replaced by: ${k.writers.length ? k.writers.join(", ") : "nobody"}${k.bound !== null ? " (the id is bound to one address for good)" : ""}`, ...(k.spent.length ? [`    already written once by: ${k.spent.join(", ")}`] : []));
+    const writer = (a: string) => `${a}${cannotSign(r.holders.find((h) => h.address === a)?.signers) !== null ? " (cannot sign now)" : ""}`;
+    for (const k of r.keys) out.push(`  id ${k.id}: ${k.key}`, `    can be replaced by: ${k.writers.length ? k.writers.map(writer).join(", ") : "nobody"}${k.bound !== null ? " (the id is bound to one address for good)" : ""}`, ...(k.spent.length ? [`    already written once by: ${k.spent.join(", ")}`] : []));
     out.push("", "who holds a power over the registry:");
     if (r.admin === null) out.push("  admin: none");
     for (const h of r.holders) {
@@ -325,5 +341,5 @@ export function inspectionLines(r: Inspection, network: string): string[] {
   return out;
 }
 
-/** 0: a verdict for every key found. 1: not this kind of token, or nothing there. 3: could not tell, for one key at least. (2 is bad usage or a network that did not answer.) */
+/** 0: a verdict for every key found. 1: not this kind of token, or nothing there. 3: could not tell, for one key at least, or the one account with the right cannot sign now. (2 is bad usage or a network that did not answer.) */
 export const exitCode = (r: Inspection): number => (r.verdict.kind === "not-a-token" ? 1 : r.verdict.kind === "unknown" ? 3 : 0);
