@@ -7,6 +7,8 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 1. **[Open one transfer yourself](https://otavioturatti.github.io/countersign/#try).** As the court, name one of four made-up transfers; then approve as any two guardians. That amount opens; the others stay closed. Real cryptography, no chain.
 2. **[Check the 2-of-3 key on testnet](https://otavioturatti.github.io/countersign/).** The page runs 50 checks in your browser. On Dec 29, 2026: 50 ok.
 
+[![Naming one of four transfers, two guardians approving, and only that amount opening](docs/img/open-one-transfer.gif)](https://otavioturatti.github.io/countersign/#try)
+
 [Video](https://youtu.be/Ag-ulg66l1Q) (2:37). [Ten-minute read](docs/README.md).
 
 **Three people hold the key.** On the testnet [reference instance](https://stellar.expert/explorer/testnet/contract/CAFPJRJYGR6D45QQ7LWYAJKHOA5NOY5OBACZ3GLJEDBH45A2DM6LLKIX), each holds a share on their own computer, with their own account and a signed proof posted from their own GitHub ([who they are](#guardians)). The author's seat [passed to an outsider the author invited](https://stellar.expert/explorer/testnet/tx/7a90aa3757e737237b8bd6d8512a67aa14dee829658e0b61629e7dbb2d6330c1), who [helped open a transfer](https://stellar.expert/explorer/testnet/tx/6bd1df2cfc438ae1ecb41b4d2e966edd02370b83f86c8549c339de3b78368b77) sent before they joined, with the same key. The other two are friends of the author. The same three accounts hold a [second instance](docs/EVIDENCE.md#same-three-people), whose contract checked every part as posted. No account can replace either key.
