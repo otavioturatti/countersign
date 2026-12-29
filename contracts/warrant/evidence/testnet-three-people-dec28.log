@@ -1,0 +1,187 @@
+2026-12-28T15:56:51Z  [operator] npm run operator -- init
+    [operator] operator GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT: testnet account funded
+2026-12-28T15:56:59Z  [operator] npm run operator -- init: exit 0 after 7.7 s
+2026-12-28T15:59:01Z  stopped: transaction cdc39131fac3d9153b9b03187e7b40bf915eadda897e78338221c1645eb26e08 not confirmed after 120 s
+2026-12-28T16:01:18Z  stopped: transaction 9d7a8c8f00be2c91505da1e23b9d33c6754dd86d386b71967a19cd24cb15f26b not confirmed after 120 s
+2026-12-28T16:17:29Z    [operator] auditor registry deployed: CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA (admin and manager: the operator): https://stellar.expert/explorer/testnet/tx/79fd5f42381916d04621d97748f87225d0b99d391bd8ef0effd2dac7091bedce
+2026-12-28T16:19:30Z  stopped: transaction e0094566d6bb026c56a1ca250daa728831d479d210ddcd624936bf3cf14fe99c not confirmed after 120 s
+2026-12-28T16:20:59Z    [operator] confidential token deployed: CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX: https://stellar.expert/explorer/testnet/tx/6a305ae2d7032679fa572ed37ffd5670a8e0b965b6c58af7e3a179408457137b
+2026-12-28T16:20:59Z  [operator] npm run operator -- deploy --cards ~\AppData\Local\Temp\w18\reference\cards\guardian-4.txt --cards ~\AppData\Local\Temp\w18\reference\cards\guardian-2.txt --cards ~\AppData\Local\Temp\w18\reference\cards\guardian-3.txt --registry CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA --auditor-id 0 --token CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX --out ~\AppData\Local\Temp\w18\reference\three-people.json --yes
+    [operator] deploy on testnet:
+    [operator]   wasm       129528 bytes, sha256 6420e59cbe97a02e0437ac691eb31741609414b6c6ed62abff50ecd558fca6be (pinned build warrant-dec27)
+    [operator]   registry   CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA, auditor id 0, mode V080
+    [operator]   token      CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX
+    [operator]   guardian 1 GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP (Sec.Esp)
+    [operator]   guardian 2 GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E (kristen)
+    [operator]   guardian 3 GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ (Arthur)
+    [operator]   profile    transparency, public trail, min notice 60 s, grace 60 s
+    [operator]   role       grants the instance the registry's manager role (it holds for every auditor id of this registry), when the operator is the registry admin
+    [operator]   writes     ~\AppData\Local\Temp\w18\reference\three-people.json
+    [operator] wasm already installed on testnet
+    [operator] profile transparency: public trail
+    [operator] deployed CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR (mode V080)
+    [operator]   https://stellar.expert/explorer/testnet/tx/cf918954a9f101d25f6f5f58f7489cdd408434d54c4025ca8a8d276146add22d
+    [operator]   https://stellar.expert/explorer/testnet/contract/CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR
+    [operator] registry manager role granted to the contract
+    [operator]   https://stellar.expert/explorer/testnet/tx/e84922e4349f8505907ecc7cbf7cca5528eb56546091e3508b7f38db7f5db75b
+    [operator] instance file written: ~\AppData\Local\Temp\w18\reference\three-people.json
+2026-12-28T16:21:13Z  [operator] npm run operator -- deploy --cards ~\AppData\Local\Temp\w18\reference\cards\guardian-4.txt --cards ~\AppData\Local\Temp\w18\reference\cards\guardian-2.txt --cards ~\AppData\Local\Temp\w18\reference\cards\guardian-3.txt --registry CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA --auditor-id 0 --token CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX --out ~\AppData\Local\Temp\w18\reference\three-people.json --yes: exit 0 after 14.6 s
+2026-12-28T16:21:13Z  the instance CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR waits for its three guardians: WARRANT_INSTANCE=three-people.json, npm run guardian
+2026-12-29T02:51:15Z  [operator] npm run operator -- renounce
+    [operator] instance  ~\AppData\Local\Temp\w18\reference\three-people.json
+    [operator] registry  CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA
+    [operator] contract  CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR (the quorum's), auditor id 0: a manager of the registry, and its key 2f435b7faac94868... is the registry's
+    [operator] operator  GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT, a manager and the admin of the registry
+    [operator] others    no other contract is a manager of this registry
+    [operator] 
+    [operator] This is for the WHOLE REGISTRY, not for auditor id 0 alone: every contract and every auditor id in it is left without an admin.
+    [operator] This sends two transactions, signed by the operator, and CANNOT be undone by anyone:
+    [operator]   1. renounce_role(manager): this account can no longer write a key
+    [operator]   2. renounce_admin: nobody can grant the manager role again
+    [operator] Afterwards the key of this auditor id never changes: only the contract can write it, and it writes the key its guardians made. It also means:
+    [operator]   - guardians can still be replaced, with the same key (npm run guardian -- reshare);
+    [operator]   - if two of the three shares are lost or stolen, no new key can take the place of this one;
+    [operator]   - no other auditor id can ever get a key in this registry;
+    [operator]   - no later build of the contract can take over this id: it needs a new registry and token.
+    [operator] 
+    [operator] Nothing was sent. To do it, run: npm run operator -- renounce --confirm 61db9e7b (the code changes if the registry, the contract or the key does)
+2026-12-29T02:51:18Z  [operator] npm run operator -- renounce: exit 0 after 2.9 s
+2026-12-29T02:51:18Z  [operator] npm run operator -- renounce --confirm 61db9e7b
+    [operator] the operator's manager role renounced
+    [operator]   https://stellar.expert/explorer/testnet/tx/7e9c287100e0e3d997c3003de1b9b8b4dc43fa4bc4690deb716938cd8797da4f
+    [operator] the registry's admin renounced
+    [operator]   https://stellar.expert/explorer/testnet/tx/79aff8a551ca85218666a52b53a0feff6cb0544c8ddc23f092a2624d965bf2a1
+    [operator] checked: nobody but the quorum's contract can replace the registry's key of auditor id 0: the registry has no admin, no account holds a role that writes it, and no role grants that one
+2026-12-29T02:51:36Z  [operator] npm run operator -- renounce --confirm 61db9e7b: exit 0 after 18.2 s
+2026-12-29T02:51:38Z  the operator tries rotate_key: refused in simulation, rotate_key: contract error 2000 (unknown)
+2026-12-29T02:51:38Z  the operator tries register_key: refused in simulation, register_key: contract error 2000 (unknown)
+2026-12-29T02:51:39Z  the operator tries grant_role: refused in simulation, grant_role: contract error 2000 (unknown)
+2026-12-29T02:51:39Z  the operator tries revoke_role: refused in simulation, revoke_role: contract error 2000 (unknown)
+2026-12-29T02:51:49Z  [authority] npm run authority -- init --label Example Court (testnet fiction)
+    [authority] authority GD5IHVZA7QAH6FBY7RFBZ6X5NEYOWRX55D626CCABEWTOSBPZ5BVPYYI (Example Court (testnet fiction)), testnet account funded
+    [authority]   Grumpkin key A (public): 2c03547f78b2240a6f2cf9645047fcccb473cd632d2e3fafd1d77f0771834fdb216a986bd51106e66098c81093bb67f61f8e7d2c3184569c60848092d49c79cf
+    [authority]   X25519 key (public): 44a7cbe778f98cdbef8f67fc15065ffa5a8644d48aedfcf1a4c1fae88c882227
+2026-12-29T02:51:57Z  [authority] npm run authority -- init --label Example Court (testnet fiction): exit 0 after 8 s
+2026-12-29T02:51:57Z  [authority] npm run authority -- register --record
+    [authority] propose_authority: proof of possession checked on chain
+    [authority]   https://stellar.expert/explorer/testnet/tx/3c3a2ed71e9a83f31b1628c71dc6ca09f16486c4b814664795f3029af0918c51
+    [authority] label recorded in ~\AppData\Local\Temp\w18\reference\three-people.json
+2026-12-29T02:52:02Z  [authority] npm run authority -- register --record: exit 0 after 5.2 s
+2026-12-29T02:52:12Z    [alice] registered under auditor id 0: https://stellar.expert/explorer/testnet/tx/404c3d64a4c38a73ab90419eb21a2729e8e4575f4d5c89ac920fd92302104326
+2026-12-29T02:52:17Z    [alice] deposit: https://stellar.expert/explorer/testnet/tx/30f356feb8a87b74f447b2dadc4567d1d51ac1de8c8266346ad361692d4ec723
+2026-12-29T02:52:22Z    [alice] merge: https://stellar.expert/explorer/testnet/tx/aa175b390ae5ad4b848105b9b209fb3ab05be89cf6192c903acdef6a4075241e
+2026-12-29T02:52:28Z    [bob] registered under auditor id 0: https://stellar.expert/explorer/testnet/tx/9e4e2a1e515256cf31b024abbd868f533340172c11d9cea082b97e2153439d3d
+2026-12-29T02:52:32Z    [bob] deposit: https://stellar.expert/explorer/testnet/tx/1aa0694e4a1bb8de421f1ad542d18492b18496dc7b08826dfdc6e02d361c5c6c
+2026-12-29T02:52:37Z    [bob] merge: https://stellar.expert/explorer/testnet/tx/5cb1ad9cab60205becd48a3ae73c0be20afcda10825450ce9d9b5ccfb4353180
+2026-12-29T02:52:48Z    [alice] confidential transfer 1 to bob: https://stellar.expert/explorer/testnet/tx/b04fd8dbf07a75362377ee78912b33399c69f41f942a595c95d4fd31b06e4413
+2026-12-29T02:52:58Z    [alice] confidential transfer 2 to bob: https://stellar.expert/explorer/testnet/tx/dd39f38670bcf5d11748b0ed356669e9a67d4a3c1c340ca951d88473273d652d
+2026-12-29T02:52:58Z  [authority] npm run authority -- open --tx b04fd8dbf07a75362377ee78912b33399c69f41f942a595c95d4fd31b06e4413 --tx dd39f38670bcf5d11748b0ed356669e9a67d4a3c1c340ca951d88473273d652d --legal-file <run>\order.txt --notice 3600s --expires 3300s --record
+    [authority] checked warrant: the contract verifies each guardian's part when it is posted (eight transactions per guardian, whatever the number of transfers)
+    [authority] warrant 1 opened: 2 event(s), scope_hash 31e200f0ce4d27d68d01e800aec439a4735a8099d3c8d665968b20b8924856b1, legal basis commitment a585501b33bb04e66b0f2fc82d5c04d0c9f38bb3f1f9c0ad79d27946ee4cbce2
+    [authority]   notice at 2026-12-29T03:52:56.000Z, request expires 2026-12-29T03:47:56.000Z
+    [authority]   https://stellar.expert/explorer/testnet/tx/be5bf57e11e1c7a4266dbf459f5c69d4c50b5f7db64e1d6932533b8fec74b8f8
+    [authority] legal basis sealed to each guardian and filed in ~\AppData\Local\Temp\w18\reference\three-people.json: its commitment and the sealed copies, not the text (public only at the notice date)
+2026-12-29T02:53:07Z  [authority] npm run authority -- open --tx b04fd8dbf07a75362377ee78912b33399c69f41f942a595c95d4fd31b06e4413 --tx dd39f38670bcf5d11748b0ed356669e9a67d4a3c1c340ca951d88473273d652d --legal-file <run>\order.txt --notice 3600s --expires 3300s --record: exit 0 after 8.9 s
+2026-12-29T02:53:07Z  warrant 1 is open: two guardians approve it before 2026-12-29T03:47:56.000Z; the notice date is 2026-12-29T03:52:56.000Z
+2026-12-29T03:51:10Z  [authority] npm run authority -- result 1
+    [authority] guardian 1: 2 item(s), proofs valid
+    [authority] guardian 2: 2 item(s), proofs valid
+    [authority] OPENED transfer b04fd8dbf07a75362377ee78912b33399c69f41f942a595c95d4fd31b06e4413 event 0: amount 180000000 stroops (18 XLM), guardians 1 and 2
+    [authority]   C_transfer check OK, channels agree true
+    [authority]   https://stellar.expert/explorer/testnet/tx/b04fd8dbf07a75362377ee78912b33399c69f41f942a595c95d4fd31b06e4413
+    [authority] OPENED transfer dd39f38670bcf5d11748b0ed356669e9a67d4a3c1c340ca951d88473273d652d event 0: amount 64000000 stroops (6.4 XLM), guardians 1 and 2
+    [authority]   C_transfer check OK, channels agree true
+    [authority]   https://stellar.expert/explorer/testnet/tx/dd39f38670bcf5d11748b0ed356669e9a67d4a3c1c340ca951d88473273d652d
+    [authority] result saved to <run>\authority\results\CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR-1.json (mode 600)
+2026-12-29T03:51:16Z  [authority] npm run authority -- result 1: exit 0 after 5.7 s
+2026-12-29T03:51:21Z  waiting 101 s for the notice date
+2026-12-29T03:52:22Z  waiting 36 s for the notice date
+2026-12-29T03:53:00Z  waiting 1 s for the notice date
+2026-12-29T03:53:03Z  [authority] npm run authority -- publish 1 --record
+    [authority]   https://stellar.expert/explorer/testnet/tx/444c3cc7573430bbdfb681af870e2675168bc50a63ce7e9153ff376bc5061191
+    [authority] trail of warrant 1: 1 transaction(s)
+    [authority] legal basis a585501b...: "Example Court (testnet fiction), order 0301/2026: disclose the amounts of the two transfers named in the sealed scope. Test only, not a real order." (text and salt open the commitment on chain)
+    [authority] order text(s) published in ~\AppData\Local\Temp\w18\reference\three-people.json: anyone checks them against the commitments on chain (npm run verify)
+2026-12-29T03:53:12Z  [authority] npm run authority -- publish 1 --record: exit 0 after 8.8 s
+2026-12-29T03:53:23Z    [operator] extend_footprint_ttl of 11 entries to 1555200 ledgers, about 90 days: https://stellar.expert/explorer/testnet/tx/70a18a7329557eedea047955e165eec30c75b13ee7ae6f2741c6de73a7c5245a
+2026-12-29T03:53:33Z  [anyone] npm run verify -- --instance ~\AppData\Local\Temp\w18\reference\three-people.json
+    [anyone] Countersign verifier (read-only: testnet RPC, signs nothing)
+    [anyone] instance CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR (~\AppData\Local\Temp\w18\reference\three-people.json), ledger 6498550 at 2026-12-29T03:53:31.000Z
+    [anyone]   https://stellar.expert/explorer/testnet/contract/CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR
+    [anyone] 
+    [anyone] Setup: guardians, key creation, registry
+    [anyone]   ok   3 distinct guardians: 1 GDWOAWXZ...ZSIJSP (Sec.Esp), 2 GDPGISGU...IR5O2E (kristen), 3 GDLRM2VC...YIHWGJ (Arthur)
+    [anyone]   ok   token CC73TZ2F...VTV7DX: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CAT7HZ3B...HQJKSA and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
+    [anyone]   ok   the instance runs wasm 6420e59c...fca6be, a pinned build of deployments/warrant-wasm.json (warrant-dec27, built from commit 7ae7bec of this repository)
+    [anyone]   ok   DKG epoch 1 confirmed by guardians [1,2,3]
+    [anyone]   ok   dealer 1: proof of knowledge of a_10 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 2: proof of knowledge of a_20 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 3: proof of knowledge of a_30 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   group key K = A_10 + A_20 + A_30 = 2f435b7f...84e510, equal to the contract's group_key()
+    [anyone]   ok   K_1 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_2 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_3 recomputed from the commitments equals the contract's
+    [anyone]   ok   registry get_key(0) == K: every new transfer under auditor id 0 is encrypted to the quorum; registry and auditor id read from the contract's config()
+    [anyone]   info Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled.
+    [anyone]   ok   nobody but the quorum's contract can replace the registry's key of auditor id 0: the registry has no admin, no account holds a role that writes it, and no role grants that one
+    [anyone] 
+    [anyone] Warrant 1
+    [anyone]   info warrant 1: authority Example Court (testnet fiction), legal basis commitment a585501b...4cbce2, opened 2026-12-29T02:53:06Z, expires 2026-12-29T03:47:56Z, notice 2026-12-29T03:52:56Z
+    [anyone]   ok   authority registered with a proof of possession of its key 2c03547f...9c79cf (checked on chain at registration), state Active
+    [anyone]   ok   legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (a585501b...4cbce2)
+    [anyone]   ok   state Published, recomputed from the record and the ledger clock
+    [anyone]   ok   votes: approvals [1,2], rejections [], decision Approved (2 of 3 needed)
+    [anyone]   ok   checked warrant: its 8 blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names
+    [anyone]   ok   guardian 1 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_1, the blinded point and the authority's key
+    [anyone]   ok   guardian 2 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_2, the blinded point and the authority's key
+    [anyone]   info failed transactions of the guardians' accounts, ledgers 6490241 to 6498552: Horizon lists no refused part from the guardians' accounts for this warrant. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show. That the list is whole, that each transaction failed and in which ledger is Horizon's word: a refused part it left out would not show here; npm run verify -- --history holds the transactions in it against the network's archives
+    [anyone]   ok   revealed scope (2 event(s)) hashes to the scope_hash committed when the warrant was opened
+    [anyone]   ok   revealed at 2026-12-29T03:53:11Z, not before the notice date
+    [anyone]   ok   event b04fd8db...6e4413#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   event dd39f386...3d652d#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   the 8 blinded points, recomputed here from the revealed salt and scope, are the published ones: 2 for the transfers named, 6 that stand for none
+    [anyone]   ok   violations recomputed here equal the contract's: none
+    [anyone]   ok   trail published: scope revealed; every part was checked by the contract when it was posted, and the blinded points can be recomputed by anyone
+    [anyone] 
+    [anyone] 27 facts checked: 27 ok, 0 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed
+2026-12-29T03:53:50Z  [anyone] npm run verify -- --instance ~\AppData\Local\Temp\w18\reference\three-people.json: exit 0 after 17.6 s
+2026-12-29T03:54:05Z  [anyone] npm run verify -- --snapshot <run>\snapshot.json
+    [anyone] Countersign verifier (recorded snapshot, no network)
+    [anyone] instance CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR as recorded at ledger 6498553 (2026-12-29T03:53:46.000Z)
+    [anyone] 
+    [anyone] Setup: guardians, key creation, registry
+    [anyone]   ok   3 distinct guardians: 1 GDWOAWXZ...ZSIJSP (Sec.Esp), 2 GDPGISGU...IR5O2E (kristen), 3 GDLRM2VC...YIHWGJ (Arthur)
+    [anyone]   ok   token CC73TZ2F...VTV7DX: the pinned code of OpenZeppelin's confidential token, wired to this contract's registry CAT7HZ3B...HQJKSA and to a pinned verifier (deployments/confidential-token.json) with the SDK's verification keys, no admin and no account in any role
+    [anyone]   ok   the instance runs wasm 6420e59c...fca6be, a pinned build of deployments/warrant-wasm.json (warrant-dec27, built from commit 7ae7bec of this repository)
+    [anyone]   ok   DKG epoch 1 confirmed by guardians [1,2,3]
+    [anyone]   ok   dealer 1: proof of knowledge of a_10 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 2: proof of knowledge of a_20 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   dealer 3: proof of knowledge of a_30 verifies here (the contract also checked it in post_dkg)
+    [anyone]   ok   group key K = A_10 + A_20 + A_30 = 2f435b7f...84e510, equal to the contract's group_key()
+    [anyone]   ok   K_1 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_2 recomputed from the commitments equals the contract's
+    [anyone]   ok   K_3 recomputed from the commitments equals the contract's
+    [anyone]   ok   registry get_key(0) == K: every new transfer under auditor id 0 is encrypted to the quorum; registry and auditor id read from the contract's config()
+    [anyone]   info Nobody ever held the whole key: not provable from outside. The protocol never needs the key, but public data cannot show it was never assembled.
+    [anyone]   info who can still replace the registry's key is not in a snapshot: npm run verify reads it from the network
+    [anyone] 
+    [anyone] Warrant 1
+    [anyone]   info warrant 1: authority Example Court (testnet fiction), legal basis commitment a585501b...4cbce2, opened 2026-12-29T02:53:06Z, expires 2026-12-29T03:47:56Z, notice 2026-12-29T03:52:56Z
+    [anyone]   ok   authority registered with a proof of possession of its key 2c03547f...9c79cf (checked on chain at registration), state Active
+    [anyone]   ok   legal basis: the text published at the notice date, with its salt, opens the commitment made when the warrant was opened (a585501b...4cbce2)
+    [anyone]   ok   state Published, recomputed from the record and the ledger clock
+    [anyone]   ok   votes: approvals [1,2], rejections [], decision Approved (2 of 3 needed)
+    [anyone]   ok   checked warrant: its 8 blinded points were published when it was opened; until the scope is revealed they show neither its transfers nor how many it names
+    [anyone]   ok   guardian 1 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_1, the blinded point and the authority's key
+    [anyone]   ok   guardian 2 delivered (it approved; before expiry): the contract accepted its 8 parts when they were posted, and each verifies again here against K_2, the blinded point and the authority's key
+    [anyone]   info failed transactions of the guardians' accounts, ledgers 6490241 to 6498555: Horizon lists no refused part from the guardians' accounts for this warrant. Only calls to deliver_item from those accounts are looked at: what a guardian sends in another call, from another account or outside the network does not show. That the list is whole, that each transaction failed and in which ledger is Horizon's word: a refused part it left out would not show here; npm run verify -- --history holds the transactions in it against the network's archives
+    [anyone]   ok   revealed scope (2 event(s)) hashes to the scope_hash committed when the warrant was opened
+    [anyone]   ok   revealed at 2026-12-29T03:53:11Z, not before the notice date
+    [anyone]   ok   event b04fd8db...6e4413#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   event dd39f386...3d652d#0: the scope's R_e is the transfer's R_e on chain
+    [anyone]   ok   the 8 blinded points, recomputed here from the revealed salt and scope, are the published ones: 2 for the transfers named, 6 that stand for none
+    [anyone]   ok   violations recomputed here equal the contract's: none
+    [anyone]   ok   trail published: scope revealed; every part was checked by the contract when it was posted, and the blinded points can be recomputed by anyone
+    [anyone] 
+    [anyone] 26 facts checked: 26 ok, 0 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed
+2026-12-29T03:54:07Z  [anyone] npm run verify -- --snapshot <run>\snapshot.json: exit 0 after 2 s

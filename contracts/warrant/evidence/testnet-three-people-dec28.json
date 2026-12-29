@@ -1,0 +1,393 @@
+{
+  "run": "npm run no-admin-run, step by step: setup, renounce, open, finish",
+  "date": "2026-12-28",
+  "started": "2026-12-28T15:56:51.695Z",
+  "seconds": 43039,
+  "network": "testnet",
+  "note": "The guardians ran their commands on their own computers; this script ran the operator's, the authority's and the wallets'.",
+  "contract": "CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR",
+  "registry": "CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA",
+  "token": "CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX",
+  "auditorId": 0,
+  "wasmSha256": "6420e59cbe97a02e0437ac691eb31741609414b6c6ed62abff50ecd558fca6be",
+  "operator": "GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT",
+  "guardians": [
+    "GDWOAWXZPZG3O3YBUK2364Q2CZILE4NRXXGYXWJGFHUMC7APXKZSIJSP",
+    "GDPGISGUE772WJLZNFEH4CP2TF4P7WTMLI7UVGWMO26AZGVH3VIR5O2E",
+    "GDLRM2VCDXQQCKWQQIXSPA43NRYX7M5JFDXK3PPK3R767NQJA4YIHWGJ"
+  ],
+  "registryCalls": [
+    {
+      "what": "auditor registry deployed: CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA (admin and manager: the operator)",
+      "hash": "79fd5f42381916d04621d97748f87225d0b99d391bd8ef0effd2dac7091bedce",
+      "ledger": 6490197,
+      "at": "2026-12-28T16:17:26.000Z",
+      "source": "GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT",
+      "call": "deploy",
+      "args": [],
+      "envelope": "AAAAAgAAAADo4DT6RV4yqhuEu2WMKQuhas0BvSc/hrdPsbpujN0j1AACk70AYwdfAAAAAQAAAAEAAAAAAAAAAAAAAABrMowDAAAAAAAAAAEAAAAAAAAAGAAAAAMAAAAAAAAAAAAAAADo4DT6RV4yqhuEu2WMKQuhas0BvSc/hrdPsbpujN0j1MP7G1X6tJzq1FoQGDOqX5D24W6RM7zsNMUY4G2158dwAAAAALiyR2d7fYFIpPgvq+v3h+sKQ/mVNzrbbMbp01ZJUsE3AAAAAgAAABIAAAAAAAAAAOjgNPpFXjKqG4S7ZYwpC6FqzQG9Jz+Gt0+xum6M3SPUAAAAEgAAAAAAAAAA6OA0+kVeMqobhLtljCkLoWrNAb0nP4a3T7G6bozdI9QAAAABAAAAAAAAAAIAAAAAAAAAAAAAAADo4DT6RV4yqhuEu2WMKQuhas0BvSc/hrdPsbpujN0j1MP7G1X6tJzq1FoQGDOqX5D24W6RM7zsNMUY4G2158dwAAAAALiyR2d7fYFIpPgvq+v3h+sKQ/mVNzrbbMbp01ZJUsE3AAAAAgAAABIAAAAAAAAAAOjgNPpFXjKqG4S7ZYwpC6FqzQG9Jz+Gt0+xum6M3SPUAAAAEgAAAAAAAAAA6OA0+kVeMqobhLtljCkLoWrNAb0nP4a3T7G6bozdI9QAAAAAAAAAAQAAAAAAAAABAAAAB7iyR2d7fYFIpPgvq+v3h+sKQ/mVNzrbbMbp01ZJUsE3AAAABQAAAAYAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAQAAAAAQAAAAEAAAAPAAAADUV4aXN0aW5nUm9sZXMAAAAAAAABAAAABgAAAAEn8+dhzc4OKXfTUq3Qoxfz8ZiI4q6W52IOqq89X9VPBAAAABAAAAABAAAAAwAAAA8AAAAHSGFzUm9sZQAAAAASAAAAAAAAAADo4DT6RV4yqhuEu2WMKQuhas0BvSc/hrdPsbpujN0j1AAAAA8AAAAHbWFuYWdlcgAAAAABAAAABgAAAAEn8+dhzc4OKXfTUq3Qoxfz8ZiI4q6W52IOqq89X9VPBAAAABAAAAABAAAAAgAAAA8AAAAMUm9sZUFjY291bnRzAAAAEQAAAAEAAAACAAAADwAAAAVpbmRleAAAAAAAAAMAAAAAAAAADwAAAARyb2xlAAAADwAAAAdtYW5hZ2VyAAAAAAEAAAAGAAAAASfz52HNzg4pd9NSrdCjF/PxmIjirpbnYg6qrz1f1U8EAAAAEAAAAAEAAAACAAAADwAAABFSb2xlQWNjb3VudHNDb3VudAAAAAAAAA8AAAAHbWFuYWdlcgAAAAABAAAABgAAAAEn8+dhzc4OKXfTUq3Qoxfz8ZiI4q6W52IOqq89X9VPBAAAABQAAAABABQ4MwAAAAAAAAMAAAAAAAACk1kAAAABjN0j1AAAAEDgMEBoEk18kfG0oYucs8diC8ncp5Fn6YZNB3I093gsLgwjdVHhf7i3mqv29UbzD+xr0Q1EbFzTY2yOguZnErwL",
+      "resultXdr": "AAAAAAACMpIAAAAAAAAAAQAAAAAAAAAYAAAAAKtN42z3THRCjfYH1EaOyhhnhgEqQOKNu3ZtXy522kyMAAAAAA=="
+    },
+    {
+      "what": "registry manager role granted to the contract",
+      "hash": "e84922e4349f8505907ecc7cbf7cca5528eb56546091e3508b7f38db7f5db75b",
+      "ledger": 6490242,
+      "at": "2026-12-28T16:21:11.000Z",
+      "source": "GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT",
+      "call": "grant_role",
+      "args": [
+        "CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR",
+        "manager",
+        "GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT"
+      ],
+      "envelope": "AAAAAgAAAADo4DT6RV4yqhuEu2WMKQuhas0BvSc/hrdPsbpujN0j1AABOXkAYwdfAAAABAAAAAEAAAAAAAAAAAAAAABrMoztAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAKZ3JhbnRfcm9sZQAAAAAAAwAAABIAAAAB+SRg5nZGPR0mKdWYaaS5qwnJCHmMgO44FReSSRYJaB8AAAAPAAAAB21hbmFnZXIAAAAAEgAAAAAAAAAA6OA0+kVeMqobhLtljCkLoWrNAb0nP4a3T7G6bozdI9QAAAABAAAAAAAAAAAAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAKZ3JhbnRfcm9sZQAAAAAAAwAAABIAAAAB+SRg5nZGPR0mKdWYaaS5qwnJCHmMgO44FReSSRYJaB8AAAAPAAAAB21hbmFnZXIAAAAAEgAAAAAAAAAA6OA0+kVeMqobhLtljCkLoWrNAb0nP4a3T7G6bozdI9QAAAAAAAAAAQAAAAAAAAADAAAABgAAAAEn8+dhzc4OKXfTUq3Qoxfz8ZiI4q6W52IOqq89X9VPBAAAABAAAAABAAAAAgAAAA8AAAAJUm9sZUFkbWluAAAAAAAADwAAAAdtYW5hZ2VyAAAAAAEAAAAGAAAAASfz52HNzg4pd9NSrdCjF/PxmIjirpbnYg6qrz1f1U8EAAAAFAAAAAEAAAAHuLJHZ3t9gUik+C+r6/eH6wpD+ZU3OttsxunTVklSwTcAAAADAAAABgAAAAEn8+dhzc4OKXfTUq3Qoxfz8ZiI4q6W52IOqq89X9VPBAAAABAAAAABAAAAAwAAAA8AAAAHSGFzUm9sZQAAAAASAAAAAfkkYOZ2Rj0dJinVmGmkuasJyQh5jIDuOBUXkkkWCWgfAAAADwAAAAdtYW5hZ2VyAAAAAAEAAAAGAAAAASfz52HNzg4pd9NSrdCjF/PxmIjirpbnYg6qrz1f1U8EAAAAEAAAAAEAAAACAAAADwAAAAxSb2xlQWNjb3VudHMAAAARAAAAAQAAAAIAAAAPAAAABWluZGV4AAAAAAAAAwAAAAEAAAAPAAAABHJvbGUAAAAPAAAAB21hbmFnZXIAAAAAAQAAAAYAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAQAAAAAQAAAAIAAAAPAAAAEVJvbGVBY2NvdW50c0NvdW50AAAAAAAADwAAAAdtYW5hZ2VyAAAAAAEADTlwAAAAAAAAAcwAAAAAAAE5FQAAAAGM3SPUAAAAQEcxAe2BBH5pYOmrjZnI42aKLUR8c1t7dTuuiSVkb7gl1xfVDKv1dmnEueWjvZrqWqiaDqQa/itgZe8FwOZbjwE=",
+      "resultXdr": "AAAAAAABA/YAAAAAAAAAAQAAAAAAAAAYAAAAAK83fpU7MBhh0H5kZgE76RkcHstjZp+7wf5IWVmJPVyNAAAAAA=="
+    },
+    {
+      "what": "the operator's manager role renounced",
+      "hash": "7e9c287100e0e3d997c3003de1b9b8b4dc43fa4bc4690deb716938cd8797da4f",
+      "ledger": 6497805,
+      "at": "2026-12-29T02:51:26.000Z",
+      "source": "GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT",
+      "call": "renounce_role",
+      "args": [
+        "manager",
+        "GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT"
+      ],
+      "envelope": "AAAAAgAAAADo4DT6RV4yqhuEu2WMKQuhas0BvSc/hrdPsbpujN0j1AABwn8AYwdfAAAABQAAAAEAAAAAAAAAAAAAAABrMyCgAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAANcmVub3VuY2Vfcm9sZQAAAAAAAAIAAAAPAAAAB21hbmFnZXIAAAAAEgAAAAAAAAAA6OA0+kVeMqobhLtljCkLoWrNAb0nP4a3T7G6bozdI9QAAAABAAAAAAAAAAAAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAANcmVub3VuY2Vfcm9sZQAAAAAAAAIAAAAPAAAAB21hbmFnZXIAAAAAEgAAAAAAAAAA6OA0+kVeMqobhLtljCkLoWrNAb0nP4a3T7G6bozdI9QAAAAAAAAAAQAAAAAAAAACAAAABgAAAAEn8+dhzc4OKXfTUq3Qoxfz8ZiI4q6W52IOqq89X9VPBAAAABQAAAABAAAAB7iyR2d7fYFIpPgvq+v3h+sKQ/mVNzrbbMbp01ZJUsE3AAAABQAAAAYAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAQAAAAAQAAAAMAAAAPAAAAB0hhc1JvbGUAAAAAEgAAAAAAAAAA6OA0+kVeMqobhLtljCkLoWrNAb0nP4a3T7G6bozdI9QAAAAPAAAAB21hbmFnZXIAAAAAAQAAAAYAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAQAAAAAQAAAAMAAAAPAAAAB0hhc1JvbGUAAAAAEgAAAAH5JGDmdkY9HSYp1ZhppLmrCckIeYyA7jgVF5JJFgloHwAAAA8AAAAHbWFuYWdlcgAAAAABAAAABgAAAAEn8+dhzc4OKXfTUq3Qoxfz8ZiI4q6W52IOqq89X9VPBAAAABAAAAABAAAAAgAAAA8AAAAMUm9sZUFjY291bnRzAAAAEQAAAAEAAAACAAAADwAAAAVpbmRleAAAAAAAAAMAAAAAAAAADwAAAARyb2xlAAAADwAAAAdtYW5hZ2VyAAAAAAEAAAAGAAAAASfz52HNzg4pd9NSrdCjF/PxmIjirpbnYg6qrz1f1U8EAAAAEAAAAAEAAAACAAAADwAAAAxSb2xlQWNjb3VudHMAAAARAAAAAQAAAAIAAAAPAAAABWluZGV4AAAAAAAAAwAAAAEAAAAPAAAABHJvbGUAAAAPAAAAB21hbmFnZXIAAAAAAQAAAAYAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAQAAAAAQAAAAIAAAAPAAAAEVJvbGVBY2NvdW50c0NvdW50AAAAAAAADwAAAAdtYW5hZ2VyAAAAAAEAEBGLAAAAAAAAAcwAAAAAAAA73wAAAAGM3SPUAAAAQPCEcx9A7oCdWwvkZcdrVVWBw6B61tcbyUryezPoe1+uGlHwjhYzK0GZejXgSOSZsY7rnbfpWWD7En7Tts9amgw=",
+      "resultXdr": "AAAAAAAAKTMAAAAAAAAAAQAAAAAAAAAYAAAAAGTBA4Jo5yAq0NklxbIUiZ9CBmfmD6TVPApgkCRxtAeFAAAAAA=="
+    },
+    {
+      "what": "the registry's admin renounced",
+      "hash": "79aff8a551ca85218666a52b53a0feff6cb0544c8ddc23f092a2624d965bf2a1",
+      "ledger": 6497806,
+      "at": "2026-12-29T02:51:31.000Z",
+      "source": "GDUOANH2IVPDFKQ3QS5WLDBJBOQWVTIBXUTT7BVXJ6Y3U3UM3UR5IMKT",
+      "call": "renounce_admin",
+      "args": [],
+      "envelope": "AAAAAgAAAADo4DT6RV4yqhuEu2WMKQuhas0BvSc/hrdPsbpujN0j1AABp0gAYwdfAAAABgAAAAEAAAAAAAAAAAAAAABrMyCpAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAOcmVub3VuY2VfYWRtaW4AAAAAAAAAAAABAAAAAAAAAAAAAAABJ/PnYc3ODil301Kt0KMX8/GYiOKuludiDqqvPV/VTwQAAAAOcmVub3VuY2VfYWRtaW4AAAAAAAAAAAAAAAAAAQAAAAAAAAACAAAABgAAAAEn8+dhzc4OKXfTUq3Qoxfz8ZiI4q6W52IOqq89X9VPBAAAABAAAAABAAAAAQAAAA8AAAAMUGVuZGluZ0FkbWluAAAAAAAAAAe4skdne32BSKT4L6vr94frCkP5lTc622zG6dNWSVLBNwAAAAEAAAAGAAAAASfz52HNzg4pd9NSrdCjF/PxmIjirpbnYg6qrz1f1U8EAAAAFAAAAAEACbaSAAAAAAAAAGwAAAAAAAAgqAAAAAGM3SPUAAAAQBA6WY7+QYqUreBtD7DSiWJ+WilQoE9w9Yu8NBwLCGJwT+53+Pq15/jIm+mgzVbZqujRyprCOymPAVC+Q1s6nwY=",
+      "resultXdr": "AAAAAAAADhcAAAAAAAAAAQAAAAAAAAAYAAAAAILi8CbOQh+CurKJe/zzPucIKIlnmWkZKu8tks+uixWoAAAAAA=="
+    }
+  ],
+  "registryAfter": {
+    "registry": "CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA",
+    "auditorId": 0,
+    "wasm": "b8b247677b7d8148a4f82fabebf787eb0a43f995373adb6cc6e9d3564952c137",
+    "admin": null,
+    "managers": [
+      "CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR"
+    ],
+    "roleAdmin": null,
+    "granters": [],
+    "bound": null,
+    "contracts": {
+      "CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR": {
+        "wasm": "6420e59cbe97a02e0437ac691eb31741609414b6c6ed62abff50ecd558fca6be",
+        "registry": "CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA",
+        "auditorId": 0
+      }
+    }
+  },
+  "operatorRefusedInSimulation": [
+    {
+      "call": "rotate_key",
+      "error": "rotate_key: contract error 2000 (unknown)"
+    },
+    {
+      "call": "register_key",
+      "error": "register_key: contract error 2000 (unknown)"
+    },
+    {
+      "call": "grant_role",
+      "error": "grant_role: contract error 2000 (unknown)"
+    },
+    {
+      "call": "revoke_role",
+      "error": "revoke_role: contract error 2000 (unknown)"
+    }
+  ],
+  "amountsOpened": [
+    "180000000",
+    "64000000"
+  ],
+  "ttl": {
+    "entries": 11,
+    "extendTo": 1555200,
+    "untilLedger": 8053746,
+    "transactions": [
+      "70a18a7329557eedea047955e165eec30c75b13ee7ae6f2741c6de73a7c5245a"
+    ]
+  },
+  "verify": [
+    "ok   nobody but the quorum's contract can replace the registry's key of auditor id 0: the registry has no admin, no account holds a role that writes it, and no role grants that one",
+    "27 facts checked: 27 ok, 0 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed"
+  ],
+  "verifyOffline": [
+    "26 facts checked: 26 ok, 0 warnings (misbehaviour or lateness the contract recorded, a superseded build, or someone who can replace the registry's key), 0 failed"
+  ],
+  "transactions": [
+    {
+      "who": "operator",
+      "what": "auditor registry deployed: CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA (admin and manager: the operator)",
+      "hash": "79fd5f42381916d04621d97748f87225d0b99d391bd8ef0effd2dac7091bedce",
+      "ledger": 6490197,
+      "feeCharged": "144018",
+      "rentFee": "133214",
+      "instructions": 1325107
+    },
+    {
+      "who": "operator",
+      "what": "confidential token deployed: CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX",
+      "hash": "6a305ae2d7032679fa572ed37ffd5670a8e0b965b6c58af7e3a179408457137b",
+      "ledger": 6490239,
+      "feeCharged": "101151",
+      "rentFee": "93773",
+      "instructions": 3881304
+    },
+    {
+      "who": "operator",
+      "what": "deployed CD4SIYHGOZDD2HJGFHKZQ2NEXGVQTSIIPGGIB3RYCULZESIWBFUB6JVR (mode V080)",
+      "hash": "cf918954a9f101d25f6f5f58f7489cdd408434d54c4025ca8a8d276146add22d",
+      "ledger": 6490241,
+      "feeCharged": "2386152",
+      "rentFee": "2376833",
+      "instructions": 2300127
+    },
+    {
+      "who": "operator",
+      "what": "registry manager role granted to the contract",
+      "hash": "e84922e4349f8505907ecc7cbf7cca5528eb56546091e3508b7f38db7f5db75b",
+      "ledger": 6490242,
+      "feeCharged": "66550",
+      "rentFee": "58802",
+      "instructions": 866672
+    },
+    {
+      "who": "operator",
+      "what": "the operator's manager role renounced",
+      "hash": "7e9c287100e0e3d997c3003de1b9b8b4dc43fa4bc4690deb716938cd8797da4f",
+      "ledger": 6497805,
+      "feeCharged": "10547",
+      "rentFee": "0",
+      "instructions": 1053067
+    },
+    {
+      "who": "operator",
+      "what": "the registry's admin renounced",
+      "hash": "79aff8a551ca85218666a52b53a0feff6cb0544c8ddc23f092a2624d965bf2a1",
+      "ledger": 6497806,
+      "feeCharged": "3607",
+      "rentFee": "0",
+      "instructions": 636562
+    },
+    {
+      "who": "authority",
+      "what": "propose_authority: proof of possession checked on chain",
+      "hash": "3c3a2ed71e9a83f31b1628c71dc6ca09f16486c4b814664795f3029af0918c51",
+      "ledger": 6497812,
+      "feeCharged": "1990030",
+      "rentFee": "1945591",
+      "instructions": 130560947
+    },
+    {
+      "who": "alice",
+      "what": "registered under auditor id 0",
+      "hash": "404c3d64a4c38a73ab90419eb21a2729e8e4575f4d5c89ac920fd92302104326",
+      "ledger": 6497814,
+      "feeCharged": "282257",
+      "rentFee": "187153",
+      "instructions": 86585278
+    },
+    {
+      "who": "alice",
+      "what": "deposit",
+      "hash": "30f356feb8a87b74f447b2dadc4567d1d51ac1de8c8266346ad361692d4ec723",
+      "ledger": 6497815,
+      "feeCharged": "492739",
+      "rentFee": "479558",
+      "instructions": 12988105
+    },
+    {
+      "who": "alice",
+      "what": "merge",
+      "hash": "aa175b390ae5ad4b848105b9b209fb3ab05be89cf6192c903acdef6a4075241e",
+      "ledger": 6497816,
+      "feeCharged": "4425",
+      "rentFee": "0",
+      "instructions": 1121624
+    },
+    {
+      "who": "bob",
+      "what": "registered under auditor id 0",
+      "hash": "9e4e2a1e515256cf31b024abbd868f533340172c11d9cea082b97e2153439d3d",
+      "ledger": 6497817,
+      "feeCharged": "192229",
+      "rentFee": "97137",
+      "instructions": 86545721
+    },
+    {
+      "who": "bob",
+      "what": "deposit",
+      "hash": "1aa0694e4a1bb8de421f1ad542d18492b18496dc7b08826dfdc6e02d361c5c6c",
+      "ledger": 6497818,
+      "feeCharged": "329449",
+      "rentFee": "316261",
+      "instructions": 13012140
+    },
+    {
+      "who": "bob",
+      "what": "merge",
+      "hash": "5cb1ad9cab60205becd48a3ae73c0be20afcda10825450ce9d9b5ccfb4353180",
+      "ledger": 6497819,
+      "feeCharged": "4425",
+      "rentFee": "0",
+      "instructions": 1121624
+    },
+    {
+      "who": "alice",
+      "what": "confidential transfer 1 to bob",
+      "hash": "b04fd8dbf07a75362377ee78912b33399c69f41f942a595c95d4fd31b06e4413",
+      "ledger": 6497821,
+      "feeCharged": "102510",
+      "rentFee": "0",
+      "instructions": 89502180
+    },
+    {
+      "who": "alice",
+      "what": "confidential transfer 2 to bob",
+      "hash": "dd39f38670bcf5d11748b0ed356669e9a67d4a3c1c340ca951d88473273d652d",
+      "ledger": 6497823,
+      "feeCharged": "102611",
+      "rentFee": "0",
+      "instructions": 89837015
+    },
+    {
+      "who": "authority",
+      "what": "notice at 2026-12-29T03:52:56.000Z, request expires 2026-12-29T03:47:56.000Z",
+      "hash": "be5bf57e11e1c7a4266dbf459f5c69d4c50b5f7db64e1d6932533b8fec74b8f8",
+      "ledger": 6497825,
+      "feeCharged": "6998191",
+      "rentFee": "6976748",
+      "instructions": 3073447
+    },
+    {
+      "who": "authority",
+      "what": "the scope of warrant 1 revealed at the notice date",
+      "hash": "444c3cc7573430bbdfb681af870e2675168bc50a63ce7e9153ff376bc5061191",
+      "ledger": 6498546,
+      "feeCharged": "2779576",
+      "rentFee": "2772817",
+      "instructions": 1730778
+    },
+    {
+      "who": "operator",
+      "what": "extend_footprint_ttl of 11 entries to 1555200 ledgers, about 90 days",
+      "hash": "70a18a7329557eedea047955e165eec30c75b13ee7ae6f2741c6de73a7c5245a",
+      "ledger": 6498548,
+      "feeCharged": "7908828",
+      "rentFee": "7905543",
+      "instructions": 0
+    }
+  ],
+  "processes": [
+    {
+      "who": "operator",
+      "command": "npm run operator -- init",
+      "lang": "en",
+      "started": "2026-12-28T15:56:51.696Z",
+      "seconds": 7.7,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "operator",
+      "command": "npm run operator -- deploy --cards ~\\AppData\\Local\\Temp\\w18\\reference\\cards\\guardian-4.txt --cards ~\\AppData\\Local\\Temp\\w18\\reference\\cards\\guardian-2.txt --cards ~\\AppData\\Local\\Temp\\w18\\reference\\cards\\guardian-3.txt --registry CAT7HZ3BZXHA4KLX2NJK3UFDC7Z7DGEI4KXJNZ3CB2VK6PK72VHQJKSA --auditor-id 0 --token CC73TZ2FUUNRK3ONEIXNTICNTODEIS6K6JZLXVMGCFKAGVYRQ6VTV7DX --out ~\\AppData\\Local\\Temp\\w18\\reference\\three-people.json --yes",
+      "lang": "en",
+      "started": "2026-12-28T16:20:59.135Z",
+      "seconds": 14.6,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "operator",
+      "command": "npm run operator -- renounce",
+      "lang": "en",
+      "started": "2026-12-29T02:51:15.229Z",
+      "seconds": 2.9,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "operator",
+      "command": "npm run operator -- renounce --confirm 61db9e7b",
+      "lang": "en",
+      "started": "2026-12-29T02:51:18.111Z",
+      "seconds": 18.2,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "authority",
+      "command": "npm run authority -- init --label Example Court (testnet fiction)",
+      "lang": "en",
+      "started": "2026-12-29T02:51:49.557Z",
+      "seconds": 8,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "authority",
+      "command": "npm run authority -- register --record",
+      "lang": "en",
+      "started": "2026-12-29T02:51:57.600Z",
+      "seconds": 5.2,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "authority",
+      "command": "npm run authority -- open --tx b04fd8dbf07a75362377ee78912b33399c69f41f942a595c95d4fd31b06e4413 --tx dd39f38670bcf5d11748b0ed356669e9a67d4a3c1c340ca951d88473273d652d --legal-file <run>\\order.txt --notice 3600s --expires 3300s --record",
+      "lang": "en",
+      "started": "2026-12-29T02:52:58.355Z",
+      "seconds": 8.9,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "authority",
+      "command": "npm run authority -- result 1",
+      "lang": "en",
+      "started": "2026-12-29T03:51:10.797Z",
+      "seconds": 5.7,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "authority",
+      "command": "npm run authority -- publish 1 --record",
+      "lang": "en",
+      "started": "2026-12-29T03:53:03.345Z",
+      "seconds": 8.8,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "anyone",
+      "command": "npm run verify -- --instance ~\\AppData\\Local\\Temp\\w18\\reference\\three-people.json",
+      "lang": "en",
+      "started": "2026-12-29T03:53:33.153Z",
+      "seconds": 17.6,
+      "exit": 0,
+      "killed": false
+    },
+    {
+      "who": "anyone",
+      "command": "npm run verify -- --snapshot <run>\\snapshot.json",
+      "lang": "en",
+      "started": "2026-12-29T03:54:05.888Z",
+      "seconds": 2,
+      "exit": 0,
+      "killed": false
+    }
+  ]
+}
