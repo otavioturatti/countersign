@@ -74,7 +74,7 @@ async function world(): Promise<World> {
     (ledgers[ledger] ??= []).push({ tx });
     t.ledger = ledger;
     t.event.txHash = new Uint8Array(tx.hash());
-    Object.assign(t.transfer, { from, to, ledger });
+    Object.assign(t.transfer, { from, to, ledger, txHash: toHex(t.event.txHash) });
     sc.transfers.add(t);
     list.push(t);
   };
