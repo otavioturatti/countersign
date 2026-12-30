@@ -31,7 +31,7 @@ npm run verify -- --reference   # the three people's instance
 npm run inspect -- --token <C...>   # who can replace a confidential token's auditor key
 ```
 
-`npm test` runs 1170 tests (1303 with subtests, ten skipped on Windows), `npm run test:repo` runs 72 repository checks, `cargo test --release` 150 contract tests. [Commands](docs/REFERENCE.md).
+`npm test` runs 1171 tests (1304 with subtests, ten skipped on Windows), `npm run test:repo` runs 72 repository checks, `cargo test --release` 150 contract tests. [Commands](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27, 2026, as commands and folders still are. [Another entry](docs/PRIOR_ART.md#the-other-warrant) has that name and goal.
 

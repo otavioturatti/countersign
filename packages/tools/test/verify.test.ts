@@ -5,13 +5,13 @@
  */
 
 import assert from "node:assert/strict";
-import { copyFileSync, mkdirSync, mkdtempSync as mkdtempSyncFs, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync as mkdtempSyncFs, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { Keypair } from "@stellar/stellar-sdk";
-import { warrantPins } from "@warrant/chain";
+import { warrantPins, type TransferLookup } from "@warrant/chain";
 import { H, pointToBytes } from "@warrant/core";
 
 import { REPO_ROOT } from "../src/infra.js";
@@ -297,6 +297,25 @@ test("the committed archive answers for every transfer the reference instance's 
     const event = archive.file.events.find((e) => e.txHash === h)!;
     const lookup: { transfersOf(h: Uint8Array): Promise<unknown[]> } = new FallbackTransferLookup(gone, archive, null, async () => ({ successful: true, ledger: event.ledger, envelopeXdr: archive.file.envelopes[h]!, hash: h }));
     assert.equal((await lookup.transfersOf(Buffer.from(h, "hex"))).length, 1, h);
+  }
+});
+
+test("the committed archives answer for every transfer in the scopes of the recorded instances, so verify --instance outlives the RPC's 7 days", async () => {
+  const { ArchiveTransferLookup, FallbackTransferLookup, archiveFor } = await import("../../guardian/src/archive.js");
+  const names = readdirSync(join(REPO_ROOT, "reference")).filter((n) => n.endsWith("-snapshot.json"));
+  assert.ok(names.includes("three-people-snapshot.json"));
+  const gone = { transferAt: async () => null, transfersOf: async () => [] };
+  for (const name of names) {
+    const snap = JSON.parse(readFileSync(join(REPO_ROOT, "reference", name), "utf8")) as { token: string; transfers: { event: { txHash: string; eventIndex: number }; transfer: { rE: string } }[] };
+    assert.ok(snap.transfers.length > 0, `${name} has no transfer`);
+    const archive = archiveFor(snap.token, {}, REPO_ROOT);
+    assert.ok(archive instanceof ArchiveTransferLookup, `${name}: no reference/archive/${snap.token}.json: run npm run archive -- --token ${snap.token} and commit it`);
+    for (const { event, transfer } of snap.transfers) {
+      const h = event.txHash;
+      const lookup: TransferLookup = new FallbackTransferLookup(gone, archive, null, async () => ({ successful: true, ledger: archive.file.events.find((e) => e.txHash === h)!.ledger, envelopeXdr: archive.file.envelopes[h]!, hash: h }));
+      const found = await lookup.transferAt({ txHash: Buffer.from(h, "hex"), eventIndex: event.eventIndex });
+      assert.equal(found && Buffer.from(pointToBytes(found.transfer.rE)).toString("hex"), transfer.rE, `${name}: ${h}`);
+    }
   }
 });
 
