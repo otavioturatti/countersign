@@ -162,6 +162,15 @@ h1 { font-size: clamp(1.75rem, 2.7vw, 2.125rem); line-height: 1.14; letter-spaci
 .try-actions { display: flex; flex-wrap: wrap; gap: 0.625rem; margin-top: 1rem; }
 .try-votes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .try-votes .btn { padding: 0.6rem 0.5rem; }
+.try-cheat { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--rule-soft); font-size: 0.9375rem; }
+.try-cheat h4 { margin: 0; font: 600 1rem/1.3 var(--sans); }
+.try-cheat .try-actions { margin-top: 0.75rem; }
+.try-cheat .btn { font-size: 0.875rem; padding: 0.5rem 0.75rem; }
+.try-answer { margin-top: 0.875rem; padding: 0.75rem 0.875rem; background: var(--paper); }
+.try-answer:focus { outline: none; }
+.try-answer.is-refused { background: var(--red-wash); }
+.is-refused strong { color: var(--red); }
+.try-answer p:first-child { margin-top: 0; }
 .seal-still .seal-part { animation: none; }
 
 /* Where the data came from. */

@@ -4,7 +4,7 @@ A confidential token on Stellar hides every amount, but one auditor key reads th
 
 **Try it in a minute, nothing to install:**
 
-1. **[Open one transfer yourself](https://otavioturatti.github.io/countersign/#try).** As the court, name one of four made-up transfers; approve as any two guardians. That amount opens; the others stay closed. Real cryptography, no chain.
+1. **[Open one transfer yourself](https://otavioturatti.github.io/countersign/#try).** As the court, name one of four made-up transfers; approve as any two guardians. That amount opens; the others stay closed. Or cheat as a guardian and see the part refused. Real cryptography, no chain.
 2. **[Check the 2-of-3 key on testnet](https://otavioturatti.github.io/countersign/).** The page runs 50 checks in your browser. On Dec 29, 2026: 50 ok.
 
 [![Naming one of four transfers, two guardians approving, and only that amount opening](docs/img/open-one-transfer.gif)](https://otavioturatti.github.io/countersign/#try)
@@ -31,7 +31,7 @@ npm run verify -- --reference   # the three people's instance
 npm run inspect -- --token <C...>   # who can replace a confidential token's auditor key
 ```
 
-`npm test` runs 1171 tests (1304 with subtests, ten skipped on Windows), `npm run test:repo` runs 72 repository checks, `cargo test --release` 150 contract tests. [Commands](docs/REFERENCE.md).
+`npm test` runs 1175 tests (1308 with subtests, ten skipped on Windows), `npm run test:repo` runs 72 repository checks, `cargo test --release` 150 contract tests. [Commands](docs/REFERENCE.md).
 
 Built for Stellar Hacks: Full Orbit. The project was named Warrant until Dec 27, 2026, as commands and folders still are. [Another entry](docs/PRIOR_ART.md#the-other-warrant) has that name and goal.
 

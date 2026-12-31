@@ -9600,7 +9600,7 @@
   // site/src/trial.ts
   var GUARDIANS = [1, 2, 3];
   var THRESHOLD = 2;
-  function newTrial(movements) {
+  function newTrial(movements, verify = verifyDelivery) {
     const instance2 = crypto.getRandomValues(new Uint8Array(64));
     const params = { n: GUARDIANS.length, t: THRESHOLD, ctx: instance2 };
     const dealings = GUARDIANS.map((j) => deal(j, params));
@@ -9620,6 +9620,15 @@
     });
     let named2 = null;
     const parts = /* @__PURE__ */ new Map();
+    const turn = (g) => {
+      const share = shares2.get(g);
+      if (share === void 0) throw new Error(`no guardian ${g}`);
+      if (named2 === null) throw new Error("no warrant to deliver on");
+      if (parts.has(g)) throw new Error(`guardian ${g} already delivered`);
+      const e = events[named2];
+      return { share, named: named2, rE: e.event.rE, ctx: deliveryCtx(instance2, 1, e.ref, pointToBytes(e.event.rE)) };
+    };
+    const checks2 = (g, part, rE, ctx) => verify(part, verificationKey(g, pub), rE, A, ctx);
     return {
       transfers: events.map((e) => ({ from: e.event.from, to: e.event.to, sealed: toHex32(e.event.vAudS).replace(/^0x/, "") })),
       name(i) {
@@ -9629,16 +9638,20 @@
       },
       named: () => named2,
       deliver(g) {
-        const share = shares2.get(g);
-        if (share === void 0) throw new Error(`no guardian ${g}`);
-        if (named2 === null) throw new Error("no warrant to deliver on");
-        if (parts.has(g)) throw new Error(`guardian ${g} already delivered`);
-        const e = events[named2];
-        const ctx = deliveryCtx(instance2, 1, e.ref, pointToBytes(e.event.rE));
-        const sealed = deliverPartial(g, share, e.event.rE, A, ctx);
-        if (!verifyDelivery(sealed, verificationKey(g, pub), e.event.rE, A, ctx)) return false;
+        const { share, rE, ctx } = turn(g);
+        const sealed = deliverPartial(g, share, rE, A, ctx);
+        if (!checks2(g, sealed, rE, ctx)) return false;
         parts.set(g, openDelivery(a, sealed));
         return true;
+      },
+      cheat(g, how) {
+        const { share, named: target, rE, ctx } = turn(g);
+        if (how === "invented") return { accepted: checks2(g, deliverPartial(g, secureScalar(), rE, A, ctx), rE, ctx), madeFor: null };
+        const other = target === 0 ? 1 : 0;
+        const otherRE = events[other].event.rE;
+        const part = deliverPartial(g, share, otherRE, A, ctx);
+        if (!checks2(g, part, otherRE, ctx)) throw new Error(`the part made for transfer ${other} does not check there`);
+        return { accepted: checks2(g, part, rE, ctx), madeFor: other };
       },
       delivered: () => [...parts.keys()],
       attempt(i) {
@@ -9672,15 +9685,31 @@
     const { contract, id, guardians: guardians2 } = REAL_WARRANT;
     return h("p", { class: "try-real" }, `This was a rehearsal. On the testnet, guardians ${guardians2.join(" and ")} of the reference instance, two of the three people who hold its key, each delivered a part, and those parts opened one transfer: `, h("a", { href: `#w-${contract}-${id}` }, h("span", { class: "nowrap" }, `see warrant ${id}`)), ".");
   };
+  var REFUSED = RUNS.find((r) => r.refusedCase).contract;
+  var cheatAnswer = (g, named2, a) => {
+    if (a.accepted) return h("p", null, h("strong", null, "Accepted."), " The check let this wrong part through, which should never happen: please report it. The page did not keep the part.");
+    return [
+      h(
+        "p",
+        null,
+        h("strong", null, "Refused."),
+        a.madeFor === null ? ` Guardian ${g} made this part from a random number, not from its share, so the proof does not match guardian ${g}'s public key.` : ` Guardian ${g} sent its true part for transfer ${a.madeFor + 1}. The proof holds for that transfer, not for transfer ${named2 + 1}, the one the warrant names.`,
+        ` Nothing was kept, and guardian ${g} can still approve.`
+      ),
+      h("p", null, "Your browser ran this check. On a checked warrant, the contract runs its own when a guardian posts a part: ", h("a", { href: `#refused-${REFUSED}` }, "see it refuse one on the testnet"), ".")
+    ];
+  };
   function mountTrial(body, make = () => newTrial(randomMovements()), defer = (f) => f()) {
     let trial;
     let opened = { ok: false };
     let others = null;
+    let cheated = null;
     const start = (focus) => {
       replace(body, h("p", { class: "try-wait" }, "Making a key among three guardians and encrypting four transfers, in your browser..."));
       defer(() => {
         opened = { ok: false };
         others = null;
+        cheated = null;
         try {
           trial = make();
         } catch (err) {
@@ -9691,6 +9720,7 @@
       });
     };
     const act = (f) => () => {
+      cheated = null;
       f();
       draw(true);
     };
@@ -9716,6 +9746,21 @@
       });
       return drawSeal("try-seal", `${done.length} of the 2 parts needed have been delivered.`, parts, false, "seal-still");
     };
+    const cheats = (named2) => {
+      const g = [1, 2, 3].find((i) => !trial.delivered().includes(i));
+      const button = (how, label) => h("button", { type: "button", class: "btn btn-quiet", onclick: act(() => {
+        const a = trial.cheat(g, how);
+        cheated = h("div", { class: `try-answer${a.accepted ? "" : " is-refused"}`, tabindex: "-1" }, cheatAnswer(g, named2, a));
+      }) }, label);
+      return h(
+        "div",
+        { class: "try-cheat" },
+        h("h4", null, "Or try to cheat"),
+        h("p", null, `As guardian ${g}, send a wrong part. It goes through the same check as an honest one.`),
+        h("div", { class: "try-actions" }, button("other", "Send the part of another transfer"), button("invented", "Make a part up")),
+        cheated
+      );
+    };
     const guide = () => {
       const named2 = trial.named();
       if (named2 === null) {
@@ -9739,7 +9784,8 @@
                 h("small", null, `Guardian ${g}, ${WHO[g].toLowerCase()}`)
               )
             )
-          )
+          ),
+          cheats(named2)
         ];
       }
       const t = trial.transfers[named2];
@@ -9781,8 +9827,9 @@
         )
       );
       if (focus) {
-        steps.focus?.({ preventScroll: true });
-        steps.scrollIntoView?.({ block: "nearest" });
+        const news = cheated ?? steps;
+        news.focus?.({ preventScroll: true });
+        news.scrollIntoView?.({ block: "nearest" });
       }
     };
     start(false);

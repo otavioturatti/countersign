@@ -1,14 +1,15 @@
 /**
  * The page's "Open one transfer yourself" (site/src/trial.ts runs it): the
  * visitor names a transfer as the court, approves as two guardians, sees it
- * open, and tries the same two parts on the others. Every number shown comes
- * from a decryption the page just did.
+ * open, and tries the same two parts on the others. As a guardian the visitor
+ * can also send a wrong part. Every number shown comes from a decryption the
+ * page just did, and every refusal from the check of the part.
  */
 
 import { h, replace, type Child } from "./dom.js";
 import { drawSeal, type Part } from "./render.js";
-import { REAL_WARRANT } from "./runs.js";
-import { newTrial, type Attempt, type Movement, type Trial } from "./trial.js";
+import { REAL_WARRANT, RUNS } from "./runs.js";
+import { newTrial, type Attempt, type Cheat, type CheatAnswer, type Movement, type Trial } from "./trial.js";
 
 const PEOPLE = [["Ana", "Bruno"], ["Clara", "Davi"], ["Elisa", "Fabio"], ["Gil", "Helena"]] as const;
 const WHO = { 1: "Law firm", 2: "Audit firm", 3: "University lab" } as const;
@@ -35,16 +36,38 @@ const onChain = (): Child => {
   return h("p", { class: "try-real" }, `This was a rehearsal. On the testnet, guardians ${guardians.join(" and ")} of the reference instance, two of the three people who hold its key, each delivered a part, and those parts opened one transfer: `, h("a", { href: `#w-${contract}-${id}` }, h("span", { class: "nowrap" }, `see warrant ${id}`)), ".");
 };
 
+/** The run whose case file tells of a wrong part the contract refused; the top of the page links to it too. */
+const REFUSED = RUNS.find((r) => r.refusedCase)!.contract;
+
+/** What the check answered to a wrong part. "Refused" is written only when it said no. */
+const cheatAnswer = (g: number, named: number, a: CheatAnswer): Child => {
+  if (a.accepted) return h("p", null, h("strong", null, "Accepted."), " The check let this wrong part through, which should never happen: please report it. The page did not keep the part.");
+  return [
+    h(
+      "p",
+      null,
+      h("strong", null, "Refused."),
+      a.madeFor === null
+        ? ` Guardian ${g} made this part from a random number, not from its share, so the proof does not match guardian ${g}'s public key.`
+        : ` Guardian ${g} sent its true part for transfer ${a.madeFor + 1}. The proof holds for that transfer, not for transfer ${named + 1}, the one the warrant names.`,
+      ` Nothing was kept, and guardian ${g} can still approve.`,
+    ),
+    h("p", null, "Your browser ran this check. On a checked warrant, the contract runs its own when a guardian posts a part: ", h("a", { href: `#refused-${REFUSED}` }, "see it refuse one on the testnet"), "."),
+  ];
+};
+
 export function mountTrial(body: HTMLElement, make: () => Trial = () => newTrial(randomMovements()), defer: (f: () => void) => void = (f) => f()): void {
   let trial: Trial;
   let opened: Attempt = { ok: false };
   let others: Map<number, Attempt> | null = null;
+  let cheated: HTMLElement | null = null;
 
   const start = (focus: boolean) => {
     replace(body, h("p", { class: "try-wait" }, "Making a key among three guardians and encrypting four transfers, in your browser..."));
     defer(() => {
       opened = { ok: false };
       others = null;
+      cheated = null;
       try {
         trial = make();
       } catch (err) {
@@ -56,6 +79,7 @@ export function mountTrial(body: HTMLElement, make: () => Trial = () => newTrial
   };
 
   const act = (f: () => void) => () => {
+    cheated = null;
     f();
     draw(true);
   };
@@ -88,6 +112,24 @@ export function mountTrial(body: HTMLElement, make: () => Trial = () => newTrial
     return drawSeal("try-seal", `${done.length} of the 2 parts needed have been delivered.`, parts, false, "seal-still");
   };
 
+  /** Optional, under the honest buttons: the next guardian that has not approved sends a wrong part. */
+  const cheats = (named: number): Child => {
+    const g = [1, 2, 3].find((i) => !trial.delivered().includes(i))!;
+    const button = (how: Cheat, label: string) =>
+      h("button", { type: "button", class: "btn btn-quiet", onclick: act(() => {
+        const a = trial.cheat(g, how);
+        cheated = h("div", { class: `try-answer${a.accepted ? "" : " is-refused"}`, tabindex: "-1" }, cheatAnswer(g, named, a));
+      }) }, label);
+    return h(
+      "div",
+      { class: "try-cheat" },
+      h("h4", null, "Or try to cheat"),
+      h("p", null, `As guardian ${g}, send a wrong part. It goes through the same check as an honest one.`),
+      h("div", { class: "try-actions" }, button("other", "Send the part of another transfer"), button("invented", "Make a part up")),
+      cheated,
+    );
+  };
+
   const guide = (): Child[] => {
     const named = trial.named();
     if (named === null) {
@@ -114,6 +156,7 @@ export function mountTrial(body: HTMLElement, make: () => Trial = () => newTrial
             ),
           ),
         ),
+        cheats(named),
       ];
     }
     const t = trial.transfers[named]!;
@@ -156,10 +199,12 @@ export function mountTrial(body: HTMLElement, make: () => Trial = () => newTrial
       ),
     );
     // Every step redraws the section: keyboard and screen reader users land on the new instructions, not at the top of the page.
+    // After a cheat the news is the answer, at the end of them.
     if (focus) {
-      steps.focus?.({ preventScroll: true });
+      const news = cheated ?? steps;
+      news.focus?.({ preventScroll: true });
       // On a phone the instructions sit below the list: bring them into view, only when they are not.
-      steps.scrollIntoView?.({ block: "nearest" });
+      news.scrollIntoView?.({ block: "nearest" });
     }
   };
 

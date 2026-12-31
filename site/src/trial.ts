@@ -11,7 +11,7 @@
  * commitment inside the transfer.
  */
 
-import { deliverPartial, openDelivery, verifyDelivery } from "../../packages/core/src/delivery.js";
+import { deliverPartial, openDelivery, verifyDelivery, type Delivery } from "../../packages/core/src/delivery.js";
 import { deal, finalShare, groupKey, publicPart, verificationKey, type DkgParams } from "../../packages/core/src/dkg.js";
 import { H, IDENTITY, mul, pointToBytes, secureScalar, type Point } from "../../packages/core/src/group.js";
 import { openTransfer, opensCommitment } from "../../packages/core/src/open.js";
@@ -39,6 +39,16 @@ export interface SealedTransfer {
 
 export type Attempt = { ok: true; amount: bigint; balance: bigint } | { ok: false };
 
+/** A wrong part a dishonest guardian can send: its true part for another transfer, or one made without its share. */
+export type Cheat = "other" | "invented";
+
+export interface CheatAnswer {
+  /** What the check answered for the named transfer. */
+  accepted: boolean;
+  /** "other": the transfer the part is a true part for, which the same check confirmed. */
+  madeFor: number | null;
+}
+
 export interface Trial {
   transfers: readonly SealedTransfer[];
   /** The court names one transfer in a warrant. */
@@ -46,6 +56,8 @@ export interface Trial {
   named(): number | null;
   /** Guardian 1, 2 or 3 approves and seals its part to the authority; true when the part's proof checks. */
   deliver(guardian: number): boolean;
+  /** Guardian 1, 2 or 3 sends a wrong part instead, through the same check as `deliver`. The part is never kept. */
+  cheat(guardian: number, how: Cheat): CheatAnswer;
   delivered(): number[];
   /** Decrypts a transfer with the parts delivered so far, and checks the result against its commitment. */
   attempt(transfer: number): Attempt;
@@ -54,7 +66,7 @@ export interface Trial {
 const GUARDIANS = [1, 2, 3];
 const THRESHOLD = 2;
 
-export function newTrial(movements: readonly Movement[]): Trial {
+export function newTrial(movements: readonly Movement[], verify: typeof verifyDelivery = verifyDelivery): Trial {
   const instance = crypto.getRandomValues(new Uint8Array(64));
   const params: DkgParams = { n: GUARDIANS.length, t: THRESHOLD, ctx: instance };
   const dealings = GUARDIANS.map((j) => deal(j, params));
@@ -77,6 +89,17 @@ export function newTrial(movements: readonly Movement[]): Trial {
 
   let named: number | null = null;
   const parts = new Map<number, Point>();
+  /** The share of a guardian that can still send a part, and the transfer the warrant names. */
+  const turn = (g: number) => {
+    const share = shares.get(g);
+    if (share === undefined) throw new Error(`no guardian ${g}`);
+    if (named === null) throw new Error("no warrant to deliver on");
+    if (parts.has(g)) throw new Error(`guardian ${g} already delivered`);
+    const e = events[named]!;
+    return { share, named, rE: e.event.rE, ctx: deliveryCtx(instance, 1, e.ref, pointToBytes(e.event.rE)) };
+  };
+  /** The one check every part goes through, honest or not: is it guardian g's part for this transfer? */
+  const checks = (g: number, part: Delivery, rE: Point, ctx: Uint8Array): boolean => verify(part, verificationKey(g, pub), rE, A, ctx);
   return {
     transfers: events.map((e) => ({ from: e.event.from, to: e.event.to, sealed: toHex32(e.event.vAudS).replace(/^0x/, "") })),
     name(i) {
@@ -86,16 +109,21 @@ export function newTrial(movements: readonly Movement[]): Trial {
     },
     named: () => named,
     deliver(g) {
-      const share = shares.get(g);
-      if (share === undefined) throw new Error(`no guardian ${g}`);
-      if (named === null) throw new Error("no warrant to deliver on");
-      if (parts.has(g)) throw new Error(`guardian ${g} already delivered`);
-      const e = events[named]!;
-      const ctx = deliveryCtx(instance, 1, e.ref, pointToBytes(e.event.rE));
-      const sealed = deliverPartial(g, share, e.event.rE, A, ctx);
-      if (!verifyDelivery(sealed, verificationKey(g, pub), e.event.rE, A, ctx)) return false;
+      const { share, rE, ctx } = turn(g);
+      const sealed = deliverPartial(g, share, rE, A, ctx);
+      if (!checks(g, sealed, rE, ctx)) return false;
       parts.set(g, openDelivery(a, sealed));
       return true;
+    },
+    cheat(g, how) {
+      const { share, named: target, rE, ctx } = turn(g);
+      if (how === "invented") return { accepted: checks(g, deliverPartial(g, secureScalar(), rE, A, ctx), rE, ctx), madeFor: null };
+      const other = target === 0 ? 1 : 0;
+      const otherRE = events[other]!.event.rE;
+      // Labelled for the named transfer: what gives it away is the transfer it was made from, not its label.
+      const part = deliverPartial(g, share, otherRE, A, ctx);
+      if (!checks(g, part, otherRE, ctx)) throw new Error(`the part made for transfer ${other} does not check there`);
+      return { accepted: checks(g, part, rE, ctx), madeFor: other };
     },
     delivered: () => [...parts.keys()],
     attempt(i) {
